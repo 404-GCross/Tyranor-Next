@@ -2,6 +2,8 @@
 
 ## 未发布
 
+- 接入 LiveMaker（olivemaker3 / VF 封包）外置 APK 引擎模块：扫描层通过根目录 `<name>.ext`+`<name>.dat`、独立 `.dat`、尾部附加 VF 的 `.exe`（LCG XOR 校验 VF v100..102 文件名表并排除纯存档容器）或散文件 `live.lpb` 通用识别 LiveMaker 作品（不依赖宿主安装，无需手动改名或放置 `livemaker.runtime`，排在既有引擎之后且避免附带网页说明时误判）；启动按 [LiveMaker 宿主启动协议](docs/LiveMaker宿主启动协议.md) 显式拉起外置宿主 `com.tyranor.next.livemaker`（协议版本 1，`versionCode` ≥ 1）；新增 LiveMaker 全局与单游戏设置（对白文字速度、BGM/音效音量、画面与转场效果、右上角悬浮菜单按钮，缺省项跟随宿主默认）；引擎页 GAL 分类展示专属卡片封面、安装状态与 `SIRENA-Core/Tyranor-Next-Livemaker3` 更新检查，游戏目录只读，存档由宿主私有目录管理。
+
 - AGE 接入统一存档管理、版本管理和 WebDAV 同步。请覆盖安装 AGE 宿主 v1.2.0 或更高版本，先启动游戏迁移旧档。完全退出后，在存档管理页确认已退出，再操作存档。
 
 - 平板横屏下二级页正文左右各增加 100dp 边距（合计 = 侧栏宽），正文宽度与一级页内容列一致；页内下拉弹层的深色遮罩仍覆盖整窗；按键布局编辑器与分享页保持整窗。竖屏平板、关闭侧栏与底部导航布局不变。
