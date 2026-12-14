@@ -722,6 +722,7 @@
     <string name="save_error_save_dir_unavailable">セーブフォルダを使用できません</string>
     <string name="save_error_resource_restore_conflict">削除を取り消しました：インポートトランザクション内のゲームリソースを保護するため（復元の競合またはディレクトリ判読不可）、セーブは削除されていません。解消してから再試行してください</string>
     <string name="save_error_no_files_in_zip">ZIP 内にセーブファイルが見つかりません</string>
+    <string name="save_error_age_host_archive">このバックアップは AGE ホストで作成されました。AGE ホストで復元してください。</string>
     <string name="save_error_read_import_zip">インポート ZIP を読み取れません</string>
     <string name="save_error_duplicate_zip_entry">ZIP に重複ファイルが含まれています：%1$s</string>
     <string name="save_error_too_many_zip_files">ZIP 内のファイル数が多すぎます</string>
@@ -1034,7 +1035,7 @@
     <string name="engine_settings_age_allow_bmp_as_agf">BMP を AGF 画像として読み込む</string>
     <string name="engine_settings_age_touch_controls">タッチ操作</string>
     <string name="engine_settings_age_card">AGE 外部モジュール</string>
-    <string name="engine_settings_age_module_description">AGE エンジンは独立した Tyranor Next AGE ホスト APK（OpenMaidEngine ベース、内蔵 System4 とは別系統）で動作します。下の設定は通常グローバル設定を引き継ぎ、セーブデータはホスト側の専用領域で管理されます。</string>
+    <string name="engine_settings_age_module_description">AGE は専用の Tyranor Next AGE ホストで動作します。旧版を削除せずに v1.2.0 以降へ更新し、ゲームを一度起動してセーブデータを移行してください。ゲーム終了後、ゲームフォルダ内の ome-data にあるデータを「セーブ管理」で管理できます。</string>
     <string name="external_yuris_module_name">YU-RIS</string>
     <string name="external_rpgm_resolve_dir_failed">RPGM ゲームフォルダ実パスを解析できないため、外部 RPGM モジュールを起動できません</string>
 

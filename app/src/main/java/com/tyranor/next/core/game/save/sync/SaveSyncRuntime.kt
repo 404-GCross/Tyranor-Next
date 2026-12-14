@@ -894,7 +894,10 @@ object SaveSyncRuntime {
             )
         }
         if (!supportsManagedSave(game.engine)) return SaveSyncLaunchAdmission.Unmanaged
-        val admission = optionalSaveSyncLaunchAdmission({ game.engine == EngineType.XSYS4 || WebDavSettingsStore.isEnabled(context) }) {
+        // AGE 首次启动可能迁移旧档，关闭 WebDAV 时也按实际目录保护这次外置交接。
+        val admission = optionalSaveSyncLaunchAdmission({
+            game.engine == EngineType.XSYS4 || game.engine == EngineType.AGE || WebDavSettingsStore.isEnabled(context)
+        }) {
             GameSaveManager(context).resolveSaveLocation(game).directory?.canonicalPath?.let { SAVE_DIRECTORY_KEY_PREFIX + it }
         }
         return if (admission is SaveSyncLaunchAdmission.Directory && needsSystemNnnSaveRebind(context, game, admission.key)) {

@@ -10,6 +10,10 @@ import org.junit.Test
 class SaveSyncRuntimePolicyTest {
     @Test
     fun externalExitConfirmationKeepsYurisAndGatesRenPyAtAndroid11() {
+        for (sdk in listOf(26, 29, 30, 36)) {
+            assertTrue(supportsManagedSave(EngineType.AGE, sdk))
+            assertTrue(requiresExternalSaveExitConfirmation(EngineType.AGE, sdk))
+        }
         assertTrue(requiresExternalSaveExitConfirmation(EngineType.YURIS, sdkInt = 29))
         assertTrue(requiresExternalSaveExitConfirmation(EngineType.YURIS, sdkInt = 30))
         assertTrue(requiresExternalSaveExitConfirmation(EngineType.EASYRPG, sdkInt = 29))

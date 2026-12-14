@@ -52,6 +52,7 @@ class GameCardItemKeyTest {
         assertEquals(true, shouldShowSaveManagement(EngineType.YURIS))
         // EasyRPG 存档在游戏目录 saves/：显示存档管理
         assertEquals(true, shouldShowSaveManagement(EngineType.EASYRPG))
+        assertEquals(true, shouldShowSaveManagement(EngineType.AGE))
         assertEquals(false, shouldShowSaveManagement(EngineType.IMPACTO))
         assertEquals(false, shouldShowSaveManagement(EngineType.NINTENDO_SWITCH))
         assertEquals(false, shouldShowSaveManagement(EngineType.PC))
