@@ -201,6 +201,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
  * 预览与缩略图在后台排版，改动后稍等一下再重画。
  */
 class NotesShareActivity : AppScreenActivity() {
+    // 分享页为整窗画布（宽屏双栏断点、全屏大图与封面取景按窗口尺寸），不参与二级页横向留白。
+    override val pageRailInsetEnabled: Boolean get() = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val game = ScanGameIntents.getGame(intent)

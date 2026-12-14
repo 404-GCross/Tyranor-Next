@@ -123,6 +123,10 @@ class TyranorNextApplication : Application(), DefaultLifecycleObserver, Configur
             // 隐私设置与窗口级效果（FLAG_SECURE / 通知隐藏）在页面创建前就要读到正确值；
             // 应用锁只装主进程（引擎宿主为独立进程，不在锁定范围）。
             AppSettingsStore.initPrivacySettings(this)
+            // 侧栏开关与导航样式：进程被回收后直接恢复到二级页时，二级页留白判定
+            // 必须在首帧前读到磁盘真值（内存默认值会把已关闭侧栏的用户判成开启）。
+            AppSettingsStore.initSideRail(this)
+            AppSettingsStore.initNavStyle(this)
             // 自定义背景图（URI/透明度/模糊）要在首帧前就绪，否则冷启动会先画默认背景再淡入
             AppSettingsStore.initBackgroundImage(this)
             // 启动即预热背景图：解码完成后所有页面同步可用（冷启动首帧可能早于解码完成，

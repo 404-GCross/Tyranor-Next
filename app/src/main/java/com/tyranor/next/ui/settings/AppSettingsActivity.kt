@@ -57,7 +57,7 @@ import com.tyranor.next.ui.common.AppScreenActivity
 import com.tyranor.next.ui.common.AppSecondaryTopBar
 import com.tyranor.next.ui.common.collectSettingAsState
 import com.tyranor.next.ui.common.effectiveNavStyle
-import com.tyranor.next.ui.common.isSideRailLayout
+import com.tyranor.next.ui.common.isSideRailRendered
 import com.tyranor.next.ui.common.isTabletScreen
 import com.tyranor.next.ui.common.BottomInsetSpacer
 import com.tyranor.next.ui.common.AppNavItem
@@ -156,7 +156,7 @@ internal fun AppSettingsScreen() {
     val homeWebUrl by AppSettingsStore.homeWebUrlState.collectSettingAsState()
     val fixedPalette = AppThemeColors.hasFixedContentPalette
     // 平板/大窗口 + 侧边栏开关开启：导航以侧栏显示（液态玻璃两档不参与侧栏适配）
-    val railLayout = isSideRailLayout()
+    val railRendered = isSideRailRendered()
     var dialog by rememberSaveable { mutableStateOf<SettingsDialog?>(null) }
     // 「重置悬浮按钮位置」点击次数：驱动该行的落点回弹（第一次组合不弹）
     var floatingNavResetTick by remember { mutableIntStateOf(0) }
@@ -552,7 +552,7 @@ internal fun AppSettingsScreen() {
                                 // 说明只保留「安卓版本提醒」：经典 MD 无需提醒（任何版本可用）
                                 summary = when {
                                     // 平板侧栏布局：液态玻璃两档不参与侧栏适配，提示实际以侧栏显示
-                                    railLayout && navStyle != AppSettingsStore.NAV_STYLE_CLASSIC_MD ->
+                                    railRendered && navStyle != AppSettingsStore.NAV_STYLE_CLASSIC_MD ->
                                         stringResource(R.string.settings_nav_bar_desc_rail)
                                     navStyle == AppSettingsStore.NAV_STYLE_LIQUID_GLASS ->
                                         stringResource(R.string.settings_nav_bar_desc_liquid_glass)

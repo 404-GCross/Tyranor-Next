@@ -5,6 +5,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.tyranor.next.core.settings.AppSettingsStore
 
 /**
@@ -43,4 +46,31 @@ fun isTabletScreen(): Boolean {
 fun isSideRailLayout(): Boolean {
     val enabled by AppSettingsStore.sideRailState.collectSettingAsState()
     return isTabletScreen() && enabled
+}
+
+/**
+ * 平板侧栏是否实际渲染：侧栏布局生效且导航样式不是（已停用的）悬浮按钮。
+ */
+@Composable
+fun isSideRailRendered(): Boolean =
+    isSideRailLayout() && effectiveNavStyle() != AppSettingsStore.NAV_STYLE_FLOATING_BUTTON
+
+/**
+ * 二级页正文左右边距：平板横向窗口（宽 > 高，含自由窗口）且侧栏实际显示时为
+ * [SideRailWidth] 的一半，左右合计等于侧栏宽，使二级页正文宽度与一级页内容列等宽；
+ * 竖屏平板、关闭侧栏与底部导航布局为 0。
+ */
+@Composable
+fun secondaryPageHorizontalInset(): Dp {
+    val configuration = LocalConfiguration.current
+    val landscape = when (configuration.orientation) {
+        Configuration.ORIENTATION_LANDSCAPE -> true
+        Configuration.ORIENTATION_PORTRAIT -> false
+        // 自由窗口 / 折叠屏可能报 UNDEFINED / SQUARE：按窗口宽高兜底。
+        else -> with(LocalWindowInfo.current.containerSize) { width > height }
+    }
+    if (!landscape) return 0.dp
+    // 悬浮按钮导航样式下侧栏不渲染，不能按侧栏宽留白。
+    if (!isSideRailRendered()) return 0.dp
+    return SideRailWidth / 2
 }

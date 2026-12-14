@@ -17,7 +17,9 @@ import androidx.fragment.app.FragmentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -29,7 +31,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import com.tyranor.next.core.privacy.AppLockController
 import com.tyranor.next.ui.common.collectSettingAsState
@@ -37,6 +41,7 @@ import com.tyranor.next.ui.common.motion.skipDrawWhenHidden
 import com.tyranor.next.core.settings.AppSettingsStore
 import com.tyranor.next.theme.AppThemeColors
 import com.tyranor.next.theme.GlassBackground
+import com.tyranor.next.theme.MiuixSettingsTheme
 import com.tyranor.next.theme.TyranorNextTheme
 import com.tyranor.next.theme.WithoutPressIndication
 import com.tyranor.next.ui.common.motion.PageTransitions
@@ -60,6 +65,8 @@ import com.tyranor.next.ui.common.motion.rememberPageDepth
 import com.tyranor.next.ui.common.privacy.FlagSecureEffect
 import com.tyranor.next.ui.common.privacy.PrivacyLockGate
 import com.tyranor.next.ui.common.privacy.blockAppInteractionKeys
+import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
+import top.yukonga.miuix.kmp.utils.MiuixPopupUtils
 
 /**
  * 二级页面统一宿主（P1-4）：收敛各 Activity 重复的
@@ -73,6 +80,13 @@ import com.tyranor.next.ui.common.privacy.blockAppInteractionKeys
  * [setAppScreenContent] 提供正文；页面自身需要的 Miuix 子主题照常在正文内声明。
  */
 abstract class AppScreenActivity : FragmentActivity() {
+
+    /**
+     * 平板侧栏布局下正文是否按侧栏宽留出左右边距（见 [secondaryPageHorizontalInset]）。
+     * 需要整窗画布的页面覆写为 `false`（按键布局编辑器、分享页）。
+     */
+    protected open val pageRailInsetEnabled: Boolean
+        get() = true
 
     private var systemBarsDark: Boolean? = null
     private var closeTransitionMode: Boolean? = null
@@ -227,7 +241,7 @@ abstract class AppScreenActivity : FragmentActivity() {
                 syncSystemBarStyle(dark)
                 onDispose { }
             }
-            AppScreenScaffold(content = content)
+            AppScreenScaffold(railInsetEnabled = pageRailInsetEnabled, content = content)
         }
     }
 
@@ -301,6 +315,7 @@ internal fun PageTransitionBackground(
 @Composable
 fun AppScreenScaffold(
     modifier: Modifier = Modifier,
+    railInsetEnabled: Boolean,
     content: @Composable () -> Unit,
 ) {
     ProvideAppLocale {
@@ -317,6 +332,7 @@ fun AppScreenScaffold(
                     enter = pageEnter,
                     sceneVisible = { true },
                     locked = locked,
+                    railInsetEnabled = railInsetEnabled,
                     content = content,
                 )
                 // 应用锁解锁门：进程内覆盖层（性质同弹窗，不设顶栏），盖在页面内容
@@ -338,6 +354,7 @@ fun AppScreenScaffold(
  * @param sceneVisible 「这块页面真的画在屏幕上」的唯一判据：同时喂给 `skipDrawWhenHidden` 与页内无限动效的挂起
  * @param locked 应用锁生效（Activity 路径由本页提供锁门，所以要自己退出无障碍并拦下会操作页面的按键）
  * @param hiddenFromAccessibility 被同窗口的上层页面盖住：内容退出无障碍树（等价于下层 Activity 被 STOP）
+ * @param railInsetEnabled 平板横向窗口下正文是否按侧栏宽留出左右边距（只缩正文层，根背景与转场几何保持整窗）
  */
 @Composable
 fun AppScreenPage(
@@ -347,6 +364,7 @@ fun AppScreenPage(
     modifier: Modifier = Modifier,
     locked: Boolean = false,
     hiddenFromAccessibility: Boolean = false,
+    railInsetEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -417,12 +435,34 @@ fun AppScreenPage(
                         // 音量 / 媒体等系统键放行）
                         .blockAppInteractionKeys(locked || hiddenFromAccessibility),
                 ) {
+                    // 平板横向窗口（宽 > 高）：正文按侧栏宽留出左右边距（合计 = 侧栏宽），
+                    // 与一级页内容列等宽（二级页左右各 100dp，位置居中）。
+                    // 只缩正文层；根背景、压暗、翻折图层与窗口级侧推仍按整窗几何。
+                    val horizontalInset = if (railInsetEnabled) secondaryPageHorizontalInset() else 0.dp
                     CompositionLocalProvider(
                         LocalEntranceGate provides entranceGate,
                         LocalSheetBackdrop provides overlayBackdrop,
                         LocalPageEnter provides enter,
                     ) {
-                        content()
+                        // 窗口级弹层宿主（同 MainScreen）：留白只缩正文，页内 Miuix 下拉
+                        // （renderInRootScaffold）必须由留白之外的根 scaffold 承载，
+                        // 深色遮罩才会覆盖整窗；内层页面 scaffold 会复用这里的根弹层状态。
+                        MiuixScaffold(
+                            modifier = Modifier.fillMaxSize(),
+                            popupHost = {
+                                MiuixSettingsTheme { MiuixPopupUtils.MiuixPopupHost() }
+                            },
+                            containerColor = ComposeColor.Transparent,
+                            contentWindowInsets = WindowInsets(0.dp),
+                        ) { _ ->
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = horizontalInset),
+                            ) {
+                                content()
+                            }
+                        }
                     }
                 }
             }

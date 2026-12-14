@@ -93,6 +93,12 @@ Column(fillMaxSize)                                // 页面根
 - **明文豁免（按键方案布局编辑器）**：`ui/settings/PadLayoutEditScreen.kt`（`PadLayoutEditActivity`）**不设顶部栏**，编辑画布占满全屏（含系统栏区域）——为有意设计，不受本节 0–7 条约束。理由：该页的核心契约是与游戏内按键层**同视口**（按钮位置按视口归一化存储，横竖屏按比例重映射），顶栏会压缩画布高度、使「所见即所得」失效。操作方式与退出方式由进屏 Toast 说明，保存经编辑面板内的「保存」触发，退出走系统返回键。**该豁免仅限本页**，其余页面一律使用对应层级的公共顶栏，不得援引。
 - **同一豁免的延伸（该页复用 engine 原生编辑 UI）**：本页把 engine 侧的原生按键层与编辑面板（`com.core.input.VirtualPadView` / `VirtualPadEditPanel`，由 core 门面 `PadEditorHost` 提供 `rootView`）整体当作画布，因此**该页内的自绘弹窗与文字尺寸**同样随本页豁免应用统一弹窗材质、圆角与两档排版（面板为深色卡片、随游戏画面同视口呈现，见 `VirtualPadEditPanel.showDarkDialog`）。延伸豁免**同样仅限本页与游戏内按键层**：设置域的其它弹窗（`AppAlertDialog`）必须照常遵守弹窗点击反馈、动态面板取色与 `AppComponentShape` 规范。**理由修正**：该页 Activity 固定 `sensorLandscape`（见 `AndroidManifest.xml`），编辑器本身不经历横竖屏切换；「横竖屏按比例重映射」描述的是**游戏内**按键层的行为。
 
+## 二级页正文留白（平板侧栏布局）
+
+- 平板横向窗口（宽 > 高，含自由窗口）且平板侧栏实际显示（`isSideRailRendered()`：侧栏布局生效、导航样式不是悬浮按钮）时，二级页正文在 `AppScreenPage` 内统一左右各留 100dp（合计 = 侧栏宽），使二级页正文宽度与一级页内容列等宽；竖屏平板、关闭侧栏与底部导航布局不留白（竖屏内容列本身较窄，再缩 200dp 会挤压正文）。
+- 只缩正文层：页面根背景、压暗、翻折图层与窗口级侧推仍按整窗几何。`AppScreenPage` 在留白之外提供窗口级 Miuix 根 scaffold / popupHost（同主界面做法），页内 Miuix 下拉及其深色遮罩仍覆盖整窗；独立窗口类浮层（`AppAlertDialog`、底部抽屉）同样不受留白影响。
+- 明文豁免：按键布局编辑器（与游戏同视口的全屏画布）与分享页（整窗双栏断点与全屏大图 / 封面取景）通过 `AppScreenActivity.pageRailInsetEnabled = false` 保持整窗。
+
 ***
 
 ## 提示条圆角与标准弹窗

@@ -42,8 +42,8 @@ import com.tyranor.next.theme.TextColor
 import com.tyranor.next.theme.UnselectedGrey
 import com.tyranor.next.theme.glassBorder
 
-/** 侧栏固定宽度：容纳图标 + 中文/英文标签与行尾计数。 */
-private val RailWidth = 200.dp
+/** 侧栏固定宽度；二级页在平板横屏下的左右留白按它的一半取（合计 = 侧栏宽）。 */
+internal val SideRailWidth = 200.dp
 
 /**
  * 平板侧栏：贴合窗口起始侧的全高面板，条目自上而下左对齐，末项（设置）固定在底部。
@@ -62,7 +62,7 @@ internal fun AppNavigationRail(
     Surface(
         modifier = modifier
             .fillMaxHeight()
-            .width(RailWidth),
+            .width(SideRailWidth),
         shape = RectangleShape,
         color = if (AppThemeColors.isGlass) GlassNavSurface else NavWhite,
     ) {

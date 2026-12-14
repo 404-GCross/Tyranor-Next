@@ -41,6 +41,9 @@ import com.tyranor.next.ui.common.notice.AppNotice
  * 退出后应用其余页面仍为竖屏。
  */
 class PadLayoutEditActivity : AppScreenActivity() {
+    // 全屏按键画布与游戏同视口（ui-components.md 明文豁免），不参与二级页横向留白。
+    override val pageRailInsetEnabled: Boolean get() = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val profileId = intent.getStringExtra(EXTRA_PROFILE_ID)
