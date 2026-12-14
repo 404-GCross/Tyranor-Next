@@ -331,8 +331,8 @@ object AppSettingsStore {
     /** 底部导航栏样式：悬浮按钮（右下角圆形玻璃按钮，点击沿 1/4 圆弧展开四项）。 */
     const val NAV_STYLE_FLOATING_BUTTON = "floating_button"
 
-    // 暂停提供悬浮按钮导航，保留已保存的样式和位置。
-    internal const val FLOATING_NAV_ENABLED = false
+    // 悬浮按钮导航开关：暂停提供时置为 false，旧配置读取回退液态玻璃 · 经典并保留已保存的样式和位置。
+    internal const val FLOATING_NAV_ENABLED = true
 
     /**
      * 导航栏样式「未显式设置」：仅作内存态 / 归一化结果，**不会持久化**。
@@ -663,7 +663,7 @@ object AppSettingsStore {
      * 导航样式归一化（纯函数，便于单元测试）：
      * 缺省 / 未知值归为 [NAV_STYLE_AUTO]（未显式设置）；透镜档在不支持的版本（< Android 13）回退普通档——
      * 这样即使从更新的设备备份恢复数据，旧设备也只会得到普通档而不是降级画面。
-     * 暂停提供悬浮按钮时，旧配置读为液态玻璃 · 经典。
+     * 悬浮按钮在低版本走实底降级（组件内处理），不参与归一化降级；关闭悬浮按钮导航时，旧配置读为液态玻璃 · 经典。
      */
     fun normalizeNavStyle(stored: String?, enhancedSupported: Boolean): String =
         when (stored) {
@@ -698,7 +698,7 @@ object AppSettingsStore {
     val floatingNavPositionState: MutableStateFlow<Pair<Float, Float>> =
         MutableStateFlow(DEFAULT_FLOATING_NAV_POSITION)
 
-    /** 首次组合时从持久化加载悬浮按钮位置到内存态（幂等）。 */
+    /** 应用启动时从持久化加载悬浮按钮位置到内存态（幂等）。 */
     fun initFloatingNavPosition(c: Context) {
         floatingNavPositionState.value = getFloatingNavPosition(c)
     }

@@ -570,7 +570,7 @@ internal fun AppSettingsScreen() {
                                     }
                                 },
                             )
-                            // 悬浮按钮支持长按拖动；拖动后可用此项一键回右下角
+                            // 悬浮按钮展开后长按主按钮可拖动；拖动后可用此项一键回右下角
                             ExpandVisibility(visible = navStyle == AppSettingsStore.NAV_STYLE_FLOATING_BUTTON) {
                                 ArrowPreference(
                                     // 落点反馈：点按后整行轻弹一下，表示已复位（不涉及导航栏本身的任何动效）
