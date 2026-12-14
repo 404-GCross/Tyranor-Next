@@ -457,7 +457,11 @@ Hikarinagi 与 Bangumi OAuth 经 AppAuth 完成网页授权、回调校验及令
 
 Ethornell 已接入扫描、设置与内置宿主，仍属于实验运行时。当前 ABI、来源 revision、本地补丁与库身份以 `engine/src/main/jniLibs/arm64-v8a/libethornell.provenance.json` 为准；预编译来源与哈希检查不能证明商业游戏兼容性。
 
-运行库读取游戏根目录的 `config.toml`。`[game].system_nls` 控制归档名和系统字符串，默认 SJIS。`[game].nls` 控制 BCS 剧情字符串，显式配置优先于 App 的编码设置。缺少该项时，App 的 GBK 选项作为剧情回退，其余情况沿用系统编码。无效的 TOML 或编码配置会使宿主初始化失败。自动探测得到的 BP API 配置缓存存入 `savedata/.ethornell-api-profile-*.toml`，由存档管理按引擎内部文件保留。
+运行库读取游戏根目录的 `config.toml`。`[game].system_nls` 控制归档名和系统字符串，默认 SJIS。`[game].nls` 控制 BCS 剧情字符串，显式配置优先于 App 的编码设置。缺少该项时，App 的 GBK 选项作为剧情回退，其余情况沿用系统编码。无效的 TOML 或编码配置会使宿主初始化失败。
+
+当运行库未能通过可执行文件或资源确认版本时，可在 `config.toml` 的 `[game]` 下指定 `api-set`。运行库按启动脚本及归档内的 BP 脚本校验该值，未知或不兼容的值会导致初始化失败。未指定时继续自动探测。自动探测得到的 BP API 配置缓存存入 `savedata/.ethornell-api-profile-*.toml`，由存档管理按引擎内部文件保留。
+
+「文本高分辨率渲染」默认关闭，单游戏未覆盖时跟随全局设置。启动时由 `ETHORNELL_TEXT_HIDPI` 传入，开启后运行库按画面缩放比例向上取到 1/8 的倍数，在 1 至 2 倍间栅格化文字。游戏逻辑分辨率不变。恢复已有会话沿用启动时的设置，完全退出再启动后应用新值。
 
 扫描与启动预检优先探测游戏根目录的 `system.arc`。该归档缺失或没有 `ipl._bp` 条目时，按上游顺序探测语言归档（如 `system.en.arc`、`system.cn.arc`），默认优先英语。探测要求 64 KiB 内有完整索引且启动条目非空。优先候选无法验证时停止探测，包括大小写重名、索引损坏或空启动条目。明确的 UK2 标记仍优先，实际归档读取由运行库负责。
 

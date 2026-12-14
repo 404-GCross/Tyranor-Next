@@ -253,6 +253,10 @@ object EngineSettingsResolver {
                 EngineSettingsStore.FVP_NLS_VALUES,
                 EngineSettingsStore.FVP_NLS_SJIS,
             ),
+            ethornellTextHidpi = EffectiveEngineSettings.resolveBool(
+                bool(PerGameSettingsStore.F_ETHORNELL_TEXT_HIDPI),
+                EngineSettingsStore.isEthornellTextHidpi(app),
+            ),
             ethornellNls = EffectiveEngineSettings.resolveEthornellNls(
                 str(PerGameSettingsStore.F_ETHORNELL_NLS),
                 EngineSettingsStore.getEthornellNls(app),
@@ -506,6 +510,7 @@ data class ResolvedEngineSettings(
     val fvpNls: String,
     /** Graphics text only, sjis/gbk; resource names and UI locale are independent. */
     val ethornellNls: String,
+    val ethornellTextHidpi: Boolean,
     /** Empty = engine fallback; nonempty paths must pass the private-font launch preflight. */
     val ethornellFont: String,
     /** CMVS 字体绝对路径（空 = 未选择，启动预检失败）。 */

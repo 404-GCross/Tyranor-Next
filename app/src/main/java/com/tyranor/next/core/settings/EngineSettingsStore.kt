@@ -74,6 +74,7 @@ object EngineSettingsStore {
     // FVP（rfvp）应用级默认（文本编码 / 系统字体回退 / 文本高分辨率渲染 / 自定义字体）
     const val KEY_FVP_NLS = "fvp_nls"
     const val KEY_ETHORNELL_NLS = "ethornell_nls"
+    const val KEY_ETHORNELL_TEXT_HIDPI = "ethornell_text_hidpi"
     const val KEY_ETHORNELL_FONT = "ethornell_font"
     const val KEY_FVP_SYSTEM_FONT = "fvp_system_font"
     const val KEY_FVP_TEXT_HIDPI = "fvp_text_hidpi"
@@ -1022,6 +1023,9 @@ object EngineSettingsStore {
         prefs(c).edit().putString(KEY_ETHORNELL_NLS, normalizeEthornellNls(value)).apply()
     fun normalizeEthornellNls(value: String?): String =
         value?.trim()?.lowercase(java.util.Locale.ROOT)?.takeIf { it in ETHORNELL_NLS_VALUES } ?: ETHORNELL_NLS_SJIS
+    fun isEthornellTextHidpi(c: Context): Boolean = prefs(c).getBoolean(KEY_ETHORNELL_TEXT_HIDPI, false)
+    fun setEthornellTextHidpi(c: Context, enabled: Boolean) =
+        prefs(c).edit().putBoolean(KEY_ETHORNELL_TEXT_HIDPI, enabled).apply()
     fun getEthornellFont(c: Context): String = prefs(c).getString(KEY_ETHORNELL_FONT, "").orEmpty()
     fun setEthornellFont(c: Context, value: String) = prefs(c).edit().putString(KEY_ETHORNELL_FONT, value.trim()).apply()
 
