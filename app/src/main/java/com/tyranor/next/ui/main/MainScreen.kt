@@ -433,13 +433,13 @@ fun MainScreen(
     ) {
     if (railLayout) {
       // 平板/大窗口：主导航移到侧边，按外观风格取该主题「默认导航栏」形态
-      val gameCardStyle by AppSettingsStore.gameCardStyleState.collectSettingAsState()
       Row(Modifier.fillMaxSize()) {
-        AppNavigationRail(
+        TabletNavigationRail(
           selectedIndex = selectedNavIndex,
-          items = liquidGlassTabItems,
+          entries = visibleTabEntries,
+          labels = tabLabels,
+          gameCount = gameCount,
           onItemClick = onSelectNavPage,
-          flushWithContent = activeIndex == 1 && gameCardStyle == AppSettingsStore.GAME_CARD_STYLE_SHELF,
         )
         Column(Modifier.weight(1f).fillMaxHeight().then(contentLayerModifier)) {
           MainTabPages(
@@ -570,6 +570,33 @@ fun MainScreen(
   globalLaunchError?.let { state ->
     LaunchErrorDialog(state = state, onDismiss = { globalLaunchError = null })
   }
+}
+
+/**
+ * 平板侧栏：库内游戏数量在侧栏内部读取，库更新只重组侧栏一小块，
+ * 不把 [MainScreen] 与常驻标签页整片重跑（与引擎页存储概览的取值方式一致）。
+ */
+@Composable
+private fun TabletNavigationRail(
+  selectedIndex: Int,
+  entries: List<Pair<Int, Tab>>,
+  labels: List<String>,
+  gameCount: () -> Int,
+  onItemClick: (Int) -> Unit,
+) {
+  val items = entries.mapIndexed { index, entry ->
+    LiquidGlassNavItem(
+      label = labels[index],
+      iconRes = entry.second.iconRes,
+      // 游戏页（下标 1）行尾显示库内游戏数
+      trailingText = if (entry.first == 1) gameCount().toString() else null,
+    )
+  }
+  AppNavigationRail(
+    selectedIndex = selectedIndex,
+    items = items,
+    onItemClick = onItemClick,
+  )
 }
 
 /**

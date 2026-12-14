@@ -362,6 +362,14 @@ val DialogItemSurface: Color
         else -> PageGrey
     }
 
+/** 平板侧栏选中行的填充：默认风格为前景色低透明度叠层（浅色加深、深色提亮），玻璃系取更亮的玻璃 / 白纱面。 */
+val NavRailSelectedSurface: Color
+    get() = when {
+        AppThemeColors.isGlass -> GlassSurfaceHigh
+        AppThemeColors.isMilkGlass -> MilkSurfaceStrong
+        else -> TextColor.copy(alpha = 0.08f)
+    }
+
 /** 封面底部信息条等小面积覆盖：白雾玻璃用更实的白纱，避免深色封面把文字吃掉。 */
 val NavWhiteOverlay: Color
     get() = when {

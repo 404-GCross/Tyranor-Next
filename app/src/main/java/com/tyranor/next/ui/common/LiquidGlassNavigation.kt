@@ -52,11 +52,13 @@ import com.tyranor.next.theme.GlassEdgeStrokeAlpha
 import com.tyranor.next.theme.DarkGrey
 import com.tyranor.next.theme.glassEdgeStroke
 
-/** 底部导航栏的液态玻璃导航项（文字 + 图标资源）。 */
+/** 底部导航栏与平板侧栏的导航项（文字 + 图标资源）。 */
 @Immutable
 data class LiquidGlassNavItem(
     val label: String,
     @DrawableRes val iconRes: Int,
+    /** 平板侧栏行尾的次要计数（如库内游戏数）；底部导航不展示。 */
+    val trailingText: String? = null,
 )
 
 /**

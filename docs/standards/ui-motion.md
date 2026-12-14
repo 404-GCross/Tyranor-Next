@@ -169,7 +169,7 @@
 
 平板导航侧栏是主导航的布局形态。悬浮按钮组件的规则适用于维护保留实现与旧配置，启用状态见[规格的导航与外观](../../SPEC.md#2-导航与外观)。
 
-- **平板侧栏**：`isSideRailLayout()`（`isTabletScreen()` 命中且应用设置「平板侧边栏」开关开启，默认开）命中时主导航移到侧边（`ui/common/AppNavigationRail.kt`）：侧栏形态按外观风格取该主题「经典 MD 导航栏」（原「默认导航栏」）形态（默认与白雾玻璃用 Material3 侧栏，复古玻璃用悬浮玻璃柱），液态玻璃两档与「悬浮按钮」不适配侧栏；侧栏占布局宽度，底部留白归零。选中态图标动画统一用 `ui/common/NavigationTabIcon.kt`。
+- **平板侧栏**：`isSideRailLayout()`（`isTabletScreen()` 命中且应用设置「平板侧边栏」开关开启，默认开）命中时主导航移到侧边（`ui/common/AppNavigationRail.kt`）：侧栏为贴合窗口起始侧的全高面板（固定 200dp），页面条目在顶部、「设置」固定在底部，选中行为中性圆角填充（`NavRailSelectedSurface`）；图标选中动画统一用 `ui/common/NavigationTabIcon.kt`。液态玻璃两档与「悬浮按钮」不适配侧栏；侧栏占布局宽度，底部留白归零。
 
 - **圆角豁免（液态玻璃 · 透镜底栏）**：应用设置「导航栏样式」选到「液态玻璃 · 透镜」后挂载的
   `ui/common/glass/EnhancedLiquidGlassNavigation.kt`（栏体 / 图标副本行 / 移动透镜三处）使用
