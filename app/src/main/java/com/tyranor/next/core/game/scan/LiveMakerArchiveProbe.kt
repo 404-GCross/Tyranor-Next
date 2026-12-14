@@ -22,9 +22,13 @@ internal object LiveMakerArchiveProbe {
     const val MAX_LPB_VERSION = 117L
     const val MAX_FILENAME_LEN = 4096
     const val MIN_VF_HEADER_LEN = 10
+    const val MIN_LPB_HEADER_LEN = 28
     const val EXE_TRAILER_LEN = 6
     const val MIN_APPENDED_EXE_LEN = 24L
     const val HEAD_SLICE_LIMIT = 64 * 1024
+    const val MAX_PROBED_EXT_PAIRS = 16
+    const val MAX_PROBED_DAT_FILES = 16
+    const val MAX_PROBED_EXE_FILES = 16
 
     private const val LCG_SEED = 0x75d6ee39
     private val LIVEMAKER_EXTENSIONS = setOf(".lpb", ".lsb", ".gal", ".lpm", ".lcm", ".lsc")
@@ -102,6 +106,9 @@ internal object LiveMakerArchiveProbe {
     ): Boolean {
         val totalSize = size ?: return false
         if (totalSize < MIN_APPENDED_EXE_LEN) return false
+        if (head != null && (head.size < 2 || head[0] != 'M'.code.toByte() || head[1] != 'Z'.code.toByte())) {
+            return false
+        }
 
         // 先检查末尾 6 字节 [u32 offset]["lv"]，避免为普通 Windows .exe 读取 64 KiB 头部缓存。
         val trailer = readSlice(node, totalSize - EXE_TRAILER_LEN, EXE_TRAILER_LEN) ?: return false
@@ -123,7 +130,7 @@ internal object LiveMakerArchiveProbe {
     }
 
     fun isValidLiveLpbHeader(bytes: ByteArray?): Boolean {
-        if (bytes == null || bytes.size < 28) return false
+        if (bytes == null || bytes.size < MIN_LPB_HEADER_LEN) return false
         val version = readLittleEndianU32(bytes, 0)
         if (version !in MIN_LPB_VERSION..MAX_LPB_VERSION) return false
         val titleLen = readLittleEndianU32(bytes, 4)
@@ -159,30 +166,83 @@ internal object LiveMakerArchiveProbe {
         readSlice: (T, Long, Int) -> ByteArray? = { _, _, _ -> null },
         lpbNode: T? = null,
     ): Boolean {
-        // 1. <stem>.ext + <stem>.dat 外置索引对（排除 save.ext）
-        for ((stem, extNode) in extNodes) {
-            if (stem == "save" || stem !in datNodes) continue
-            if (isValidVfGameHeader(headOf(extNode))) return true
+        fun readBoundedHead(node: T, size: Long?): ByteArray? {
+            val maxLen = size?.let { minOf(HEAD_SLICE_LIMIT.toLong(), it).toInt() } ?: HEAD_SLICE_LIMIT
+            if (maxLen <= 0) return null
+            return readSlice(node, 0L, maxLen) ?: headOf(node)
         }
-        // 2. 独立 .dat 封包（排除 save.dat），兼容原样复制的 MZ+VF 副本
+
+        // 1. <stem>.ext + <stem>.dat 外置索引对（排除 save.ext，保留 game 优先并限制探测数量）
+        val orderedExtStems = buildList {
+            if ("game" in extNodes && "game" in datNodes) add("game")
+            extNodes.keys
+                .filter { it != "game" && it != "save" && it in datNodes }
+                .sorted()
+                .forEach(::add)
+        }
+        var probedExtPairs = 0
+        for (stem in orderedExtStems) {
+            if (probedExtPairs >= MAX_PROBED_EXT_PAIRS) break
+            val extNode = extNodes[stem] ?: continue
+            val extSize = sizeOf(extNode)
+            if (extSize != null && extSize < MIN_VF_HEADER_LEN) continue
+            probedExtPairs++
+            val prefix = readSlice(extNode, 0L, 2)
+            if (prefix != null) {
+                if (prefix.size < 2 || prefix[0] != 'v'.code.toByte() || prefix[1] != 'f'.code.toByte()) continue
+                if (isValidVfGameHeader(readBoundedHead(extNode, extSize))) return true
+            } else if (isValidVfGameHeader(headOf(extNode))) {
+                return true
+            }
+        }
+        // 2. 独立 .dat 封包（排除 save.dat），兼容原样复制的 MZ+VF 副本；
+        //    保留 game 优先并限制每目录探测数量，优先通过 readSlice 做 2 字节魔数短读，避免污染扫描根长期头部缓存。
         val orderedDatStems = buildList {
             if ("game" in datNodes) add("game")
             datNodes.keys.filter { it != "game" && it != "save" }.sorted().forEach(::add)
         }
+        var probedDatFiles = 0
         for (stem in orderedDatStems) {
+            if (probedDatFiles >= MAX_PROBED_DAT_FILES) break
             val node = datNodes[stem] ?: continue
-            val head = headOf(node)
-            if (isValidVfGameHeader(head)) return true
-            if (isValidAppendedVfContainer(node, head, sizeOf(node), readSlice)) return true
+            val nodeSize = sizeOf(node)
+            if (nodeSize != null && nodeSize < MIN_VF_HEADER_LEN) continue
+            probedDatFiles++
+            val prefix = readSlice(node, 0L, 2)
+            if (prefix != null) {
+                if (prefix.size < 2) continue
+                when {
+                    prefix[0] == 'v'.code.toByte() && prefix[1] == 'f'.code.toByte() -> {
+                        if (isValidVfGameHeader(readBoundedHead(node, nodeSize))) return true
+                    }
+                    prefix[0] == 'M'.code.toByte() && prefix[1] == 'Z'.code.toByte() -> {
+                        if (isValidAppendedVfContainer(node, prefix, nodeSize, readSlice)) return true
+                    }
+                }
+            } else {
+                val head = headOf(node)
+                if (isValidVfGameHeader(head)) return true
+                if (isValidAppendedVfContainer(node, head, nodeSize, readSlice)) return true
+            }
         }
         // 3. 尾部附加 VF 的 .exe（无需改名；先查尾部 6 字节，不触发 64 KiB 头部缓存）
+        var probedExeFiles = 0
         for (exe in exeNodes) {
+            if (probedExeFiles >= MAX_PROBED_EXE_FILES) break
             val size = sizeOf(exe)
             if (size != null && size < MIN_APPENDED_EXE_LEN) continue
+            probedExeFiles++
             if (isValidAppendedVfContainer(exe, null, size, readSlice)) return true
         }
         // 4. 散文件工程目录（根目录存在合法 live.lpb）
-        if (lpbNode != null && isValidLiveLpbHeader(headOf(lpbNode))) return true
+        if (lpbNode != null) {
+            val lpbSize = sizeOf(lpbNode)
+            if ((lpbSize == null || lpbSize >= MIN_LPB_HEADER_LEN) &&
+                isValidLiveLpbHeader(readBoundedHead(lpbNode, lpbSize))
+            ) {
+                return true
+            }
+        }
         return false
     }
 

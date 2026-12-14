@@ -48,6 +48,7 @@ import java.util.Locale
 object EngineScanner {
 
     private const val TAG = "EngineScanner"
+    private const val MAX_FILE_HEAD_CACHE_ENTRIES = 256
 
     private val PFS_PATCH_NAME_RE = Regex("""^[^.]+\.pfs\.\d{3}$""")
     private val OBB_NAME_RE = Regex("""^(main|patch)\.\d+\..+\.obb$""")
@@ -954,20 +955,25 @@ object EngineScanner {
         }
 
         /** Bounded content evidence for the engine scanners. */
-        fun readHead(file: File, maxBytes: Int = 64 * 1024): ByteArray? =
-            headCache.getOrPut(file.absolutePath) {
-                try {
-                    file.inputStream().use { input ->
-                        EthornellArchiveProbe.readHead(input, maxBytes)
-                    }
-                } catch (cancelled: java.util.concurrent.CancellationException) {
-                    throw cancelled
-                } catch (_: java.io.IOException) {
-                    null
-                } catch (_: SecurityException) {
-                    null
+        fun readHead(file: File, maxBytes: Int = 64 * 1024): ByteArray? {
+            val key = file.absolutePath
+            if (headCache.containsKey(key)) return headCache[key]
+            val result = try {
+                file.inputStream().use { input ->
+                    EthornellArchiveProbe.readHead(input, maxBytes)
                 }
+            } catch (cancelled: java.util.concurrent.CancellationException) {
+                throw cancelled
+            } catch (_: java.io.IOException) {
+                null
+            } catch (_: SecurityException) {
+                null
             }
+            if (headCache.size < MAX_FILE_HEAD_CACHE_ENTRIES) {
+                headCache[key] = result
+            }
+            return result
+        }
 
         /** Bounded random-access slice for trailing VF containers (e.g. LiveMaker self-contained EXEs). */
         fun readSlice(file: File, offset: Long, length: Int): ByteArray? {

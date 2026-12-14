@@ -2,6 +2,8 @@ package com.tyranor.next.core.game.scan
 
 import com.tyranor.next.core.engine.EngineType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -75,6 +77,90 @@ class EngineScannerLiveMakerTest {
         val badVersion = temporaryFolder.newFolder("bad_version")
         badVersion.resolve("game.dat").writeBytes(syntheticVf(version = 99, names = listOf("live.lpb")))
         assertEquals(EngineType.UNKNOWN, EngineScanner.detectEngine(badVersion).engine)
+
+        // Complete VF directory table that fits in the head buffer must contain live.lpb.
+        val scriptOnlySmallVf = temporaryFolder.newFolder("script_only_small_vf")
+        scriptOnlySmallVf.resolve("game.dat").writeBytes(syntheticVf(version = 102, names = listOf("main.lsb")))
+        assertEquals(EngineType.UNKNOWN, EngineScanner.detectEngine(scriptOnlySmallVf).engine)
+    }
+
+    @Test
+    fun boundsDatProbingSkipsTinyFilesPrioritizesGameAndAvoidsLongLivedHeadCache() {
+        val datNodes = linkedMapOf<String, String>()
+        val sizes = mutableMapOf<String, Long>()
+        val payload = ByteArray(1024) { 0x41 } // Non-vf, non-MZ data
+        datNodes["00_tiny"] = "00_tiny.dat"
+        sizes["00_tiny.dat"] = (LiveMakerArchiveProbe.MIN_VF_HEADER_LEN - 1).toLong()
+        for (i in 1..40) {
+            val stem = "pack_%02d".format(i)
+            val name = "$stem.dat"
+            datNodes[stem] = name
+            sizes[name] = payload.size.toLong()
+        }
+        datNodes["game"] = "game.dat"
+        sizes["game.dat"] = payload.size.toLong()
+
+        val headCalls = mutableListOf<String>()
+        val sliceCalls = mutableListOf<Triple<String, Long, Int>>()
+        val detected = LiveMakerArchiveProbe.isValidLiveMakerDirectory(
+            extNodes = emptyMap(),
+            datNodes = datNodes,
+            exeNodes = emptyList(),
+            headOf = { node ->
+                headCalls.add(node)
+                payload
+            },
+            sizeOf = { node -> sizes[node] },
+            readSlice = { node, offset, length ->
+                sliceCalls.add(Triple(node, offset, length))
+                payload.copyOfRange(offset.toInt(), minOf(payload.size, offset.toInt() + length))
+            },
+        )
+
+        assertFalse(detected)
+        assertTrue("headOf must not be called when readSlice succeeds", headCalls.isEmpty())
+        assertFalse("Tiny files below MIN_VF_HEADER_LEN must be skipped", sliceCalls.any { it.first == "00_tiny.dat" })
+        assertEquals("game.dat must be probed first", "game.dat", sliceCalls.first().first)
+        assertTrue(
+            "Probed .dat count must not exceed MAX_PROBED_DAT_FILES",
+            sliceCalls.map { it.first }.distinct().size <= LiveMakerArchiveProbe.MAX_PROBED_DAT_FILES,
+        )
+        assertTrue(
+            "Non-MZ .dat files must only read 2-byte prefix and skip trailer reads",
+            sliceCalls.all { it.second == 0L && it.third == 2 },
+        )
+    }
+
+    @Test
+    fun fallsBackToHeadOfWhenReadSliceUnavailableAndSkipsTrailerForNonMzHead() {
+        val vfBytes = syntheticVf(version = 102, names = listOf("live.lpb", "main.lsb"))
+        assertTrue(
+            LiveMakerArchiveProbe.isValidLiveMakerDirectory(
+                extNodes = emptyMap(),
+                datNodes = mapOf("game" to "game.dat"),
+                exeNodes = emptyList(),
+                headOf = { vfBytes },
+                sizeOf = { vfBytes.size.toLong() },
+                readSlice = { _, _, _ -> null },
+            ),
+        )
+
+        val nonMz = ByteArray(128) { 0x55 }
+        val trailerReads = mutableListOf<Long>()
+        assertFalse(
+            LiveMakerArchiveProbe.isValidLiveMakerDirectory(
+                extNodes = emptyMap(),
+                datNodes = mapOf("game" to "game.dat"),
+                exeNodes = emptyList(),
+                headOf = { nonMz },
+                sizeOf = { nonMz.size.toLong() },
+                readSlice = { _, offset, _ ->
+                    if (offset > 0L) trailerReads.add(offset)
+                    null
+                },
+            ),
+        )
+        assertTrue("Non-MZ head must short-circuit before trailer read", trailerReads.isEmpty())
     }
 
     @Test

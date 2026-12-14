@@ -161,7 +161,7 @@ internal fun LiveMakerSettingsRows(
     val percentOptions = (LiveMakerSettings.PERCENT step 10).map { it.toString() to "$it%" }
 
     @Composable
-    fun percent(@StringRes label: Int, value: Int?, globalValue: Int?, onSet: (Int?) -> Unit) {
+    fun PercentRow(@StringRes label: Int, value: Int?, globalValue: Int?, onSet: (Int?) -> Unit) {
         val title = stringResource(label)
         if (isOverride) {
             OverrideChoice(
@@ -177,13 +177,13 @@ internal fun LiveMakerSettingsRows(
         }
     }
 
-    percent(R.string.engine_settings_livemaker_text_speed, settings.textSpeed, global?.textSpeed) {
+    PercentRow(R.string.engine_settings_livemaker_text_speed, settings.textSpeed, global?.textSpeed) {
         onChange(settings.copy(textSpeed = it))
     }
-    percent(R.string.engine_settings_livemaker_bgm_volume, settings.bgmVolume, global?.bgmVolume) {
+    PercentRow(R.string.engine_settings_livemaker_bgm_volume, settings.bgmVolume, global?.bgmVolume) {
         onChange(settings.copy(bgmVolume = it))
     }
-    percent(R.string.engine_settings_livemaker_se_volume, settings.seVolume, global?.seVolume) {
+    PercentRow(R.string.engine_settings_livemaker_se_volume, settings.seVolume, global?.seVolume) {
         onChange(settings.copy(seVolume = it))
     }
 
@@ -193,7 +193,7 @@ internal fun LiveMakerSettingsRows(
     val restoreDefault = stringResource(R.string.engine_settings_livemaker_restore_follow_default)
 
     @Composable
-    fun toggle(
+    fun ToggleRow(
         @StringRes label: Int,
         value: Boolean?,
         globalValue: Boolean?,
@@ -215,10 +215,10 @@ internal fun LiveMakerSettingsRows(
         )
     }
 
-    toggle(R.string.engine_settings_livemaker_screen_effects, settings.screenEffects, global?.screenEffects, true) {
+    ToggleRow(R.string.engine_settings_livemaker_screen_effects, settings.screenEffects, global?.screenEffects, true) {
         onChange(settings.copy(screenEffects = it))
     }
-    toggle(R.string.engine_settings_livemaker_menu_button, settings.menuButton, global?.menuButton, true) {
+    ToggleRow(R.string.engine_settings_livemaker_menu_button, settings.menuButton, global?.menuButton, true) {
         onChange(settings.copy(menuButton = it))
     }
 }

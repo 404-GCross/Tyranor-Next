@@ -36,7 +36,6 @@ enum class EngineType(val displayName: String, val abbr: String, val isManual: B
     SHIINARIO("ShiinaRio", "RIO"),
     AGE("AGE", "AGE"),
     MINORI("Minori", "MNR"),
-    LIVEMAKER("LiveMaker", "LM3"),
     PC("PC", "PC", isManual = true),
     ANDROID_APP("Android", "APP", isManual = true),
     PSP("PSP", "PSP"),
@@ -45,5 +44,6 @@ enum class EngineType(val displayName: String, val abbr: String, val isManual: B
     SOFTPAL("SoftPAL", "SPAL"),
     UNKNOWN("Unknown", "UNK"),
     GODOT3("Godot 3", "GD3"),
-    GODOT4("Godot 4", "GD4");
+    GODOT4("Godot 4", "GD4"),
+    LIVEMAKER("LiveMaker", "LM3");
 }
