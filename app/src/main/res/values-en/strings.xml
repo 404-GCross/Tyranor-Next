@@ -966,6 +966,7 @@
     <string name="external_impacto_profile_unresolved">Unable to match this folder to a MAGES. game profile, so it cannot be launched</string>
     <string name="external_easyrpg_module_name">EasyRPG</string>
     <string name="external_shiinario_module_name">ShiinaRio</string>
+    <string name="engine_settings_shiinario_module_description">Update to v0.1.3 or later without uninstalling the old host. Launch the game once in its original folder to migrate saves. Fully exit the game, then confirm exit in Save Management.</string>
     <string name="engine_settings_shiinario_title">ShiinaRio engine settings</string>
     <string name="engine_settings_godot3_title">Godot 3 engine settings</string>
     <string name="engine_settings_godot4_title">Godot 4 engine settings</string>
