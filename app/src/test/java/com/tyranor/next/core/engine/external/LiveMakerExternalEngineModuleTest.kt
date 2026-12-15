@@ -137,6 +137,10 @@ class LiveMakerExternalEngineModuleTest {
             LiveMakerSettings(seVolume = 0),
             LiveMakerSettings.fromStoredJson("""{"textSpeed":"fast","seVolume":-5,"menuButton":"no"}"""),
         )
+        val clamped = LiveMakerSettings(textSpeed = 180, bgmVolume = -10, seVolume = 50).toJson()
+        assertEquals(100, clamped.getInt("textSpeed"))
+        assertEquals(0, clamped.getInt("bgmVolume"))
+        assertEquals(50, clamped.getInt("seVolume"))
         val regularFile = temporaryFolder.newFile("game.dat")
         listOf(
             "",

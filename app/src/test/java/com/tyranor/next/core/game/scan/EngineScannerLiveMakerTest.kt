@@ -198,6 +198,23 @@ class EngineScannerLiveMakerTest {
     }
 
     @Test
+    fun ignoresHiddenDotfilesWhenCollectingLiveMakerCandidates() {
+        val dir = temporaryFolder.newFolder("hidden_dotfiles_only")
+        dir.resolve("._game.dat").writeBytes(syntheticVf(version = 102, names = listOf("live.lpb", "main.lsb")))
+        dir.resolve(".hidden.ext").writeBytes(syntheticVf(version = 102, names = listOf("live.lpb")))
+        dir.resolve(".hidden.dat").writeBytes(ByteArray(128))
+        assertEquals(EngineType.UNKNOWN, EngineScanner.detectEngine(dir).engine)
+
+        // Many AppleDouble ._* dummy files must not exhaust the .dat probe budget before a valid non-game .dat.
+        val withNoise = temporaryFolder.newFolder("appledouble_noise")
+        for (i in 1..25) {
+            withNoise.resolve("._a_%02d.dat".format(i)).writeBytes(ByteArray(128) { 0x41 })
+        }
+        withNoise.resolve("z_pack.dat").writeBytes(syntheticVf(version = 102, names = listOf("live.lpb", "main.lsb")))
+        assertEquals(EngineType.LIVEMAKER, EngineScanner.detectEngine(withNoise).engine)
+    }
+
+    @Test
     fun acceptsLargeEntryCountUpTo65536WhenHeaderSliceExceeds64KiBWindow() {
         val dir = temporaryFolder.newFolder("large_commercial")
         // Real >64 KiB directory table: declares 40000 entries (>32768, <=65536) and truly exceeds HEAD_SLICE_LIMIT
