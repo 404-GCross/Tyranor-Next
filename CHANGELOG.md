@@ -2,6 +2,8 @@
 
 ## 未发布
 
+- krkrsdl3 图形桥新增 GLES 舞台接口 V1，仅 Debug 开放两份已验证的候选内核，随包运行库和 Release 身份限制不变。
+
 - 项目许可证由 GPL-2.0-only 升级为 GPL-3.0-or-later；各随包引擎运行库与第三方组件仍按各自许可证分发。
 
 - 构建时从 krsdl3-android 的固定 GitHub Release 下载 krkrsdl3 和 SDL3，校验两份库的 SHA-256。APK 内的运行库版本和分发路径保持不变。
