@@ -214,7 +214,12 @@ val packageBundledNativePlugins by tasks.registering {
 }
 
 val engineRuntimePackDirectories = bundledEngineRuntimePacks.keys.associateWith { packId ->
-    if (packId == "siglus") siglusRuntimeDirectory else providers.provider { engineRuntimeLibraryDir }
+    when (packId) {
+        "siglus" -> siglusRuntimeDirectory
+        "krkrsdl3" -> rootProject.tasks.named<buildlogic.FetchKrkrsdl3Runtime>("fetchKrkrsdl3Runtime")
+            .flatMap { it.jniDirectory.dir("arm64-v8a") }
+        else -> providers.provider { engineRuntimeLibraryDir }
+    }
 }
 
 // 先校验列出的 .so 确实存在于对应的输入目录，再让暂存任务打包。

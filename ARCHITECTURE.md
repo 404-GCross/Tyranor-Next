@@ -185,7 +185,8 @@ WebView 数据目录另行隔离：API 28+ 主进程用 `home` 后缀，`:tyrano
 | `engine/src/main/nativeplugins/` + `app/src/main/nativeplugins/` | 合并共享 `.so` 与 App manifest，重名失败；先打未压缩 zip 容器，再压成 `app/build/generated/assets/nativeplugins/{kirikiroid2,ons,artemis}.zip.xz`（LZMA2 共享字典，运行时解压安装到私有目录） |
 | Artemis 自研内核 | 上游交叉编译产物 `libartemis.so` 以 `libartemis-clean.so` 打进 Artemis 插件。独立进程里的 `artemis_loader` 转发 `ANativeActivity_onCreate`，Activity 对同一绝对路径执行 `System.load` 注册 JNI。来源、符号与功能范围见[宿主核对记录](docs/Artemis自研内核宿主核对.md)。 |
 | `app/src/main/assets/` | App 自有资源，当前主要为 `rtp/`；不在此手工保存生成插件 zip |
-| `engine/src/main/jniLibs/arm64-v8a/` | 随 APK 分发的预编译运行库。FVP、Ethornell、krkrsdl3、CMVS、IJK、System35/4、SystemNNN 与 SoftPAL 的运行库包从这里取库。CMVS 另有 `libcmvs_loader.so` 留在 `lib/`，由 NativeActivity `lib_name` 加载并转发。 |
+| `engine/src/main/jniLibs/arm64-v8a/` | 随 APK 分发的预编译运行库。FVP、Ethornell、CMVS、IJK、System35/4、SystemNNN 与 SoftPAL 的运行库包从这里取库。CMVS 另有 `libcmvs_loader.so` 留在 `lib/`，由 NativeActivity `lib_name` 加载并转发。 |
+| `build/krkrsdl3-runtime/arm64-v8a/` | [固定 Release](docs/standards/build-and-release.md#krkrsdl3-运行库) 的两份库由 Gradle 下载并校验。App 把 `libkrkrsdl3.so` 打成运行库包，Engine 按变体将 `libSDL3.so` 纳入 JNI 目录。 |
 | `build/siglus-runtime/` | Siglus 与 Framebuffer 共用的 `libsiglus.so` 和 `siglus-provenance.json`，由 CI 或本地构建生成，供 Gradle 生成 `assets/engine-runtime/siglus.zip.xz`。 |
 | `engine/src/main/cpp/` | CMake 4.1.2 与 NDK r30 现场编译 API 26 的 arm64-v8a JNI/图形桥，动态连接既有运行库 |
 | `engine/src/main/graphicsfilters/*.json`、`engine/patches/*.json` | 描述滤镜贡献与固定来源；buildSrc 生成目录并校验资源、许可与相关库哈希。滤镜资产按描述符声明顶左/底左行序契约（见 docs/graphics-filter-coordinates.md）；`asset: null` 的条目为纯重采样节点（Bilinear/Bicubic/Lanczos），不加载卷积着色器 |
