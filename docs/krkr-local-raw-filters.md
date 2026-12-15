@@ -19,17 +19,28 @@ krkrsdl3 的窗口纹理使用不透明句柄，当前库没有完整舞台的�
 
 ## 二进制身份
 
+当前随包版本 [tyn-arm64-aa0db6b-1](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-aa0db6b-1) 通过 `krkrsdl3_register_stage` 注册 GLES 舞台接口 V1。Debug 和 Release 均按下列 Build ID 成对匹配，未注册时保持引擎直出。新旧库均引用 Android 9 的 libc 符号，不能通过应用 minSdk 推断 Android 8.x 可用。
+
+| 文件 | GNU Build ID | SHA-256 |
+| --- | --- | --- |
+| libkrkrsdl3.so | 542206a72d40bda4bedd5cc470bdc577899c7c1b | 6b2183fc8a64283e099bf6ea2aaaeb235bb40b0ca36c82109b2997519d5fc0f6 |
+| libSDL3.so | dc2906451ec01a6c81c6cfd1a6ab23c0aaa6c354 | 6399c8599f71fb31dac02b25857fd4a371caff218e055fb4487b109ade2795c9 |
+
+2026-12-16，联想 TB375FC（Android 16，Mali-G615 MC5）使用 Gradle 从本次 Release 下载的双库。普通 Debug 和隔离 Debug APK 均通过双库字节校验，隔离宿主直接解压运行库，设备端内核 SHA-256 与上表一致。C11 接口契约测试通过。游戏用例 G1 在标题菜单显示 1280×720 → CAS → 2944×1656，切后台再返回一次，进程与滤镜状态保持。前后各采集 10 秒，分别呈现 490 和 498 帧，P95 帧间隔为 33.39 和 33.36 ms，均无超过 100 ms 的间隔。菜单确认退出后系统记录 EXIT_SELF，状态码 0。未覆盖长时间游玩、其他 GPU 或混淆 APK。
+
+### 旧版对照（tyn-arm64-7ad3642-1）
+
 | 文件 | GNU Build ID | SHA-256 |
 | --- | --- | --- |
 | libgame126.so（历史条目，已随 1.2.6 移除） | aaeecb4392e474ff267639faa0d5689210ca716e | c7d05f84d45deb3906987da7d02af288c1ea3bb949e4d6e5cbe80c09441b2560 |
 | libkrkrsdl3.so | e088c4563fdbc75118564e68acf6e3e70ec83a91 | d5dff5f84b410576415ddbf2afcfdbad112ef9d71851e153584a759065e163ac |
 | libSDL3.so | c6ae4383b991cdf2c14bc5555f7273923e47581a | 9b1ae950c5b90168193f474c3f53dbcf7eba7230729ae025dcdba83f34def790 |
 
-其中现行库 `libkrkrsdl3.so` 与 `libSDL3.so` 均使用现有打包文件（上表 `libgame126.so` 为已移除 1.2.6 内核的历史条目，仅保留供核对历史二进制身份，当前安装包不再随包）。新的宿主桥随项目构建，未重编译或替换引擎库。未知 Build ID、缺失接口或不可信尺寸应安全回退，不能将屏幕尺寸冒充原始帧尺寸。
+旧版的 `libkrkrsdl3.so` 与 `libSDL3.so` 均使用现有打包文件（上表 `libgame126.so` 为已移除 1.2.6 内核的历史条目，仅保留供核对历史二进制身份，当前安装包不再随包）。新的宿主桥随项目构建，未重编译或替换引擎库。未知 Build ID、缺失接口或不可信尺寸应安全回退，不能将屏幕尺寸冒充原始帧尺寸。
 
 ## 候选内核验证
 
-两条通路均要求上表的 SDL3。仅 CMake Debug 配置允许下列候选产物，正式构建和 Gradle 下载锁不变。
+下列实验记录使用旧版对照表中的 SDL3，仅 CMake Debug 接受这两组实验产物。当前发布库的身份见上文。
 
 ### GLES 舞台接口 V1
 

@@ -300,7 +300,7 @@ MAGES. 引擎（经开源重新实现项目 impacto）由外置 Impacto 宿主 A
 - Web 宿主支持统一虚拟按键与手柄映射、按键方案导入/导出与全屏编辑；方案按归一化视口保存。默认虚拟按键 MV/MZ 开、Tyrano/VN/WebOther 关；Web 手柄映射默认开。
 - Tyrano Web 宿主在 `ScreenRatio=fix` 时于运行时把游戏的 `ScreenCentering` 设为 `true`，复用引擎的居中路径（4.x `fitBaseSize` / 5.x `_fitBaseSize`），让黑边对称分布。`vchat` 与 `useCamera` 模式默认沿用引擎布局。《消失的世界与月与少女》（`projectID=kietasekai_mw`、运行时 `version=450` 且使用旧版布局入口）在 `useCamera=true` 时也走原版 `fitBaseSize` 居中，相机继续启用。
 - 共用画质滤镜链最多 **8** 节点，支持添加、移除、排序与参数配置；单游戏切换跟随全局后保留自定义链。滤镜预设含纯重采样的 Bilinear / Bicubic 与带抗振铃强度（缺省 0.5）的 Lanczos，按性能开销排序；参数细节见 [共用画质滤镜链](docs/graphics-filters.md)。
-- krkrsdl3 的 OpenGL 图形桥仅在 Debug 下额外接受[已核对的候选内核](docs/krkr-local-raw-filters.md#候选内核验证)，要求与发布版相同的 SDL3。身份或接口不匹配时保留引擎直出。
+- krkrsdl3 的 OpenGL 图形桥按[双库身份](docs/krkr-local-raw-filters.md#二进制身份)启用 GLES 舞台接口 V1。新旧 SDL3 不可混配。身份或接口不匹配时保留引擎直出。该组库要求 API 28 及以上。
 - 图形能力按内核、库身份及渲染器判断：Kirikiroid2（auto/1.3.9/1.3.4）、krkrsdl3 OpenGL、受支持的官方 Artemis、Siglus 与 ONScripter（经 vendored SDL2 胶水代理接入）走各自接入；RealLive / AVG32 / UK2 与 Siglus 共用同一 `libsiglus.so` 运行库并走 CPU 帧缓冲 ABI，滤镜设置与单游戏覆盖沿用 Siglus，宿主内上传 CPU 帧执行滤镜链；krkrsdl3 软件渲染与自研 Artemis 当前不提供同等滤镜入口。RealLive / AVG32 / UK2 的滤镜路径任何 GLES 初始化或运行失败自动回退经典 Bitmap 呈现；ONScripter 直接复用既有画质滤镜前后端，经胶水代理将游戏输出导向代理 Surface，经共享 GLES 滤镜链后在 TextureView 按等比视口呈现（拉伸全屏仅在经典直出或回退后生效），保留原有 `--sharpness` 设置与传递（同时开启会叠加锐化，建议开启超分滤镜时关闭内置锐化），具备经典直出路径自动回退。
 - RealLive / AVG32 / UK2 宿主的帧循环遵循前台门禁，与 Siglus 宿主一致：暂停态（含分屏 paused-but-visible）不启动、不推进帧循环，画面保持冻结，回前台后从当前状态恢复；避免后台持续推进引擎消耗 CPU，常规前后台切换行为不变。
 - 滤镜处理已合成画面（可能含文本和 UI），不承诺文本排除。性能分析器仅在支持且滤镜生效时可用；GPU 时间缺失时不得显示 CPU 时间充数。在无新 GPU 样本且上下文与计时状态正常的刷新区间内保持上次有效 GPU 计时统计值，仅在输入/输出尺寸或节点拓扑改变、状态失败、尺寸失效、计时查询异常或管线重置时清除并显示缺失值。

@@ -158,8 +158,12 @@ bool identify(void* handle, const char* anchor, Image& image) {
 }
 
 bool supportedPair(const Image& engine, const Image& sdl, bool stageApi) {
-    if (buildId(sdl) != "c6ae4383b991cdf2c14bc5555f7273923e47581a") return false;
+    const auto sdlId = buildId(sdl);
     const auto id = buildId(engine);
+    // tyn-arm64-aa0db6b-1 uses the stage API exclusively. Never mix SDL generations.
+    if (sdlId == "dc2906451ec01a6c81c6cfd1a6ab23c0aaa6c354")
+        return stageApi && id == "542206a72d40bda4bedd5cc470bdc577899c7c1b";
+    if (sdlId != "c6ae4383b991cdf2c14bc5555f7273923e47581a") return false;
     if (stageApi) {
 #ifdef TYN_KRKRSDL3_DEBUG_CANDIDATE
         return id == "bea27df1fc36ed03655bd95ca05d27c089148c00";

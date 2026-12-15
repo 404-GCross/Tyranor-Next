@@ -138,9 +138,9 @@
 
 ## 构建
 
-Gradle 首次打包时自动从 [krsdl3-android Release](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-7ad3642-1) 下载 krkrsdl3 与 SDL3，按[锁定的 SHA-256](gradle/krkrsdl3.properties) 校验。可提前运行 `./gradlew fetchKrkrsdl3Runtime`，详见[离线构建与更新](docs/standards/build-and-release.md#krkrsdl3-运行库)。
+Gradle 首次打包时自动从 [krsdl3-android Release](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-aa0db6b-1) 下载 krkrsdl3 与 SDL3，按[锁定的 SHA-256](gradle/krkrsdl3.properties) 校验。可提前运行 `./gradlew fetchKrkrsdl3Runtime`，详见[离线构建与更新](docs/standards/build-and-release.md#krkrsdl3-运行库)。
 
-[候选内核的滤镜验证](docs/krkr-local-raw-filters.md#候选内核验证)仅用于 Debug 测试。常规构建仍打包上述锁定版本。
+krkrsdl3 使用 [GLES 舞台接口 V1](docs/krkr-local-raw-filters.md#二进制身份)接入画质滤镜。该内核及 SDL3 依赖 Android 9（API 28）的原生符号，Android 8.x 无法加载这组库。
 
 本地打包 APK 或运行 App lint 前，按 [Siglus 运行库说明](engine/patches/siglus/README.md) 准备运行库产物。Android CI 与 Beta 发版在构建时从上游 `main` 编译 Siglus 运行库。
 
