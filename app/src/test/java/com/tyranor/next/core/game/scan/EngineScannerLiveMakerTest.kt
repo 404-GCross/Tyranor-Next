@@ -217,34 +217,152 @@ class EngineScannerLiveMakerTest {
     @Test
     fun acceptsLargeEntryCountUpTo65536WhenHeaderSliceExceeds64KiBWindow() {
         val dir = temporaryFolder.newFolder("large_commercial")
-        // Real >64 KiB directory table: declares 40000 entries (>32768, <=65536) and truly exceeds HEAD_SLICE_LIMIT
-        // with valid .lsb/.gal/.lpm assets in the first 64 KiB window.
-        val largeNames = buildList {
+        // Complete valid >64 KiB directory table: declares and writes all 40000 entries (>32768, <=65536),
+        // placing .lsb/.gal/.lpm inside the first 64 KiB window and `live.lpb` after the 64 KiB window.
+        val largeNames = buildList(40_000) {
             add("00000001.lsb")
             add("bg\\title.gal")
             add("sys\\window.lpm")
-            for (i in 0 until 2_800) {
+            for (i in 0 until 39_996) {
                 add("assets\\scene_image_%05d.png".format(i))
             }
+            add("live.lpb")
         }
-        val largeBytes = syntheticVfWithDeclaredCount(version = 102, declaredCount = 40_000, names = largeNames)
+        assertEquals(40_000, largeNames.size)
+        val largeBytes = syntheticVf(version = 102, names = largeNames)
         assertTrue("Fixture must truly exceed HEAD_SLICE_LIMIT", largeBytes.size > LiveMakerArchiveProbe.HEAD_SLICE_LIMIT)
+        assertTrue(
+            "live.lpb must fall past the 64 KiB head window",
+            syntheticVfWithDeclaredCount(
+                version = 102,
+                declaredCount = largeNames.size - 1,
+                names = largeNames.dropLast(1),
+                trailingBytes = 0,
+            ).size > LiveMakerArchiveProbe.HEAD_SLICE_LIMIT,
+        )
         dir.resolve("game.dat").writeBytes(largeBytes)
         assertEquals(EngineType.LIVEMAKER, EngineScanner.detectEngine(dir).engine)
 
-        // Save thumbnails like `save:__savescr0.gal` in a genuinely >64 KiB truncated container must NOT trip detection.
+        // Complete valid >64 KiB save container (`save:*` entries only) must NOT trip detection.
         val fakeSave = temporaryFolder.newFolder("truncated_save_container")
-        val saveNames = buildList {
+        val saveNames = buildList(5_000) {
             add("save:__savescr0.gal")
             add("readme.txt")
-            for (i in 0 until 2_800) {
+            for (i in 0 until 4_998) {
                 add("save:slot_thumb_%05d.gal".format(i))
             }
         }
-        val saveBytes = syntheticVfWithDeclaredCount(version = 102, declaredCount = 5_000, names = saveNames)
+        assertEquals(5_000, saveNames.size)
+        val saveBytes = syntheticVf(version = 102, names = saveNames)
         assertTrue("Save fixture must truly exceed HEAD_SLICE_LIMIT", saveBytes.size > LiveMakerArchiveProbe.HEAD_SLICE_LIMIT)
         fakeSave.resolve("game.dat").writeBytes(saveBytes)
         assertEquals(EngineType.UNKNOWN, EngineScanner.detectEngine(fakeSave).engine)
+    }
+
+    @Test
+    fun distinguishesExact64KiBEofFromWindowTruncationWhenFileSizeIsUnknown() {
+        val fullLargeNames = buildList(4_000) {
+            add("00000001.lsb")
+            for (i in 0 until 3_998) {
+                add("assets\\scene_image_%05d.png".format(i))
+            }
+            add("live.lpb")
+        }
+        val fullLargeBytes = syntheticVf(version = 102, names = fullLargeNames)
+        assertTrue(fullLargeBytes.size > LiveMakerArchiveProbe.HEAD_SLICE_LIMIT)
+        val exact64KiBEofBytes = fullLargeBytes.copyOf(LiveMakerArchiveProbe.HEAD_SLICE_LIMIT)
+        assertEquals(LiveMakerArchiveProbe.HEAD_SLICE_LIMIT, exact64KiBEofBytes.size)
+
+        // 1. Unknown size (SAF COLUMN_SIZE == null) via readSlice: exact 64 KiB EOF must be rejected,
+        //    while genuinely >64 KiB archive must be accepted via the +1 byte probe.
+        val probeLengths = mutableListOf<Int>()
+        assertFalse(
+            LiveMakerArchiveProbe.isValidLiveMakerDirectory(
+                extNodes = emptyMap(),
+                datNodes = mapOf("game" to exact64KiBEofBytes),
+                exeNodes = emptyList(),
+                headOf = { it.copyOf(minOf(it.size, LiveMakerArchiveProbe.HEAD_SLICE_LIMIT)) },
+                sizeOf = { null },
+                readSlice = { bytes, offset, length ->
+                    probeLengths.add(length)
+                    val start = offset.toInt()
+                    if (start >= bytes.size) null else bytes.copyOfRange(start, minOf(bytes.size, start + length))
+                },
+            ),
+        )
+        assertTrue(
+            "Unknown-size probe must request HEAD_SLICE_LIMIT + 1 bytes",
+            probeLengths.contains(LiveMakerArchiveProbe.HEAD_SLICE_LIMIT + 1),
+        )
+
+        assertTrue(
+            LiveMakerArchiveProbe.isValidLiveMakerDirectory(
+                extNodes = emptyMap(),
+                datNodes = mapOf("game" to fullLargeBytes),
+                exeNodes = emptyList(),
+                headOf = { it.copyOf(minOf(it.size, LiveMakerArchiveProbe.HEAD_SLICE_LIMIT)) },
+                sizeOf = { null },
+                readSlice = { bytes, offset, length ->
+                    val start = offset.toInt()
+                    if (start >= bytes.size) null else bytes.copyOfRange(start, minOf(bytes.size, start + length))
+                },
+            ),
+        )
+
+        // 2. Unknown size with readSlice unavailable (headOf fallback): rely on lengthUpTo to distinguish
+        //    exact 64 KiB EOF (rejected) and unknown length (rejected) from >64 KiB truncation (accepted).
+        assertFalse(
+            LiveMakerArchiveProbe.isValidLiveMakerDirectory(
+                extNodes = emptyMap(),
+                datNodes = mapOf("game" to exact64KiBEofBytes),
+                exeNodes = emptyList(),
+                headOf = { it },
+                sizeOf = { null },
+                readSlice = { _, _, _ -> null },
+                lengthUpTo = { bytes, limit -> minOf(bytes.size.toLong(), limit) },
+            ),
+        )
+        assertFalse(
+            LiveMakerArchiveProbe.isValidLiveMakerDirectory(
+                extNodes = emptyMap(),
+                datNodes = mapOf("game" to exact64KiBEofBytes),
+                exeNodes = emptyList(),
+                headOf = { it },
+                sizeOf = { null },
+                readSlice = { _, _, _ -> null },
+                lengthUpTo = { _, _ -> null },
+            ),
+        )
+        assertTrue(
+            LiveMakerArchiveProbe.isValidLiveMakerDirectory(
+                extNodes = emptyMap(),
+                datNodes = mapOf("game" to fullLargeBytes),
+                exeNodes = emptyList(),
+                headOf = { it.copyOf(LiveMakerArchiveProbe.HEAD_SLICE_LIMIT) },
+                sizeOf = { null },
+                readSlice = { _, _, _ -> null },
+                lengthUpTo = { bytes, limit -> minOf(bytes.size.toLong(), limit) },
+            ),
+        )
+
+        // Non-VF >= 64 KiB fallback file must short-circuit on magic bytes without calling lengthUpTo.
+        var lengthUpToCalls = 0
+        val nonVfLarge = ByteArray(LiveMakerArchiveProbe.HEAD_SLICE_LIMIT) { 0x41 }
+        assertFalse(
+            LiveMakerArchiveProbe.isValidLiveMakerDirectory(
+                extNodes = emptyMap(),
+                datNodes = mapOf("game" to nonVfLarge),
+                exeNodes = emptyList(),
+                headOf = { it },
+                sizeOf = { null },
+                readSlice = { _, _, _ -> null },
+                lengthUpTo = { _, _ ->
+                    lengthUpToCalls++
+                    LiveMakerArchiveProbe.HEAD_SLICE_LIMIT.toLong() + 1L
+                },
+            ),
+        )
+        assertEquals("Non-VF head must not trigger lengthUpTo stream read", 0, lengthUpToCalls)
     }
 
     @Test
@@ -362,25 +480,8 @@ class EngineScannerLiveMakerTest {
         return out.toByteArray()
     }
 
-    private fun syntheticVf(version: Int, names: List<String>): ByteArray {
-        val out = ByteArrayOutputStream()
-        out.write('v'.code)
-        out.write('f'.code)
-        writeLe32(out, version)
-        writeLe32(out, names.size)
-        var nameKey = 0
-        for (name in names) {
-            val raw = name.toByteArray(Charsets.US_ASCII)
-            writeLe32(out, raw.size)
-            for (b in raw) {
-                nameKey = nameKey * 5 + 0x75d6ee39
-                out.write((b.toInt() and 0xFF) xor (nameKey and 0xFF))
-            }
-        }
-        // Minimal trailing bytes (offsets/methods/flags placeholder)
-        out.write(ByteArray(64))
-        return out.toByteArray()
-    }
+    private fun syntheticVf(version: Int, names: List<String>): ByteArray =
+        syntheticVfWithDeclaredCount(version = version, declaredCount = names.size, names = names, trailingBytes = 64)
 
     private fun writeLe32(out: ByteArrayOutputStream, value: Int) {
         out.write(value and 0xFF)

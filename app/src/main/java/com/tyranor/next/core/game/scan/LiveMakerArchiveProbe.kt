@@ -35,7 +35,7 @@ internal object LiveMakerArchiveProbe {
 
     fun isValidVfGameHeader(
         bytes: ByteArray?,
-        isWindowTruncated: Boolean = (bytes?.size ?: 0) >= HEAD_SLICE_LIMIT,
+        isWindowTruncated: Boolean = false,
     ): Boolean {
         if (bytes == null || bytes.size < MIN_VF_HEADER_LEN) return false
         if (bytes[0] != 'v'.code.toByte() || bytes[1] != 'f'.code.toByte()) return false
@@ -167,16 +167,42 @@ internal object LiveMakerArchiveProbe {
         headOf: (T) -> ByteArray?,
         sizeOf: (T) -> Long?,
         readSlice: (T, Long, Int) -> ByteArray? = { _, _, _ -> null },
+        lengthUpTo: (T, Long) -> Long? = { _, _ -> null },
         lpbNode: T? = null,
     ): Boolean {
         fun readBoundedHead(node: T, size: Long?): ByteArray? {
+            if (size != null && size <= 0L) return null
             val maxLen = size?.let { minOf(HEAD_SLICE_LIMIT.toLong(), it).toInt() } ?: HEAD_SLICE_LIMIT
-            if (maxLen <= 0) return null
             return readSlice(node, 0L, maxLen) ?: headOf(node)
         }
 
-        fun isValidVfNode(size: Long?, head: ByteArray?): Boolean =
-            isValidVfGameHeader(head, isHeadWindowTruncated(head, size))
+        fun isValidVfNode(node: T, size: Long?, fallbackHead: ByteArray? = null): Boolean {
+            if (size != null && size <= 0L) return false
+            if (fallbackHead == null) {
+                val probeLen = size?.let { minOf(HEAD_SLICE_LIMIT.toLong() + 1L, it).toInt() }
+                    ?: (HEAD_SLICE_LIMIT + 1)
+                val sliced = readSlice(node, 0L, probeLen)
+                if (sliced != null) {
+                    val truncated = sliced.size > HEAD_SLICE_LIMIT
+                    val head = if (truncated) sliced.copyOf(HEAD_SLICE_LIMIT) else sliced
+                    return isValidVfGameHeader(head, isWindowTruncated = truncated)
+                }
+            }
+            val head = fallbackHead ?: headOf(node) ?: return false
+            if (head.size < MIN_VF_HEADER_LEN || head[0] != 'v'.code.toByte() || head[1] != 'f'.code.toByte()) {
+                return false
+            }
+            if (head.size > HEAD_SLICE_LIMIT) {
+                return isValidVfGameHeader(head.copyOf(HEAD_SLICE_LIMIT), isWindowTruncated = true)
+            }
+            val truncated = if (head.size < HEAD_SLICE_LIMIT) {
+                false
+            } else {
+                val effectiveSize = size ?: lengthUpTo(node, HEAD_SLICE_LIMIT.toLong() + 1L)
+                effectiveSize != null && effectiveSize > HEAD_SLICE_LIMIT.toLong()
+            }
+            return isValidVfGameHeader(head, isWindowTruncated = truncated)
+        }
 
         // 1. <stem>.ext + <stem>.dat 外置索引对（排除 save.ext，保留 game 优先并限制探测数量）
         val orderedExtStems = buildList {
@@ -196,9 +222,10 @@ internal object LiveMakerArchiveProbe {
             val prefix = readSlice(extNode, 0L, 2)
             if (prefix != null) {
                 if (prefix.size < 2 || prefix[0] != 'v'.code.toByte() || prefix[1] != 'f'.code.toByte()) continue
-                if (isValidVfNode(extSize, readBoundedHead(extNode, extSize))) return true
-            } else if (isValidVfNode(extSize, headOf(extNode))) {
-                return true
+                if (isValidVfNode(extNode, extSize)) return true
+            } else {
+                val head = headOf(extNode)
+                if (head != null && isValidVfNode(extNode, extSize, fallbackHead = head)) return true
             }
         }
         // 2. 独立 .dat 封包（排除 save.dat），兼容原样复制的 MZ+VF 副本；
@@ -219,15 +246,15 @@ internal object LiveMakerArchiveProbe {
                 if (prefix.size < 2) continue
                 when {
                     prefix[0] == 'v'.code.toByte() && prefix[1] == 'f'.code.toByte() -> {
-                        if (isValidVfNode(nodeSize, readBoundedHead(node, nodeSize))) return true
+                        if (isValidVfNode(node, nodeSize)) return true
                     }
                     prefix[0] == 'M'.code.toByte() && prefix[1] == 'Z'.code.toByte() -> {
                         if (isValidAppendedVfContainer(node, prefix, nodeSize, readSlice)) return true
                     }
                 }
             } else {
-                val head = headOf(node)
-                if (isValidVfNode(nodeSize, head)) return true
+                val head = headOf(node) ?: continue
+                if (isValidVfNode(node, nodeSize, fallbackHead = head)) return true
                 if (isValidAppendedVfContainer(node, head, nodeSize, readSlice)) return true
             }
         }
@@ -252,10 +279,8 @@ internal object LiveMakerArchiveProbe {
         return false
     }
 
-    private fun isHeadWindowTruncated(bytes: ByteArray?, totalAvailableBytes: Long?): Boolean {
-        if (bytes == null || bytes.size < HEAD_SLICE_LIMIT) return false
-        return totalAvailableBytes == null || totalAvailableBytes > bytes.size.toLong()
-    }
+    private fun isHeadWindowTruncated(bytes: ByteArray?, totalAvailableBytes: Long): Boolean =
+        bytes != null && bytes.size >= HEAD_SLICE_LIMIT && totalAvailableBytes > bytes.size.toLong()
 
     private fun isSaveEntryName(asciiLower: String): Boolean =
         asciiLower.startsWith("gamesavedata") ||

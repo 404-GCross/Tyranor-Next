@@ -1883,6 +1883,7 @@ object EngineScanner {
                 headOf,
                 sizeOf,
                 readSlice,
+                lengthUpTo,
                 lpbNode = liveMakerLpbNode,
             )
         }
