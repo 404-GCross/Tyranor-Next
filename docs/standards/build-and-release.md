@@ -8,6 +8,14 @@
 
 独立构建 Siglus 或 Ethornell、执行 Ethornell 或 SoftPAL 原生来源校验、构建设备 JNI 探针时，另装 `ndk;28.0.13004108`。设备探针可通过 `ANDROID_NDK_HOME` 指定 NDK。Beta 发版使用 Build Tools 37.0.0 的 `zipalign` 和 `aapt2` 检查最终 APK。 [原生构建链](../../ARCHITECTURE.md#6-资源与原生构建链)
 
+## krkrsdl3 运行库
+
+本地、Android CI 和 Beta 发版共用 `fetchKrkrsdl3Runtime`。构建需要运行库时，Gradle 从 [krsdl3-android Release](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-7ad3642-1) 匿名下载 arm64-v8a 的 `libkrkrsdl3.so` 与 `libSDL3.so`。首次发布沿用 TYN 已有二进制，关联[源码 7ad3642](https://github.com/SIRENA-Core/krsdl3-android/tree/7ad36428c34982423f5d7124e2997d3f83b1ac61)，未验证从该提交重编能得到相同字节。许可见[引擎](https://github.com/SIRENA-Core/krsdl3-android/blob/7ad3642/LICENSE)、[Cubism Core](https://github.com/SIRENA-Core/krsdl3-android/blob/7ad3642/third_party/CubismCore/LICENSE.md) 和 [SDL3](https://github.com/libsdl-org/SDL/blob/release-3.4.12/LICENSE.txt)。
+
+运行 `./gradlew fetchKrkrsdl3Runtime` 可提前准备两份库。每次执行都按 [gradle/krkrsdl3.properties](../../gradle/krkrsdl3.properties) 校验 `build/krkrsdl3-runtime/arm64-v8a/`，命中时无需联网。缺失或损坏时重新下载，校验通过后替换。使用 `--offline` 时缺失或损坏会直接失败。删除根目录下的 `build/krkrsdl3-runtime/` 后需要重新联网准备。游戏启动无需下载。
+
+升级时新建 Release，更新锁文件的版本与两个哈希，同时复核 `engine/src/main/cpp/krkrsdl3_graphics.cpp` 的双库 Build ID、符号和滤镜行为。运行 `python3 tools/check-krkrsdl3-runtime.py app/build/outputs/apk/debug/*.apk` 校验成品中运行库包与 SDL3 的位置和字节。Android CI 与 Beta 发版分别对 Debug、Release APK 执行此检查。
+
 ## OAuth 配置
 
 `HIKARINAGI_CLIENT_ID` 可由环境、`local.properties` 或 Gradle 属性提供（按此顺序取值）；它配置 OAuth 客户端，不应填写用户 token。
