@@ -198,16 +198,119 @@ class EngineScannerLiveMakerTest {
     }
 
     @Test
-    fun acceptsLargeEntryCountUpTo65536WhenHeaderSliceContainsLiveMakerAssets() {
+    fun acceptsLargeEntryCountUpTo65536WhenHeaderSliceExceeds64KiBWindow() {
         val dir = temporaryFolder.newFolder("large_commercial")
-        // Header claims 40000 entries (>32768, <=65536) and head slice contains valid .lsb/.gal names.
+        // Real >64 KiB directory table: declares 40000 entries (>32768, <=65536) and truly exceeds HEAD_SLICE_LIMIT
+        // with valid .lsb/.gal/.lpm assets in the first 64 KiB window.
+        val largeNames = buildList {
+            add("00000001.lsb")
+            add("bg\\title.gal")
+            add("sys\\window.lpm")
+            for (i in 0 until 2_800) {
+                add("assets\\scene_image_%05d.png".format(i))
+            }
+        }
+        val largeBytes = syntheticVfWithDeclaredCount(version = 102, declaredCount = 40_000, names = largeNames)
+        assertTrue("Fixture must truly exceed HEAD_SLICE_LIMIT", largeBytes.size > LiveMakerArchiveProbe.HEAD_SLICE_LIMIT)
+        dir.resolve("game.dat").writeBytes(largeBytes)
+        assertEquals(EngineType.LIVEMAKER, EngineScanner.detectEngine(dir).engine)
+
+        // Save thumbnails like `save:__savescr0.gal` in a genuinely >64 KiB truncated container must NOT trip detection.
+        val fakeSave = temporaryFolder.newFolder("truncated_save_container")
+        val saveNames = buildList {
+            add("save:__savescr0.gal")
+            add("readme.txt")
+            for (i in 0 until 2_800) {
+                add("save:slot_thumb_%05d.gal".format(i))
+            }
+        }
+        val saveBytes = syntheticVfWithDeclaredCount(version = 102, declaredCount = 5_000, names = saveNames)
+        assertTrue("Save fixture must truly exceed HEAD_SLICE_LIMIT", saveBytes.size > LiveMakerArchiveProbe.HEAD_SLICE_LIMIT)
+        fakeSave.resolve("game.dat").writeBytes(saveBytes)
+        assertEquals(EngineType.UNKNOWN, EngineScanner.detectEngine(fakeSave).engine)
+    }
+
+    @Test
+    fun rejectsPrematureEofVfHeadersEvenWhenLiveMakerAssetsArePresent() {
+        // Declares 2 entries but file ends at EOF right after a single `main.lsb` (22 bytes total).
+        val shortCorrupt = temporaryFolder.newFolder("short_premature_eof")
+        val shortBytes = syntheticVfWithDeclaredCount(
+            version = 102,
+            declaredCount = 2,
+            names = listOf("main.lsb"),
+            trailingBytes = 0,
+        )
+        assertEquals(22, shortBytes.size)
+        shortCorrupt.resolve("game.dat").writeBytes(shortBytes)
+        assertEquals(EngineType.UNKNOWN, EngineScanner.detectEngine(shortCorrupt).engine)
+
+        // Even when `live.lpb` appears first, a non-truncated file ending before declared entry count must be rejected.
+        val shortLiveLpbEof = temporaryFolder.newFolder("short_live_lpb_eof")
+        shortLiveLpbEof.resolve("game.dat").writeBytes(
+            syntheticVfWithDeclaredCount(
+                version = 102,
+                declaredCount = 2,
+                names = listOf("live.lpb"),
+                trailingBytes = 0,
+            ),
+        )
+        assertEquals(EngineType.UNKNOWN, EngineScanner.detectEngine(shortLiveLpbEof).engine)
+
+        // Exact 64 KiB file whose directory table is still incomplete at EOF (no remaining bytes beyond the window)
+        // must be treated as premature EOF, not window truncation.
+        val exactWindowNames = buildList {
+            add("00000001.lsb")
+            for (i in 0 until 2_800) {
+                add("assets\\scene_image_%05d.png".format(i))
+            }
+        }
+        val exactWindowBytes = syntheticVfWithDeclaredCount(
+            version = 102,
+            declaredCount = 40_000,
+            names = exactWindowNames,
+            trailingBytes = 0,
+        ).copyOf(LiveMakerArchiveProbe.HEAD_SLICE_LIMIT)
+        val exactWindowDir = temporaryFolder.newFolder("exact_64k_eof")
+        exactWindowDir.resolve("game.dat").writeBytes(exactWindowBytes)
+        assertEquals(EngineType.UNKNOWN, EngineScanner.detectEngine(exactWindowDir).engine)
+
+        // Appended VF inside .exe that hits premature EOF before declared entry count must also be rejected.
+        val corruptExeDir = temporaryFolder.newFolder("corrupt_appended_exe")
+        val prefix = "MZ\u0090\u0000PE_STUB_PAYLOAD".toByteArray(Charsets.ISO_8859_1)
+        val exeOut = ByteArrayOutputStream()
+        exeOut.write(prefix)
+        exeOut.write(shortBytes)
+        writeLe32(exeOut, prefix.size)
+        exeOut.write(byteArrayOf('l'.code.toByte(), 'v'.code.toByte()))
+        corruptExeDir.resolve("Broken.exe").writeBytes(exeOut.toByteArray())
+        assertEquals(EngineType.UNKNOWN, EngineScanner.detectEngine(corruptExeDir).engine)
+
+        // Even in a >64 KiB file, a valid leading `live.lpb` followed by corrupted entries (nameLen = 0) must be rejected.
+        val corruptLargeDir = temporaryFolder.newFolder("corrupt_large_after_lpb")
+        corruptLargeDir.resolve("game.dat").writeBytes(
+            syntheticVfWithDeclaredCount(
+                version = 102,
+                declaredCount = 100,
+                names = listOf("live.lpb"),
+                trailingBytes = LiveMakerArchiveProbe.HEAD_SLICE_LIMIT + 1024,
+            ),
+        )
+        assertEquals(EngineType.UNKNOWN, EngineScanner.detectEngine(corruptLargeDir).engine)
+    }
+
+    private fun syntheticVfWithDeclaredCount(
+        version: Int,
+        declaredCount: Int,
+        names: List<String>,
+        trailingBytes: Int = 64,
+    ): ByteArray {
         val out = ByteArrayOutputStream()
         out.write('v'.code)
         out.write('f'.code)
-        writeLe32(out, 102)
-        writeLe32(out, 40_000)
+        writeLe32(out, version)
+        writeLe32(out, declaredCount)
         var nameKey = 0
-        for (name in listOf("00000001.lsb", "bg\\title.gal", "sys\\window.lpm")) {
+        for (name in names) {
             val raw = name.toByteArray(Charsets.US_ASCII)
             writeLe32(out, raw.size)
             for (b in raw) {
@@ -215,27 +318,10 @@ class EngineScannerLiveMakerTest {
                 out.write((b.toInt() and 0xFF) xor (nameKey and 0xFF))
             }
         }
-        dir.resolve("game.dat").writeBytes(out.toByteArray())
-        assertEquals(EngineType.LIVEMAKER, EngineScanner.detectEngine(dir).engine)
-
-        // Save thumbnails like `save:__savescr0.gal` in a truncated container must NOT trip LiveMaker asset detection.
-        val fakeSave = temporaryFolder.newFolder("truncated_save_container")
-        val saveOut = ByteArrayOutputStream()
-        saveOut.write('v'.code)
-        saveOut.write('f'.code)
-        writeLe32(saveOut, 102)
-        writeLe32(saveOut, 500)
-        var saveKey = 0
-        for (name in listOf("save:__savescr0.gal", "readme.txt")) {
-            val raw = name.toByteArray(Charsets.US_ASCII)
-            writeLe32(saveOut, raw.size)
-            for (b in raw) {
-                saveKey = saveKey * 5 + 0x75d6ee39
-                saveOut.write((b.toInt() and 0xFF) xor (saveKey and 0xFF))
-            }
+        if (trailingBytes > 0) {
+            out.write(ByteArray(trailingBytes))
         }
-        fakeSave.resolve("game.dat").writeBytes(saveOut.toByteArray())
-        assertEquals(EngineType.UNKNOWN, EngineScanner.detectEngine(fakeSave).engine)
+        return out.toByteArray()
     }
 
     private fun syntheticLpb(

@@ -28,9 +28,9 @@ data class LiveMakerSettings(
 
     /** null 字段不写入键（`JSONObject.put` 对 null 值即删键）。 */
     fun toJson(): JSONObject = JSONObject()
-        .put("textSpeed", textSpeed)
-        .put("bgmVolume", bgmVolume)
-        .put("seVolume", seVolume)
+        .put("textSpeed", textSpeed?.coerceIn(PERCENT))
+        .put("bgmVolume", bgmVolume?.coerceIn(PERCENT))
+        .put("seVolume", seVolume?.coerceIn(PERCENT))
         .put("screenEffects", screenEffects)
         .put("menuButton", menuButton)
 

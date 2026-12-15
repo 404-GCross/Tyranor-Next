@@ -616,6 +616,7 @@ object EngineScanner {
 
         /** Bounded random-access slice for trailing VF containers (e.g. LiveMaker self-contained EXEs). */
         fun readSlice(node: SafNode, offset: Long, length: Int): ByteArray? {
+            if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
             if (offset < 0L || length <= 0) return null
             return try {
                 resolver.openFileDescriptor(node.uri, "r")?.use { pfd ->
@@ -624,6 +625,7 @@ object EngineScanner {
                         channel.position(offset)
                         val buffer = java.nio.ByteBuffer.allocate(length)
                         while (buffer.hasRemaining()) {
+                            if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
                             val read = channel.read(buffer)
                             if (read <= 0) break
                         }
@@ -633,7 +635,10 @@ object EngineScanner {
                 }
             } catch (cancelled: java.util.concurrent.CancellationException) {
                 throw cancelled
+            } catch (_: java.nio.channels.ClosedByInterruptException) {
+                throw java.util.concurrent.CancellationException()
             } catch (_: java.io.IOException) {
+                if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
                 null
             } catch (_: SecurityException) {
                 null
@@ -977,6 +982,7 @@ object EngineScanner {
 
         /** Bounded random-access slice for trailing VF containers (e.g. LiveMaker self-contained EXEs). */
         fun readSlice(file: File, offset: Long, length: Int): ByteArray? {
+            if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
             if (offset < 0L || length <= 0) return null
             return try {
                 java.io.RandomAccessFile(file, "r").use { raf ->
@@ -985,6 +991,7 @@ object EngineScanner {
                     val buffer = ByteArray(length)
                     var total = 0
                     while (total < length) {
+                        if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
                         val read = raf.read(buffer, total, length - total)
                         if (read <= 0) break
                         total += read
@@ -994,6 +1001,7 @@ object EngineScanner {
             } catch (cancelled: java.util.concurrent.CancellationException) {
                 throw cancelled
             } catch (_: java.io.IOException) {
+                if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
                 null
             } catch (_: SecurityException) {
                 null
@@ -1170,6 +1178,7 @@ object EngineScanner {
             },
             sizeOf = { it.length().takeIf { size -> size > 0 } },
             readSlice = { file, offset, length ->
+                if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
                 if (offset < 0L || length <= 0) {
                     null
                 } else {
@@ -1180,6 +1189,7 @@ object EngineScanner {
                                 channel.position(offset)
                                 val buffer = java.nio.ByteBuffer.allocate(length)
                                 while (buffer.hasRemaining()) {
+                                    if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
                                     val read = channel.read(buffer)
                                     if (read <= 0) break
                                 }
@@ -1189,7 +1199,10 @@ object EngineScanner {
                         }
                     } catch (cancelled: java.util.concurrent.CancellationException) {
                         throw cancelled
+                    } catch (_: java.nio.channels.ClosedByInterruptException) {
+                        throw java.util.concurrent.CancellationException()
                     } catch (_: java.io.IOException) {
+                        if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
                         null
                     } catch (_: SecurityException) {
                         null
@@ -1663,7 +1676,7 @@ object EngineScanner {
                     minoriCorePazNodes.getOrPut(lower) { mutableListOf() }.add(entry)
                 }
             }
-            if (rel.isEmpty()) {
+            if (rel.isEmpty() && !lower.startsWith(".")) {
                 when {
                     lower == "live.lpb" && liveMakerLpbNode == null ->
                         liveMakerLpbNode = entry
@@ -1866,7 +1879,7 @@ object EngineScanner {
             LiveMakerArchiveProbe.isValidLiveMakerDirectory(
                 liveMakerExtNodes,
                 liveMakerDatNodes,
-                liveMakerExeNodes,
+                liveMakerExeNodes.sortedBy { nameOf(it).lowercase(Locale.ROOT) },
                 headOf,
                 sizeOf,
                 readSlice,
@@ -1978,7 +1991,7 @@ object EngineScanner {
         if (isMinori) {
             return Detection(EngineType.MINORI, 95, LAUNCH_TARGET_GAME_DIR, MINORI_MODULE_ALIAS)
         }
-        // LiveMaker（olivemaker3）：通用 VF 封包识别，支持 .ext+.dat、独立 .dat 以及尾部附加 VF 的 .exe。
+        // LiveMaker（olivemaker3）：通用 VF 封包与散文件识别，支持 .ext+.dat、独立 .dat、尾部附加 VF 的 .exe 以及根目录 live.lpb。
         if (isLiveMaker) {
             return Detection(EngineType.LIVEMAKER, 95, LAUNCH_TARGET_GAME_DIR, LIVEMAKER_MODULE_ALIAS)
         }
