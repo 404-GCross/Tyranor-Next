@@ -42,8 +42,6 @@ import com.tyranor.next.ui.common.AppSecondaryTopBar
 import com.tyranor.next.ui.common.NoRippleTextButton
 import com.tyranor.next.ui.common.TopBarIcon
 import com.tyranor.next.ui.common.motion.ExpandVisibility
-import com.tyranor.next.ui.common.motion.PressSquishDefaults
-import com.tyranor.next.ui.common.motion.pressSquish
 import com.tyranor.next.ui.common.motion.skipEntranceOnDrag
 import com.tyranor.next.ui.common.motion.staggeredEntrance
 import com.tyranor.next.ui.common.notice.AppNotice
@@ -210,7 +208,6 @@ internal fun LiveMakerSettingsRows(
                 else -> followGlobal
             },
             restoreText = if (isOverride) restoreGlobal else restoreDefault,
-            modifier = Modifier.pressSquish(scale = PressSquishDefaults.RowScale),
             onSet = onSet,
         )
     }

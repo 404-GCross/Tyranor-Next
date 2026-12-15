@@ -614,6 +614,9 @@ object EngineScanner {
             null
         }
 
+        /** 通过只读 FD 元数据查询确切文件长度（仅用于提供方未返回 COLUMN_SIZE 时定位尾部索引，不读取文件内容）。 */
+        fun statSize(node: SafNode): Long? = statFileDescriptorSize(resolver, node.uri)
+
         /** Bounded random-access slice for trailing VF containers (e.g. LiveMaker self-contained EXEs). */
         fun readSlice(node: SafNode, offset: Long, length: Int): ByteArray? {
             if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
@@ -647,6 +650,35 @@ object EngineScanner {
             } catch (_: UnsupportedOperationException) {
                 null
             }
+        }
+    }
+
+    private fun statFileDescriptorSize(resolver: android.content.ContentResolver, uri: Uri): Long? {
+        if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
+        return try {
+            resolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                val stat = pfd.statSize
+                if (stat >= 0L) {
+                    stat
+                } else {
+                    java.io.FileInputStream(pfd.fileDescriptor).use { fis ->
+                        fis.channel.size().takeIf { it >= 0L }
+                    }
+                }
+            }
+        } catch (cancelled: java.util.concurrent.CancellationException) {
+            throw cancelled
+        } catch (_: java.nio.channels.ClosedByInterruptException) {
+            throw java.util.concurrent.CancellationException()
+        } catch (_: java.io.IOException) {
+            if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
+            null
+        } catch (_: SecurityException) {
+            null
+        } catch (_: IllegalArgumentException) {
+            null
+        } catch (_: UnsupportedOperationException) {
+            null
         }
     }
 
@@ -1224,6 +1256,7 @@ object EngineScanner {
                     null
                 }
             },
+            exactSizeOf = { file -> statFileDescriptorSize(context.contentResolver, file.uri) },
             seenArchiveKind = { file ->
                 SeenArchiveProbe.detect(file.length().takeIf { it > 0 }) {
                     context.contentResolver.openInputStream(file.uri)
@@ -1294,6 +1327,7 @@ object EngineScanner {
             sizeOf = { it.size },
             readSlice = session::readSlice,
             lengthUpTo = session::readableLength,
+            exactSizeOf = session::statSize,
             seenArchiveKind = session::detectSeenArchive,
             shiinaRioCatalog = session.shiinaRioCatalog,
             ageCatalog = session.ageCatalog,
@@ -1330,6 +1364,7 @@ object EngineScanner {
         sizeOf: (T) -> Long? = { null },
         readSlice: (T, Long, Int) -> ByteArray? = { _, _, _ -> null },
         lengthUpTo: (T, Long) -> Long? = { _, _ -> null },
+        exactSizeOf: (T) -> Long? = { null },
         seenArchiveKind: (T) -> EngineType? = { null },
         shiinaRioCatalog: ShiinaRioGameCatalog = ShiinaRioGameCatalog.EMPTY,
         ageCatalog: AgeGameCatalog = AgeGameCatalog.BUILTIN,
@@ -1884,6 +1919,7 @@ object EngineScanner {
                 sizeOf,
                 readSlice,
                 lengthUpTo,
+                resolveExactSize = exactSizeOf,
                 lpbNode = liveMakerLpbNode,
             )
         }

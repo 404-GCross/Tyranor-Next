@@ -366,6 +366,99 @@ class EngineScannerLiveMakerTest {
     }
 
     @Test
+    fun detectsAppendedVfExeAndMzDatWhenSizeUnknownButFdLengthAvailable() {
+        val vf = syntheticVf(version = 102, names = listOf("00000001.lsb", "live.lpb", "bg\\title.gal"))
+        val prefix = "MZ\u0090\u0000PE_STUB_PAYLOAD".toByteArray(Charsets.ISO_8859_1)
+        val out = ByteArrayOutputStream()
+        out.write(prefix)
+        out.write(vf)
+        writeLe32(out, prefix.size)
+        out.write(byteArrayOf('l'.code.toByte(), 'v'.code.toByte()))
+        val containerBytes = out.toByteArray()
+
+        fun sliceOf(bytes: ByteArray, offset: Long, length: Int): ByteArray? {
+            val start = offset.toInt()
+            if (start < 0 || start >= bytes.size) return null
+            return bytes.copyOfRange(start, minOf(bytes.size, start + length))
+        }
+
+        // Paired check for Novel.exe: known size vs unknown size (SAF COLUMN_SIZE == null) with seekable FD metadata.
+        var exactSizeCallsWhenKnown = 0
+        assertTrue(
+            LiveMakerArchiveProbe.isValidLiveMakerDirectory(
+                extNodes = emptyMap(),
+                datNodes = emptyMap(),
+                exeNodes = listOf(containerBytes),
+                headOf = { null },
+                sizeOf = { it.size.toLong() },
+                readSlice = ::sliceOf,
+                resolveExactSize = {
+                    exactSizeCallsWhenKnown++
+                    it.size.toLong()
+                },
+            ),
+        )
+        assertEquals("resolveExactSize must not be called when sizeOf is already known", 0, exactSizeCallsWhenKnown)
+
+        assertTrue(
+            LiveMakerArchiveProbe.isValidLiveMakerDirectory(
+                extNodes = emptyMap(),
+                datNodes = emptyMap(),
+                exeNodes = listOf(containerBytes),
+                headOf = { null },
+                sizeOf = { null },
+                readSlice = ::sliceOf,
+                resolveExactSize = { it.size.toLong() },
+            ),
+        )
+        assertFalse(
+            LiveMakerArchiveProbe.isValidLiveMakerDirectory(
+                extNodes = emptyMap(),
+                datNodes = emptyMap(),
+                exeNodes = listOf(containerBytes),
+                headOf = { null },
+                sizeOf = { null },
+                readSlice = ::sliceOf,
+                resolveExactSize = { null },
+            ),
+        )
+
+        // Paired check for MZ-prefixed .dat copy: known size vs unknown size with FD metadata vs unavailable length.
+        assertTrue(
+            LiveMakerArchiveProbe.isValidLiveMakerDirectory(
+                extNodes = emptyMap(),
+                datNodes = mapOf("game" to containerBytes),
+                exeNodes = emptyList(),
+                headOf = { null },
+                sizeOf = { it.size.toLong() },
+                readSlice = ::sliceOf,
+            ),
+        )
+        assertTrue(
+            LiveMakerArchiveProbe.isValidLiveMakerDirectory(
+                extNodes = emptyMap(),
+                datNodes = mapOf("game" to containerBytes),
+                exeNodes = emptyList(),
+                headOf = { null },
+                sizeOf = { null },
+                readSlice = ::sliceOf,
+                resolveExactSize = { it.size.toLong() },
+            ),
+        )
+        assertFalse(
+            LiveMakerArchiveProbe.isValidLiveMakerDirectory(
+                extNodes = emptyMap(),
+                datNodes = mapOf("game" to containerBytes),
+                exeNodes = emptyList(),
+                headOf = { null },
+                sizeOf = { null },
+                readSlice = ::sliceOf,
+                resolveExactSize = { null },
+            ),
+        )
+    }
+
+    @Test
     fun rejectsPrematureEofVfHeadersEvenWhenLiveMakerAssetsArePresent() {
         // Declares 2 entries but file ends at EOF right after a single `main.lsb` (22 bytes total).
         val shortCorrupt = temporaryFolder.newFolder("short_premature_eof")

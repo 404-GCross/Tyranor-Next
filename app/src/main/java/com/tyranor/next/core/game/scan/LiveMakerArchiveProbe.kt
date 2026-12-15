@@ -105,12 +105,13 @@ internal object LiveMakerArchiveProbe {
         head: ByteArray?,
         size: Long?,
         readSlice: (T, Long, Int) -> ByteArray?,
+        resolveExactSize: (T) -> Long? = { null },
     ): Boolean {
-        val totalSize = size ?: return false
-        if (totalSize < MIN_APPENDED_EXE_LEN) return false
         if (head != null && (head.size < 2 || head[0] != 'M'.code.toByte() || head[1] != 'Z'.code.toByte())) {
             return false
         }
+        val totalSize = size ?: resolveExactSize(node)?.takeIf { it > 0L } ?: return false
+        if (totalSize < MIN_APPENDED_EXE_LEN) return false
 
         // 先检查末尾 6 字节 [u32 offset]["lv"]，避免为普通 Windows .exe 读取 64 KiB 头部缓存。
         val trailer = readSlice(node, totalSize - EXE_TRAILER_LEN, EXE_TRAILER_LEN) ?: return false
@@ -168,6 +169,7 @@ internal object LiveMakerArchiveProbe {
         sizeOf: (T) -> Long?,
         readSlice: (T, Long, Int) -> ByteArray? = { _, _, _ -> null },
         lengthUpTo: (T, Long) -> Long? = { _, _ -> null },
+        resolveExactSize: (T) -> Long? = { null },
         lpbNode: T? = null,
     ): Boolean {
         fun readBoundedHead(node: T, size: Long?): ByteArray? {
@@ -249,13 +251,13 @@ internal object LiveMakerArchiveProbe {
                         if (isValidVfNode(node, nodeSize)) return true
                     }
                     prefix[0] == 'M'.code.toByte() && prefix[1] == 'Z'.code.toByte() -> {
-                        if (isValidAppendedVfContainer(node, prefix, nodeSize, readSlice)) return true
+                        if (isValidAppendedVfContainer(node, prefix, nodeSize, readSlice, resolveExactSize)) return true
                     }
                 }
             } else {
                 val head = headOf(node) ?: continue
                 if (isValidVfNode(node, nodeSize, fallbackHead = head)) return true
-                if (isValidAppendedVfContainer(node, head, nodeSize, readSlice)) return true
+                if (isValidAppendedVfContainer(node, head, nodeSize, readSlice, resolveExactSize)) return true
             }
         }
         // 3. 尾部附加 VF 的 .exe（无需改名；先查尾部 6 字节，不触发 64 KiB 头部缓存）
@@ -265,7 +267,7 @@ internal object LiveMakerArchiveProbe {
             val size = sizeOf(exe)
             if (size != null && size < MIN_APPENDED_EXE_LEN) continue
             probedExeFiles++
-            if (isValidAppendedVfContainer(exe, null, size, readSlice)) return true
+            if (isValidAppendedVfContainer(exe, null, size, readSlice, resolveExactSize)) return true
         }
         // 4. 散文件工程目录（根目录存在合法 live.lpb）
         if (lpbNode != null) {
