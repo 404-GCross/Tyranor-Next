@@ -1,6 +1,9 @@
 package com.tyranor.next.ui.common
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -22,17 +26,27 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tyranor.next.R
+import com.tyranor.next.core.settings.AppSettingsStore
 import com.tyranor.next.theme.AppComponentShape
 import com.tyranor.next.theme.AppThemeColors
 import com.tyranor.next.theme.GlassNavSurface
@@ -41,13 +55,18 @@ import com.tyranor.next.theme.NavWhite
 import com.tyranor.next.theme.TextColor
 import com.tyranor.next.theme.UnselectedGrey
 import com.tyranor.next.theme.glassBorder
+import com.tyranor.next.ui.common.motion.MotionSprings
 
-/** 侧栏固定宽度；二级页在平板横屏下的左右留白按它的一半取（合计 = 侧栏宽）。 */
+/** 侧栏展开宽度；二级页在平板横屏下的左右留白按它的一半取（合计 = 侧栏宽，不随折叠变化）。 */
 internal val SideRailWidth = 200.dp
+
+/** 侧栏收起（仅图标）时的宽度。 */
+internal val SideRailCollapsedWidth = 72.dp
 
 /**
  * 平板侧栏：贴合窗口起始侧的全高面板，条目自上而下左对齐，末项（设置）固定在底部。
- * 选中行为中性圆角填充（不随主题色），图标填充动画与底栏共用 [NavigationTabIcon]。
+ * 顶部折叠按钮切换「展开 / 仅图标」两态（状态持久化）；收起时隐藏文字与行尾计数，
+ * 名称改由图标语义承载。选中行为中性圆角填充（不随主题色），图标填充动画与底栏共用 [NavigationTabIcon]。
  * 面板底色延伸到屏幕边缘，内容避开状态栏、导航栏与同侧系统栏。
  */
 @Composable
@@ -57,12 +76,23 @@ internal fun AppNavigationRail(
     onItemClick: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val collapsed by AppSettingsStore.sideRailCollapsedState.collectSettingAsState()
+    // 展开 / 收起过渡：宽度按「尺寸变化」弹簧过渡，图标位置与标签淡出共用同一个宽度进度。
+    // 系统关闭动画时 Compose 动画瞬间完成。
+    val animatedWidth by animateDpAsState(
+        targetValue = if (collapsed) SideRailCollapsedWidth else SideRailWidth,
+        animationSpec = MotionSprings.snappy(),
+        label = "sideRailWidth",
+    )
+    val expandProgress = ((animatedWidth - SideRailCollapsedWidth) /
+        (SideRailWidth - SideRailCollapsedWidth)).coerceIn(0f, 1f)
     // 约定主标签最后一项为「设置」，固定在面板底部。
     val pinnedIndex = items.lastIndex
     Surface(
         modifier = modifier
             .fillMaxHeight()
-            .width(SideRailWidth),
+            .width(animatedWidth),
         shape = RectangleShape,
         color = if (AppThemeColors.isGlass) GlassNavSurface else NavWhite,
     ) {
@@ -82,12 +112,20 @@ internal fun AppNavigationRail(
                 .semantics { isTraversalGroup = true },
         ) {
             Spacer(Modifier.height(12.dp))
+            RailCollapseButton(
+                collapsed = collapsed,
+                expandProgress = expandProgress,
+                onToggle = { AppSettingsStore.setSideRailCollapsed(context, !collapsed) },
+            )
+            Spacer(Modifier.height(2.dp))
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items.forEachIndexed { index, item ->
                     if (index == pinnedIndex) return@forEachIndexed
                     RailItem(
                         item = item,
                         selected = index == selectedIndex,
+                        collapsed = collapsed,
+                        expandProgress = expandProgress,
                         onClick = { onItemClick(index) },
                     )
                 }
@@ -97,6 +135,8 @@ internal fun AppNavigationRail(
                 RailItem(
                     item = item,
                     selected = pinnedIndex == selectedIndex,
+                    collapsed = collapsed,
+                    expandProgress = expandProgress,
                     onClick = { onItemClick(pinnedIndex) },
                 )
             }
@@ -105,10 +145,50 @@ internal fun AppNavigationRail(
     }
 }
 
+/** 折叠 / 展开按钮：动作按钮（非 Tab），仅图标，名称由无障碍描述给出。 */
+@Composable
+private fun RailCollapseButton(
+    collapsed: Boolean,
+    expandProgress: Float,
+    onToggle: () -> Unit,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onToggle,
+            )
+            // 展开左 12 / 右 12；收起时图标在 56dp 行内居中（左 18 / 右 0）。
+            .padding(
+                start = 12.dp + 6.dp * (1f - expandProgress),
+                end = 12.dp * expandProgress,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Image(
+            painter = painterResource(
+                if (collapsed) R.drawable.ic_sidebar_expand else R.drawable.ic_sidebar_collapse,
+            ),
+            contentDescription = stringResource(
+                if (collapsed) R.string.nav_rail_expand else R.string.nav_rail_collapse,
+            ),
+            modifier = Modifier.size(20.dp),
+            colorFilter = ColorFilter.tint(UnselectedGrey),
+        )
+    }
+}
+
 @Composable
 private fun RailItem(
     item: LiquidGlassNavItem,
     selected: Boolean,
+    collapsed: Boolean,
+    expandProgress: Float,
     onClick: () -> Unit,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
@@ -116,6 +196,7 @@ private fun RailItem(
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
+            .clipToBounds()
             .background(
                 color = if (selected) NavRailSelectedSurface else Color.Transparent,
                 shape = AppComponentShape,
@@ -127,36 +208,50 @@ private fun RailItem(
                 role = Role.Tab,
                 onClick = onClick,
             )
-            .padding(horizontal = 12.dp),
+            .padding(
+                start = 12.dp + 6.dp * (1f - expandProgress),
+                end = 12.dp * expandProgress,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         NavigationTabIcon(
             iconRes = item.iconRes,
-            contentDescription = null,
+            // 收起时文字隐藏，名称改由图标语义承载（selectable 会合并后代语义）。
+            contentDescription = if (collapsed) item.label else null,
             selected = selected,
             unselectedColor = UnselectedGrey,
-            selectedColor = TextColor,
+            // 选中图标跟随主题色；文字与选中填充保持中性（不随主题色）。
+            selectedColor = MaterialTheme.colorScheme.primary,
             size = 20.dp,
             animationLabel = "railIconFill${item.label}",
         )
-        Spacer(Modifier.width(10.dp))
-        Text(
-            text = item.label,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            color = if (selected) TextColor else UnselectedGrey,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        item.trailingText?.let { trailing ->
-            Spacer(Modifier.width(8.dp))
+        // 标签与行尾计数随宽度进度淡出；收起后清掉语义，避免与图标名称重复朗读。
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .graphicsLayer { alpha = expandProgress }
+                .then(if (collapsed) Modifier.clearAndSetSemantics { } else Modifier),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Spacer(Modifier.width(10.dp))
             Text(
-                text = trailing,
-                style = MaterialTheme.typography.bodySmall,
-                color = UnselectedGrey,
+                text = item.label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                color = if (selected) TextColor else UnselectedGrey,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
+            item.trailingText?.let { trailing ->
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = trailing,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = UnselectedGrey,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }

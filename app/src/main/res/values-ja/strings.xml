@@ -23,6 +23,8 @@
     <string name="nav_settings">設定</string>
     <string name="nav_floating_expand">ナビゲーションを展開</string>
     <string name="nav_floating_collapse">ナビゲーションを折りたたむ</string>
+    <string name="nav_rail_collapse">サイドバーを折りたたむ</string>
+    <string name="nav_rail_expand">サイドバーを展開</string>
 
     <string name="settings_app_title">アプリ設定</string>
     <string name="settings_about_app">アプリについて</string>

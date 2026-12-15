@@ -181,6 +181,7 @@ object AppSettingsStore {
     const val DEFAULT_BACKGROUND_IMAGE_BLUR = 30
 
     const val KEY_SIDE_RAIL = "side_rail"
+    const val KEY_SIDE_RAIL_COLLAPSED = "side_rail_collapsed"
 
     const val KEY_COVER_SCRAPER_ONLY_MISSING = "cover_scraper_only_missing"
     const val KEY_COVER_SCRAPER_SOURCE_ORDER = "cover_scraper_source_order"
@@ -386,6 +387,12 @@ object AppSettingsStore {
 
     /** 平板侧边栏内存态：设置页切换后主界面即时重组（平板判定 + 本开关决定是否用侧栏）。 */
     val sideRailState: MutableStateFlow<Boolean> = MutableStateFlow(DEFAULT_SIDE_RAIL_ENABLED)
+
+    /** 平板侧栏收起为仅图标（默认展开）。 */
+    const val DEFAULT_SIDE_RAIL_COLLAPSED = false
+
+    /** 平板侧栏折叠内存态：点击折叠按钮后主界面即时重组。 */
+    val sideRailCollapsedState: MutableStateFlow<Boolean> = MutableStateFlow(DEFAULT_SIDE_RAIL_COLLAPSED)
 
     /** 引擎页分类显示内存态：设置页切换后引擎页即时重组。 */
     val engineTabsState: MutableStateFlow<Boolean> = MutableStateFlow(DEFAULT_ENGINE_TABS_ENABLED)
@@ -604,9 +611,10 @@ object AppSettingsStore {
         backgroundImageBlurState.value = normalized
     }
 
-    /** 从持久化加载平板侧边栏开关到内存态（幂等）；主界面在首帧前调用。 */
+    /** 从持久化加载平板侧边栏开关与折叠态到内存态（幂等）；主界面在首帧前调用。 */
     fun initSideRail(c: Context) {
         sideRailState.value = isSideRailEnabled(c)
+        sideRailCollapsedState.value = isSideRailCollapsed(c)
     }
 
     private fun prefs(context: Context) =
@@ -1118,6 +1126,15 @@ object AppSettingsStore {
     fun setSideRailEnabled(c: Context, enabled: Boolean) {
         prefs(c).edit().putBoolean(KEY_SIDE_RAIL, enabled).apply()
         sideRailState.value = enabled
+    }
+
+    /** 平板侧栏是否收起为仅图标（默认展开）。 */
+    fun isSideRailCollapsed(c: Context): Boolean =
+        prefs(c).getBoolean(KEY_SIDE_RAIL_COLLAPSED, DEFAULT_SIDE_RAIL_COLLAPSED)
+
+    fun setSideRailCollapsed(c: Context, collapsed: Boolean) {
+        prefs(c).edit().putBoolean(KEY_SIDE_RAIL_COLLAPSED, collapsed).apply()
+        sideRailCollapsedState.value = collapsed
     }
 
     // ---- 隐私设置：Application 启动阶段经 [initPrivacySettings] 一次加载，读写即写即广播 ----
