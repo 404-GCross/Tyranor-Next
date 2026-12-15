@@ -294,6 +294,7 @@ private fun PerGameSettingsView(
     var fbNls by remember { mutableStateOf(PerGameSettingsStore.strFrom(overrideBlob, PerGameSettingsStore.F_FB_NLS)) }
     var fvpNls by remember { mutableStateOf(PerGameSettingsStore.strFrom(overrideBlob, PerGameSettingsStore.F_FVP_NLS)) }
     var ethornellNls by remember { mutableStateOf(PerGameSettingsStore.strFrom(overrideBlob, PerGameSettingsStore.F_ETHORNELL_NLS)) }
+    var ethornellTextHidpi by remember { mutableStateOf(PerGameSettingsStore.boolFrom(overrideBlob, PerGameSettingsStore.F_ETHORNELL_TEXT_HIDPI)) }
     var ethornellFont by remember { mutableStateOf(PerGameSettingsStore.strFrom(overrideBlob, PerGameSettingsStore.F_ETHORNELL_FONT)) }
     var cmvsFont by remember { mutableStateOf(PerGameSettingsStore.strFrom(overrideBlob, PerGameSettingsStore.F_CMVS_FONT)) }
     var cmvsProfile by remember(gid) {
@@ -902,6 +903,7 @@ private fun PerGameSettingsView(
         PerGameSettingsStore.setStr(ctx, gid, PerGameSettingsStore.F_FB_NLS, fbNls)
         PerGameSettingsStore.setStr(ctx, gid, PerGameSettingsStore.F_FVP_NLS, fvpNls)
         PerGameSettingsStore.setStr(ctx, gid, PerGameSettingsStore.F_ETHORNELL_NLS, ethornellNls)
+        PerGameSettingsStore.setBool(ctx, gid, PerGameSettingsStore.F_ETHORNELL_TEXT_HIDPI, ethornellTextHidpi)
         PerGameSettingsStore.setStr(ctx, gid, PerGameSettingsStore.F_ETHORNELL_FONT, ethornellFont)
         PerGameSettingsStore.setStr(ctx, gid, PerGameSettingsStore.F_CMVS_FONT, cmvsFont)
         if (game.engine == EngineType.CMVS) {
@@ -1707,6 +1709,7 @@ private fun PerGameSettingsView(
                     EngineType.ETHORNELL -> item {
                         SectionCard("Ethornell / BGI") {
                             OverrideChoice(stringResource(R.string.ethornell_nls_title), ethornellNlsOptions().toMap(), EngineSettingsStore.getEthornellNls(ctx), ethornellNls) { ethornellNls = it }
+                            OverrideSwitch(stringResource(R.string.ethornell_text_hidpi_title), EngineSettingsStore.isEthornellTextHidpi(ctx), ethornellTextHidpi) { ethornellTextHidpi = it }
                             OverrideFontPreference(
                                 label = stringResource(R.string.ethornell_font_title),
                                 globalValue = EngineSettingsStore.getEthornellFont(ctx),

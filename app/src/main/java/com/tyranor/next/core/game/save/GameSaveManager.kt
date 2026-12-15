@@ -10,6 +10,8 @@ import com.core.nativeplugin.NativeRuntimePack
 import com.tyranor.next.R
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.engine.external.AgeExternalEngineModule
+import com.tyranor.next.core.engine.external.ShiinaRioExternalEngineModule
+import com.tyranor.next.core.engine.external.ShiinaRioHostContract
 import com.tyranor.next.core.game.launch.CmvsLaunchFiles
 import com.tyranor.next.core.game.model.CmvsPaths
 import com.tyranor.next.core.game.launch.EthornellOperationGate
@@ -18,6 +20,7 @@ import com.tyranor.next.core.game.model.EthornellPaths
 import com.tyranor.next.core.game.model.GamePathUtils
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.storage.SystemNnnGameDirectory
+import com.tyranor.next.core.game.save.sync.migratesSavesOnExternalLaunch
 import com.tyranor.next.core.game.save.sync.SaveSyncException
 import com.tyranor.next.core.game.model.Xs35Paths
 import com.tyranor.next.core.game.model.Xs4Paths
@@ -218,9 +221,8 @@ class GameSaveManager(private val context: Context) {
         }
         // Ruffle 的 SWF 记录指向文件本身，且外置模块没有 App 可管理的文件存档接口；
         // 先于目录解析返回，避免 SWF 文件 URI 落到「无法解析游戏目录」的误导文案。
-        // MAGES.、ShiinaRio、Minori、LiveMaker 与 Godot 的存档由各自宿主管理。
+        // MAGES.、Minori、LiveMaker 与 Godot 的存档由各自宿主管理。
         if (game.engine == EngineType.RUFFLE || game.engine == EngineType.IMPACTO ||
-            game.engine == EngineType.SHIINARIO ||
             game.engine == EngineType.MINORI || game.engine == EngineType.LIVEMAKER ||
             game.engine == EngineType.GODOT3 || game.engine == EngineType.GODOT4
         ) {
@@ -232,6 +234,9 @@ class GameSaveManager(private val context: Context) {
         }
         if (game.engine == EngineType.AGE) {
             return ageSaveLocation(resolveGameDirectory(game)?.let(::File), ::checkedSyncDirectory)
+        }
+        if (game.engine == EngineType.SHIINARIO) {
+            return shiinaRioSaveLocation(resolveGameDirectory(game)?.let(::File), ::checkedSyncDirectory)
         }
         // Android 11+ Ren'Py modules write to <game root>/saves, including removable storage.
         // Older systems may redirect to the module's private directory, which we do not manage.
@@ -341,8 +346,8 @@ class GameSaveManager(private val context: Context) {
                 }
             }
             EngineType.VN, EngineType.WEB_OTHER, EngineType.RPGMAKER,
-            // AGE 和 Ren'Py 在前面解析外置宿主的游戏内存档。
-            EngineType.AGE,
+            // AGE、ShiinaRio 和 Ren'Py 在前面解析外置宿主的游戏内存档。
+            EngineType.AGE, EngineType.SHIINARIO,
             EngineType.RENPY,
             // RUFFLE 在函数开头已提前返回（外置模块无 App 可管理的文件存档接口），此分支仅为 when 完备性
             EngineType.RUFFLE, EngineType.GODOT3, EngineType.GODOT4,
@@ -350,9 +355,8 @@ class GameSaveManager(private val context: Context) {
             EngineType.RUNTIME_MODULE,
             // ETHORNELL returns its game-local user root above; exhaustive fallback only.
             EngineType.ETHORNELL,
-            // IMPACTO / SHIINARIO / MINORI / LIVEMAKER 的存档在外置宿主 APK 的私有目录内，本 App 无法读写，因此不提供文件存档管理
+            // IMPACTO / MINORI / LIVEMAKER 的存档在外置宿主 APK 的私有目录内，本 App 无法读写，因此不提供文件存档管理
             EngineType.IMPACTO,
-            EngineType.SHIINARIO,
             EngineType.MINORI,
             EngineType.LIVEMAKER,
             EngineType.PSP, EngineType.NINTENDO_SWITCH, EngineType.CATSYSTEM2, EngineType.PC,
@@ -510,7 +514,7 @@ class GameSaveManager(private val context: Context) {
         expectedDirectory: File? = null,
     ): List<File> {
         val resolved = location.directory ?: return emptyList()
-        val strictPaths = strict || engine == EngineType.AGE
+        val strictPaths = strict || engine == EngineType.AGE || engine == EngineType.SHIINARIO
         val directory = if (strictPaths) checkedSyncDirectory(resolved) else resolved
         if (expectedDirectory != null && directory != checkedSyncDirectory(expectedDirectory)) {
             throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE)
@@ -566,8 +570,9 @@ class GameSaveManager(private val context: Context) {
         return AppDiagnostics.observeFailure(
             AppDiagnosticOperation.GAME_SAVE, operation.name, reason = ::manualSaveFailureCode,
         ) {
-            if (game.engine != EngineType.RENPY && game.engine != EngineType.EASYRPG && game.engine != EngineType.AGE &&
-                game.engine != EngineType.RUNTIME_MODULE && game.engine != EngineType.XSYS4) return@observeFailure action()
+            if (game.engine != EngineType.RENPY && game.engine != EngineType.EASYRPG &&
+                game.engine != EngineType.RUNTIME_MODULE && game.engine != EngineType.XSYS4 &&
+                !migratesSavesOnExternalLaunch(game.engine)) return@observeFailure action()
             val runtimeBefore = if (game.engine == EngineType.RUNTIME_MODULE) {
                 runtimeSaveCapability(game).takeIf { it.status == RuntimeSaveCapability.AVAILABLE }
                     ?: throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE)
@@ -589,7 +594,7 @@ class GameSaveManager(private val context: Context) {
                         throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE)
                     }
                     if (SaveSyncRuntime.isGameRunning(appContext, game)) throw GameSaveException(SaveErrorCode.ENGINE_RUNNING)
-                    if (game.engine == EngineType.XSYS4 || game.engine == EngineType.AGE) {
+                    if (game.engine == EngineType.XSYS4 || migratesSavesOnExternalLaunch(game.engine)) {
                         SaveSyncRuntime.requireLaunchAvailable(appContext, key)
                     }
                     val result = if (runtimeBefore != null) {
@@ -699,7 +704,8 @@ class GameSaveManager(private val context: Context) {
         }
         val location = resolveSaveLocation(game)
         val resolved = location.directory ?: throw GameSaveException(SaveErrorCode.RESOLVE_SAVE_DIR_FAILED)
-        val strictPaths = strict || game.engine == EngineType.RUNTIME_MODULE || game.engine == EngineType.AGE
+        val strictPaths = strict || game.engine == EngineType.RUNTIME_MODULE ||
+            game.engine == EngineType.AGE || game.engine == EngineType.SHIINARIO
         val source = if (strictPaths) checkedSyncDirectory(resolved) else resolved
         if (expectedDirectory != null && source != checkedSyncDirectory(expectedDirectory)) {
             throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE)
@@ -1320,7 +1326,7 @@ class GameSaveManager(private val context: Context) {
      */
     @Throws(IOException::class)
     private fun restoreExcludedFromBackup(backup: File, destination: File, engine: EngineType) {
-        if (engine == EngineType.AGE) {
+        if (engine == EngineType.AGE || engine == EngineType.SHIINARIO) {
             return restoreExcludedContents(backup, destination, { recoverableImportResource(engine, it) }, rejectExisting = true)
         }
         val moved = mutableListOf<Pair<File, File>>()
@@ -1362,6 +1368,7 @@ class GameSaveManager(private val context: Context) {
                 (lower == RpgSaveFormat.ORIGINAL_DIR || lower == RpgSaveSync.DELETED_DIR)) ||
             isTransientTmpName(lower) ||
             (engine == EngineType.AGE && isAgeHostEntry(name)) ||
+            (engine == EngineType.SHIINARIO && isShiinaRioHostEntry(name)) ||
             (engine == EngineType.ARTEMIS && isArtemisResourceName(name)) ||
             // AVG32/UK2 存档目录即游戏根：白名单之外的文件（含游戏资源）一律排除，
             // 导入交换后由 restoresExcludedFromBackup 从备份移回。
@@ -1394,11 +1401,11 @@ class GameSaveManager(private val context: Context) {
 
     /**
      * 导入交换后需要从备份移回「被排除项」的引擎：Artemis 引擎资源、AVG32/UK2 的游戏文件
-     * （两者存档目录即游戏根）、AGE 的宿主文件、MV/MZ 的 `original/` 与 `deleted/` 语义目录。
+     * （两者存档目录即游戏根）、AGE 和 ShiinaRio 的宿主文件、MV/MZ 的 `original/` 与 `deleted/` 语义目录。
      */
     private fun restoresExcludedFromBackup(engine: EngineType): Boolean =
         engine == EngineType.ARTEMIS ||
-            engine == EngineType.AGE ||
+            engine == EngineType.AGE || engine == EngineType.SHIINARIO ||
             engine == EngineType.AVG32 ||
             engine == EngineType.UK2 ||
             RpgSaveFormat.isRpgWebEngine(engine)
@@ -1431,19 +1438,38 @@ class GameSaveManager(private val context: Context) {
             EngineType.KIRIKIRI, EngineType.ONS, EngineType.TYRANO, EngineType.RPG_MV, EngineType.RPG_MZ,
             EngineType.ARTEMIS, EngineType.SIGLUS, EngineType.REALLIVE, EngineType.AVG32, EngineType.UK2,
             EngineType.FVP, EngineType.XSYS35, EngineType.XSYS4, EngineType.YURIS, EngineType.ETHORNELL,
-            EngineType.CMVS, EngineType.SYSTEMNNN, EngineType.EASYRPG, EngineType.AGE, EngineType.SOFTPAL -> true
+            EngineType.CMVS, EngineType.SYSTEMNNN, EngineType.EASYRPG, EngineType.AGE, EngineType.SHIINARIO, EngineType.SOFTPAL -> true
             else -> false
         }
 
         // SAVEPATH 相对 REGFILEPATH 的尾段由游戏决定。保留 ome-data 下的相对路径，
         // 解析时不创建目录，首次启动的旧档迁移由 AGE 宿主负责。
-        internal fun ageSaveLocation(gameRoot: File?, checkRoot: (File) -> File): SaveLocation {
-            if (gameRoot == null || !AgeExternalEngineModule.isValidGameDirectory(gameRoot.path)) {
+        internal fun ageSaveLocation(gameRoot: File?, checkRoot: (File) -> File): SaveLocation =
+            externalHostSaveLocation(gameRoot, "ome-data", AgeExternalEngineModule::isValidGameDirectory, checkRoot)
+
+        // scn 下第一层是宿主解析的方案名。保留完整层级，不依赖当前启动目标或已安装的目录表。
+        internal fun shiinaRioSaveLocation(gameRoot: File?, checkRoot: (File) -> File): SaveLocation =
+            externalHostSaveLocation(
+                gameRoot, ShiinaRioHostContract.SAVE_DIRECTORY, ShiinaRioExternalEngineModule::isValidGameDirectory, checkRoot,
+            )
+
+        internal fun isShiinaRioHostEntry(name: String): Boolean = when (val lower = name.lowercase(Locale.ROOT)) {
+            "engine.log", "crash.log", "perf.log" -> true
+            else -> lower.startsWith(".migrate-") && lower.endsWith(".tmp")
+        }
+
+        private fun externalHostSaveLocation(
+            gameRoot: File?,
+            relativeDirectory: String,
+            validGameDirectory: (String) -> Boolean,
+            checkRoot: (File) -> File,
+        ): SaveLocation {
+            if (gameRoot == null || !validGameDirectory(gameRoot.path)) {
                 return SaveLocation(null, R.string.save_error_resolve_game_dir, false)
             }
             return try {
                 val root = checkRoot(gameRoot)
-                val data = SavePathSafety.requireSafeRoot(File(root, "ome-data"), root)
+                val data = SavePathSafety.requireSafeRoot(File(root, relativeDirectory), root)
                 if (!root.isDirectory || !root.canRead() || !root.canExecute() ||
                     (data.exists() && (!data.canRead() || !data.canExecute()))) {
                     SaveLocation(null, R.string.save_error_save_dir_unavailable, false)
@@ -1931,10 +1957,22 @@ class GameSaveManager(private val context: Context) {
          * 或 `deleted/`（删除归置），停止下钻——否则会进入该目录内部，绕过 excludeFor 对
          * 目录名的过滤，把历史留底/已归置文件当成活动存档复制，用旧备份覆盖当前存档。
          *
-         * 对 RPG Maker MV/MZ 与 EasyRPG 生效。AGE 仅识别一层 ome-data 包装。其它引擎的顶层目录（如 `system/`、插件数据目录）
+         * 对 RPG Maker MV/MZ 与 EasyRPG 生效。AGE 和 ShiinaRio 只识别各自约定的一层包装。其它引擎的顶层目录（如 `system/`、插件数据目录）
          * 可能带语义，剥离会改变文件结构；其余引擎原样返回 [extracted]。
          */
         internal fun unwrapOuterDirs(extracted: File, engine: EngineType): File {
+            if (engine == EngineType.SHIINARIO) {
+                // 手工压缩 scn 时可能多一层包装。无方案目录的平铺档不能确定恢复目标。
+                val root = extracted.listFiles()?.singleOrNull()
+                    ?.takeIf { it.isDirectory && it.name == "scn" }
+                    ?: extracted
+                val schemes = root.listFiles() ?: throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE)
+                if (schemes.isEmpty() || schemes.any { !it.isDirectory || it.name == "scn" ||
+                        it.name == ".tyranor" || it.name == "openshiina" }) {
+                    throw GameSaveException(SaveErrorCode.NO_FILES_IN_ZIP)
+                }
+                return root
+            }
             if (engine == EngineType.AGE) {
                 val root = extracted.listFiles()?.singleOrNull()
                     ?.takeIf { it.isDirectory && it.name.equals("ome-data", ignoreCase = true) } ?: extracted
