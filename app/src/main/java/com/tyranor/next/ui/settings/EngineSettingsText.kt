@@ -43,6 +43,7 @@ internal fun krRendererOptions(): List<Pair<String, String>> = listOf(
 @Composable
 internal fun krSdl3RendererOptions(): List<Pair<String, String>> = listOf(
     EngineSettingsStore.RENDERER_OPENGL to stringResource(R.string.engine_option_opengl_default),
+    EngineSettingsStore.RENDERER_VULKAN to stringResource(R.string.engine_option_vulkan_experimental),
     EngineSettingsStore.RENDERER_SOFTWARE to stringResource(R.string.engine_option_software_renderer),
 )
 

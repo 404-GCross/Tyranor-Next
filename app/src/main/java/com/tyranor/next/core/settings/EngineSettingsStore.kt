@@ -275,6 +275,7 @@ object EngineSettingsStore {
 
     const val RENDERER_SOFTWARE = "software"
     const val RENDERER_OPENGL = "opengl"
+    const val RENDERER_VULKAN = "vulkan"
 
     // 写入引擎 XML（GlobalPreference.xml/Kirikiroid2Preference.xml）的 Item 键名。
     // 内核（libgame.so）按 Kirikiroid2 源码 PreferenceConfig.h 中各 tTVPPreferenceInfo*
@@ -753,7 +754,10 @@ object EngineSettingsStore {
     private fun krPref(c: Context, key: String): String = prefs(c).getString(key, null).orEmpty()
     private fun setKrPref(c: Context, key: String, v: String?) = prefs(c).edit().putString(key, v?.trim().orEmpty()).apply()
 
-    fun getKrRenderer(c: Context): String = if (krPref(c, KEY_KR_RENDERER) in setOf(RENDERER_SOFTWARE, RENDERER_OPENGL)) krPref(c, KEY_KR_RENDERER) else ""
+    fun getKrRenderer(c: Context): String = when (val value = krPref(c, KEY_KR_RENDERER)) {
+        RENDERER_OPENGL, RENDERER_SOFTWARE, RENDERER_VULKAN -> value
+        else -> ""
+    }
     fun setKrRenderer(c: Context, v: String) = setKrPref(c, KEY_KR_RENDERER, v)
     fun getKrSoftwareDrawThread(c: Context): String { val n = krPref(c, KEY_KR_SOFTWARE_DRAW_THREAD).toIntOrNull() ?: return ""; return if (n in 0..8) n.toString() else "" }
     fun setKrSoftwareDrawThread(c: Context, v: String) = setKrPref(c, KEY_KR_SOFTWARE_DRAW_THREAD, v)
@@ -841,6 +845,8 @@ object EngineSettingsStore {
             val rawValue = sanitizedOverride ?: sanitizedGlobal
             // 虚拟鼠标：prefs 存 "0.01".."1.50"（两位小数），引擎需浮点字符串，去尾零与 Ty 一致
             val value = when (key) {
+                // Kirikiroid2 shares the preference key but cannot consume the SDL3 backend.
+                KEY_KR_RENDERER -> if (rawValue == RENDERER_VULKAN) "" else rawValue
                 KEY_KR_VCURSOR_SCALE -> if (rawValue.isEmpty()) "" else {
                     // 已是两位小数格式，去尾零后与原版 Ty 的 "0.5" 等价
                     rawValue.trimEnd('0').trimEnd('.').ifEmpty { rawValue }

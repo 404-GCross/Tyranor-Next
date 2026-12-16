@@ -772,7 +772,6 @@ private fun PerGameSettingsView(
     val krVersionMap = krSelectOptionsMap()
     val krKernelMap = krKernelOptionsMap()
     val krPatchOverlayMap = krPatchOverlayOptionsMap()
-    val krRendererMap = krRendererOptionsMap()
     val krSwCompressMap = krSoftwareCompressOptionsMap()
     val krOglCompressMap = krOglCompressOptionsMap()
     val onsEncodingMap = onsEncodingOptionsMap()
@@ -816,7 +815,8 @@ private fun PerGameSettingsView(
         GamePathUtils.safUriToPath(game.uri)?.let(GamePathUtils::isRemovableStoragePath) == true,
     )
     val isSdl3 = effectiveKrKernel == EngineSettingsStore.KERNEL_KRKRSDL3
-    val globalRenderer = configuredGlobalRenderer.ifEmpty {
+    val krRendererMap = if (isSdl3) krSdl3RendererOptions().toMap() else krRendererOptionsMap()
+    val globalRenderer = configuredGlobalRenderer.takeIf { it in krRendererMap }.orEmpty().ifEmpty {
         if (isSdl3) EngineSettingsStore.RENDERER_OPENGL else ""
     }
     val effVersion = EffectiveEngineSettings.resolveKrVersion(krVersion, globalKrVersion)
@@ -832,7 +832,10 @@ private fun PerGameSettingsView(
     val globalFps = EngineSettingsStore.getKrFpsLimit(ctx)
     val globalVCursorScale = EngineSettingsStore.getKrVCursorScale(ctx)
     val globalMenuOpa = EngineSettingsStore.getKrMenuHandlerOpa(ctx)
-    val effRenderer = krRender[PerGameSettingsStore.F_RENDERER]!!.value ?: globalRenderer
+    val rendererOverride = krRender[PerGameSettingsStore.F_RENDERER]!!.value?.let {
+        if (it in krRendererMap) it else ""
+    }
+    val effRenderer = rendererOverride ?: globalRenderer
 
     fun save() {
         if (isGodot) {
@@ -1295,7 +1298,7 @@ private fun PerGameSettingsView(
                                         }
                                     }
                                 }
-                                OverrideChoice(stringResource(R.string.engine_settings_renderer), krRendererMap, globalRenderer, krRender[PerGameSettingsStore.F_RENDERER]!!.value, emptyLabel = engineDefault) {
+                                OverrideChoice(stringResource(R.string.engine_settings_renderer), krRendererMap, globalRenderer, rendererOverride, emptyLabel = engineDefault) {
                                     krRender[PerGameSettingsStore.F_RENDERER]!!.value = it
                                 }
                                 ExpandVisibility(!isSdl3) {

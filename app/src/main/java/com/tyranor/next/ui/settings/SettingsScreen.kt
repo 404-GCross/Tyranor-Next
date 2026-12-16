@@ -1529,12 +1529,12 @@ private fun LazyListPlaceholder(
                 val selectedRenderer = if (isSdl3) {
                     krRenderer.ifEmpty { EngineSettingsStore.RENDERER_OPENGL }
                 } else {
-                    krRenderer.ifEmpty { "default" }
+                    krRenderer.takeIf { value -> rendererOptions.any { it.first == value } } ?: "default"
                 }
                 DropdownRow(stringResource(R.string.engine_settings_renderer), rendererOptions, selectedRenderer) {
                     onKrRenderer(if (!isSdl3 && it == "default") "" else it)
                 }
-                ExpandVisibility(visible = !isSdl3 && (krRenderer == "" || krRenderer == EngineSettingsStore.RENDERER_SOFTWARE)) {
+                ExpandVisibility(visible = !isSdl3 && (selectedRenderer == "default" || selectedRenderer == EngineSettingsStore.RENDERER_SOFTWARE)) {
                     Column {
                         SliderRow(stringResource(R.string.engine_settings_software_draw_threads), krThreadMap, krDrawThread, onSelect = onKrDrawThread)
                         DropdownRow(stringResource(R.string.engine_settings_software_texture_compression), krSwCompressMap, krSwCompress, onKrSwCompress)
@@ -1543,7 +1543,7 @@ private fun LazyListPlaceholder(
                 ExpandVisibility(visible = !isSdl3 && !krIs134) {
                     SliderRow(stringResource(R.string.engine_settings_fps_limit), krFpsMap, krFps, onSelect = onKrFps)
                 }
-                ExpandVisibility(visible = !isSdl3 && (krRenderer == "" || krRenderer == EngineSettingsStore.RENDERER_OPENGL)) {
+                ExpandVisibility(visible = !isSdl3 && (selectedRenderer == "default" || selectedRenderer == EngineSettingsStore.RENDERER_OPENGL)) {
                     Column {
                         DropdownRow(stringResource(R.string.engine_settings_opengl_texture_compression), krOglCompressMap, krOglCompress, onKrOglCompress)
                         SliderRow(stringResource(R.string.engine_settings_max_texture_size), krTexsizeMap, krTexsize, onSelect = onKrTexsize)

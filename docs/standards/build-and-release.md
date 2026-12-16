@@ -10,11 +10,15 @@
 
 ## krkrsdl3 运行库
 
-本地、Android CI 和 Beta 发版共用 `fetchKrkrsdl3Runtime`。构建需要运行库时，Gradle 从 [krsdl3-android Release](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-aa0db6b-1) 匿名下载 arm64-v8a 的 `libkrkrsdl3.so` 与 `libSDL3.so`。[内核工作流](https://github.com/SIRENA-Core/krsdl3-android/actions/runs/49581900324)从[源码 aa0db6b](https://github.com/SIRENA-Core/krsdl3-android/tree/aa0db6b13d5c6aa86219cea64d7bf7cde99dc122)以 NDK 28.0.13004108、CMake 3.31.1 和原生 API 28 构建，发布包附 SHA256SUMS。许可见[引擎](https://github.com/SIRENA-Core/krsdl3-android/blob/aa0db6b/LICENSE)、[Cubism Core](https://github.com/SIRENA-Core/krsdl3-android/blob/aa0db6b/third_party/CubismCore/LICENSE.md) 和 [SDL3](https://github.com/libsdl-org/SDL/blob/release-3.4.12/LICENSE.txt)。
+本地、Android CI 和 Beta 发版共用 `fetchKrkrsdl3Runtime`。构建需要运行库时，Gradle 从 [krsdl3-android Release](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-a649668-4) 匿名下载 arm64-v8a 的 `libkrkrsdl3.so` 与 `libSDL3.so`。[内核工作流](https://github.com/SIRENA-Core/krsdl3-android/actions/runs/49757816819)从[源码 a649668](https://github.com/SIRENA-Core/krsdl3-android/tree/a64966871c5c03d30a4c00c68c6434c680ae9501)以 NDK 28.0.13004108、CMake 3.31.1 和原生 API 28 构建，发布包附 SHA256SUMS。许可见[引擎](https://github.com/SIRENA-Core/krsdl3-android/blob/a649668/LICENSE)、[Cubism Core](https://github.com/SIRENA-Core/krsdl3-android/blob/a649668/third_party/CubismCore/LICENSE.md) 和 [SDL3](https://github.com/libsdl-org/SDL/blob/release-3.4.12/LICENSE.txt)。
 
 运行 `./gradlew fetchKrkrsdl3Runtime` 可提前准备两份库。每次执行都按 [gradle/krkrsdl3.properties](../../gradle/krkrsdl3.properties) 校验 `build/krkrsdl3-runtime/arm64-v8a/`，命中时无需联网。缺失或损坏时重新下载，校验通过后替换。使用 `--offline` 时缺失或损坏会直接失败。删除根目录下的 `build/krkrsdl3-runtime/` 后需要重新联网准备。游戏启动无需下载。
 
 升级时新建 Release，更新锁文件的版本与两个哈希，同时复核 `engine/src/main/cpp/krkrsdl3_graphics.cpp` 的双库 Build ID、符号和滤镜行为。运行 `python3 tools/check-krkrsdl3-runtime.py app/build/outputs/apk/debug/*.apk` 校验成品中运行库包与 SDL3 的位置和字节。Android CI 与 Beta 发版分别对 Debug、Release APK 执行此检查。
+
+### krkrsdl3 Vulkan 后端
+
+Debug 和 Release 共用上述锁定版本，包含 SDL3 Android 生命周期补丁。更新时在内核工作流勾选 `vulkan` 并核对发布说明。验证 Vulkan 时关闭性能浮层与复杂滤镜，检查 `KR Vulkan ready: driver=vulkan` 和 `Render backend initialized: vulkan`。仅有 `Selected Render` 只能确认请求。GLES 路径的 ANGLE 驱动偏好与此独立。
 
 ## OAuth 配置
 

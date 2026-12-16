@@ -138,7 +138,9 @@
 
 ## 构建
 
-Gradle 首次打包时自动从 [krsdl3-android Release](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-aa0db6b-1) 下载 krkrsdl3 与 SDL3，按[锁定的 SHA-256](gradle/krkrsdl3.properties) 校验。可提前运行 `./gradlew fetchKrkrsdl3Runtime`，详见[离线构建与更新](docs/standards/build-and-release.md#krkrsdl3-运行库)。
+Gradle 首次打包时自动从 [krsdl3-android Release](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-a649668-4) 下载 krkrsdl3 与 SDL3，按[锁定的 SHA-256](gradle/krkrsdl3.properties) 校验。可提前运行 `./gradlew fetchKrkrsdl3Runtime`，详见[离线构建与更新](docs/standards/build-and-release.md#krkrsdl3-运行库)。
+
+Android 17 及以上版本会向系统请求优先使用 ANGLE，由系统决定是否用 Vulkan 执行 GLES。krkrsdl3 默认使用 OpenGL，可在全局或单游戏设置中选择[原生 Vulkan（实验）](docs/standards/build-and-release.md#krkrsdl3-vulkan-后端)。复杂滤镜和性能浮层仍使用 OpenGL。
 
 krkrsdl3 使用 [GLES 舞台接口 V1](docs/krkr-local-raw-filters.md#二进制身份)接入画质滤镜。该内核及 SDL3 依赖 Android 9（API 28）的原生符号，Android 8.x 无法加载这组库。
 

@@ -11,6 +11,7 @@
 | Kirikiroid2 1.3.4 / 1.3.9（现行） | 原始帧滤镜桥接（PLT 拦截 + 宿主脏帧静态复用） | 租借游戏窗口原始纹理，经共用滤镜链处理后租回呈现 |
 | Kirikiroid2 1.2.6（历史条目，已移除） | 公共 Cocos 接口适配（已移除） | 游戏窗口合成后的纹理，在屏幕缩放之前处理 |
 | krkrsdl3 OpenGL | 尺寸限制舞台输出 | 按游戏逻辑像素尺度合成的完整画布，必要时保留舞台外叠加内容 |
+| krkrsdl3 Vulkan（实验） | SDL_GPU 直出或单个默认 CAS | 复杂滤镜或性能分析器启用时改用 OpenGL |
 | krkrsdl3 软件渲染 | 不开放滤镜 | 保留原有运行路径和已保存的滤镜设置 |
 
 1.2.6 的 `UpdateDrawBuffer` 参数与 1.3.x 不同，且关键绘制调用没有可替换的 PLT 入口，因此不能仅增加库名白名单。适配器需要独立处理其公共绘制接口，并保留现有 1.3.4 / 1.3.9 路径。
@@ -19,7 +20,18 @@ krkrsdl3 的窗口纹理使用不透明句柄，当前库没有完整舞台的�
 
 ## 二进制身份
 
-当前随包版本 [tyn-arm64-aa0db6b-1](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-aa0db6b-1) 通过 `krkrsdl3_register_stage` 注册 GLES 舞台接口 V1。Debug 和 Release 均按下列 Build ID 成对匹配，未注册时保持引擎直出。新旧库均引用 Android 9 的 libc 符号，不能通过应用 minSdk 推断 Android 8.x 可用。
+当前随包版本 [tyn-arm64-a649668-4](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-a649668-4) 在 GLES 模式下使用 Stage V1。Vulkan 直出或基础 CAS 由 SDL_GPU 处理。两库必须成对匹配。
+
+| 文件 | GNU Build ID | SHA-256 |
+| --- | --- | --- |
+| libkrkrsdl3.so | 70a72086660ff9e6ac22735b2751923ef6bcb28e | 81df964389a481d048acc3fccb4cc139b4fb94ef8e0f4b056c31f11655c26fc9 |
+| libSDL3.so | 3f0062013f070ff5d549ad874657ccdc654d4f72 | 32347132db053d2191236877c5a7d229c64dd43ce19597e982a7b595f17254e7 |
+
+2026-12-16，联想 TB375FC（Android 16，Mali-G615 MC5）通过 C11 舞台接口契约测试。隔离 Debug APK 解压的内核 SHA-256 与上表一致。自建测试场景分别以 OpenGL 和 Vulkan 启动，两次首帧均获 `PixelCopy.SUCCESS`，三个采样点的 RGB 一致。Vulkan 日志确认 `driver=vulkan filter=cas`。本次发布库未复测商业游戏存档页。
+
+### 旧版对照（tyn-arm64-aa0db6b-1）
+
+此前版本 [tyn-arm64-aa0db6b-1](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-aa0db6b-1) 通过 `krkrsdl3_register_stage` 注册 GLES 舞台接口 V1。Debug 和 Release 均按下列 Build ID 成对匹配，未注册时保持引擎直出。新旧库均引用 Android 9 的 libc 符号，不能通过应用 minSdk 推断 Android 8.x 可用。
 
 | 文件 | GNU Build ID | SHA-256 |
 | --- | --- | --- |
