@@ -18,11 +18,13 @@ App save operations migrate legacy data without replacing existing target files;
 removing a library entry retains game-local saves.
 
 Upstream runtime implements hosted virtual roots and user-data read aliases, including
-Sys81 generic Header loading. Local patches 0001–0003 and 0006–0009 retain the
+Sys81 generic Header loading. Local patches 0001–0003 and 0006–0012 retain the
 game-local save policy, shared-storage writer lock, integer graph-text arguments,
-numeric host failure diagnostics and draw-time font-id fallback, and store BP API
-profile caches as reserved metadata. The upstream Graph91:00
-implementation sets the forced presentation flag for the Amachoco ABI.
+numeric host failure diagnostics, draw-time font-id fallback, cached
+descriptor-scoped directory lookups, BCS label/extension parsing, UTF-8 translated
+BCS string pools and frame-memory preservation, plus differing-extent transition
+compatibility, and store BP API profile caches as reserved metadata. The upstream
+Graph91:00 implementation sets the forced presentation flag for the Amachoco ABI.
 Commercial-game slot save/readback and format compatibility require separate
 acceptance.
 
