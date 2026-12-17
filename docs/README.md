@@ -88,6 +88,7 @@
 
 ## 验收 / 历史记录
 
+- [过时 API 与旧写法审计（2026-12-18）](过时API与旧写法审计.md)
 - [Ethornell 测试验收记录](Ethornell测试验收记录.md)
 - [WebDAV Android 设备验收记录](WebDAV-device-acceptance.md)
 - [应用层代码审查问题清单](应用层代码审查问题清单.md)
