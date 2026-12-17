@@ -10,9 +10,10 @@
 | --- | --- | --- |
 | Kirikiroid2 1.3.4 / 1.3.9（现行） | 原始帧滤镜桥接（PLT 拦截 + 宿主脏帧静态复用） | 租借游戏窗口原始纹理，经共用滤镜链处理后租回呈现 |
 | Kirikiroid2 1.2.6（历史条目，已移除） | 公共 Cocos 接口适配（已移除） | 游戏窗口合成后的纹理，在屏幕缩放之前处理 |
-| krkrsdl3 OpenGL | 尺寸限制舞台输出 | 按游戏逻辑像素尺度合成的完整画布，必要时保留舞台外叠加内容 |
-| krkrsdl3 Vulkan（实验） | SDL_GPU 直出或单个默认 CAS | 复杂滤镜或性能分析器启用时改用 OpenGL |
-| krkrsdl3 软件渲染 | 不开放滤镜 | 保留原有运行路径和已保存的滤镜设置 |
+| krkrsdl3 OpenGL（历史/内部实验构建） | 尺寸限制舞台输出 | 按游戏逻辑像素尺度合成的完整画布，必要时保留舞台外叠加内容 |
+| krkrsdl3 Vulkan（历史/内部实验构建） | SDL_GPU 直出或单个默认 CAS | 复杂滤镜或性能分析器启用时改用 OpenGL |
+| krkrsdl3 wgpu（当前发布默认） | 不开放滤镜（宿主契约不再提供 GLES 后端） | 保留原有运行路径和已保存的滤镜设置 |
+| krkrsdl3 软件渲染（当前发布可选） | 不开放滤镜 | 保留原有运行路径和已保存的滤镜设置 |
 
 1.2.6 的 `UpdateDrawBuffer` 参数与 1.3.x 不同，且关键绘制调用没有可替换的 PLT 入口，因此不能仅增加库名白名单。适配器需要独立处理其公共绘制接口，并保留现有 1.3.4 / 1.3.9 路径。
 
@@ -20,7 +21,18 @@ krkrsdl3 的窗口纹理使用不透明句柄，当前库没有完整舞台的�
 
 ## 二进制身份
 
-当前随包版本 [tyn-arm64-a649668-4](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-a649668-4) 在 GLES 模式下使用 Stage V1。Vulkan 直出或基础 CAS 由 SDL_GPU 处理。两库必须成对匹配。
+当前随包版本 [tyn-arm64-d81a2b9-5](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-d81a2b9-5)（源提交 `d81a2b9`）只向宿主提供 wgpu（默认）与 software 渲染入口，不再开放 GLES 舞台或 SDL_GPU Vulkan 路径，因此本版本的 krkrsdl3 画质滤镜标记为不支持（保留已保存链）。该内核仍导出 `krkrsdl3_register_stage` 与 `Java_org_tvp_wgpu_EngineOutput_{offer,withdraw}`，但宿主契约不提供 GLES 路径，`krkrsdl3_graphics.cpp` 不为该发布库启用舞台适配（`supportedPair` 仅保留历史/内部实验构建）；宿主侧由 `org.tvp.wgpu.{EngineOutput,OutputLayer}` 在 Android 10 及以上绑定独立输出子图层。两库必须成对匹配。
+
+| 文件 | GNU Build ID | SHA-256 |
+| --- | --- | --- |
+| libkrkrsdl3.so | 390000029ad99f34c5791998b80f86429cf949e2 | b96b882d732914b2d39c52d97697ed55fc7aafebdfe96b398dc06ca058fcabf7 |
+| libSDL3.so | 3f0062013f070ff5d549ad874657ccdc654d4f72 | 32347132db053d2191236877c5a7d229c64dd43ce19597e982a7b595f17254e7 |
+
+内核侧同源验证（读档黑屏修复、Emote/Live2D GPU 渲染提速、EngineOutput 绑定与软件回退）见 krsdl3-android 的 Rust 调度与 wgpu 实施记录；TYN 尚未完成对应发布库的真机游戏验收。该组库引用 Android 9 的 libc 符号，不能通过应用 minSdk 推断 Android 8.x 可用。
+
+### 旧版对照（tyn-arm64-a649668-4）
+
+此前版本 [tyn-arm64-a649668-4](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-a649668-4) 在 GLES 模式下使用 Stage V1。Vulkan 直出或基础 CAS 由 SDL_GPU 处理。两库必须成对匹配。
 
 | 文件 | GNU Build ID | SHA-256 |
 | --- | --- | --- |
@@ -85,9 +97,9 @@ krkrsdl3 的窗口纹理使用不透明句柄，当前库没有完整舞台的�
 - **1.2.6 历史记录（已移除）**：曾将承载纹理可能的 POT 填充及两份 RGBA 存储保守计入共享的 256 MiB 整链预算。新尺寸规划前释放旧承载目标；分配失败有限退避，GL 附件、拷贝及恢复失败均不发布无效结果。
 - **1.3.4 / 1.3.9 现行路径**：原生桥跟踪 `drawBufferUpdated` 并传入保守复用标记 `frameDirty` 实现宿主脏帧静态复用——`frameDirty` 是**保守的复用门控标记**，而非精确的引擎纹理写入记录（在新建 GL 上下文首帧，或上一回调返回 `0` 后桥恢复脏标记时，即使未调用 `UpdateDrawBuffer` 也可能为 `true`，因此 `frameDirty=true` 不证明引擎确实写入过纹理；同时仍保持「不经 `UpdateDrawBuffer` hook 的纹理内容变更对此判定不可见」的信任边界，并由 Java 侧 `MAX_CONSECUTIVE_STATIC_REUSES = 60` 有界连续复用上限周期性强制刷新 1 帧，将任何潜在漏报的最坏表现由持续冻结降为偶发刷新）。区分输出缓存未命中与重新规划：`frameDirty=false` 仅是复用的必要条件，仅当输入纹理名、源几何、绑定尺寸、裁剪参数与物理行序也均未变化、命中有效缓存且未达连续复用上限时，`GraphicsFilterPipeline.renderCroppedTexture` 才跳过滤镜绘制直接复用前帧输出（开启性能分析且 GPU 计时器有效时仍可调用 `timer.poll(stats)` 轮询 `GL_GPU_DISJOINT_EXT` 或待收割样本，因此跳过的是滤镜绘制而非保证全无 GL 调用）；若同一纹理内仅将 512×512 裁剪区域平移 1 像素，裁剪 UV 变化会导致输出缓存未命中并重新执行滤镜，但只要管线状态健康且源尺寸、绑定尺寸与裁剪缓冲字节数（`extraOwnedBytes`）保持不变，`prepareGeometry()` 会直接沿用原计划而不重新规划（仅在源尺寸、绑定尺寸、裁剪开关或失败后恢复等情形才重新规划）；即使 `frameDirty=true`，遇到预算超限或目标不可用时 `renderCroppedTexture` 返回 `0`，原生桥继续呈现原纹理。以下为已随 1.2.6 内核一并移除的旧适配的历史行为记录，不属于现行路径：正常暂停在当前 GL 上下文内释放；意外上下文丢失且旧承载仍被保留时，最多放弃一份有界旧资源，并停用本次进程内的 1.2.6 滤镜，避免旧 GL 名称误删新上下文对象。这一保守路径仅适用于已移除的 1.2.6 适配，未经设备验证且不再随包。
 
-### krkrsdl3 OpenGL
+### krkrsdl3 GLES 舞台（历史与内部实验构建）
 
-- 不替换 Live2D 使用的 PrePresent / Underlay / Overlay 回调。仅在已核验的 arm64 引擎、SDL Build ID、导出符号、304 字节 vtable 及重定位匹配时安装宿主适配器；未修改原库的磁盘文件。
+- 不替换 Live2D 使用的 PrePresent / Underlay / Overlay 回调。仅在已核验的 arm64 引擎、SDL Build ID、导出符号、304 字节 vtable 及重定位匹配时安装宿主适配器；未修改原库的磁盘文件。当前发布内核只向宿主提供 wgpu/software，不会触发舞台回调，krkrsdl3 的滤镜能力由 App 侧标记为不支持。
 - 以游戏源像素为尺度建立覆盖完整显示范围的画布，整数 padding 保持主舞台像素中心 1:1。实际 Draw 调用决定当帧裁回主舞台还是处理完整画布，兼容 Underlay 内新加入或改变可见性的叠加层。裁剪前再次核对 UV 能否恢复精确整数矩形。
 - 分析器报告实际处理的主舞台或完整画布尺寸；舞台外叠加内容存在时，输入尺寸可含留白。不能把它误称为引擎内部直接导出的纯游戏纹理。
 - 离屏 RGBA8 与 D24S8 合计按 8 字节/像素预留到共享预算，另计裁剪存储；临时分配失败按 2 / 4 / 8 / 16 / 30 秒退避，尺寸或上下文变化后可重新规划。
@@ -96,7 +108,7 @@ krkrsdl3 的窗口纹理使用不透明句柄，当前库没有完整舞台的�
 
 ### 设置与层次
 
-全局、单游戏预览与实际启动共用能力判断，并传入实际 renderer；SDL3 OpenGL 不借用 Kirikiroid2 的版本选项，software / sw 禁用滤镜请求但不抹掉已保存链。Artemis 自动版本的原有运行时能力判断保留。引擎适配不依赖 App UI 或 Compose，设置页沿用现有 Miuix 组件，本轮没有新增布局或取色实现。
+全局、单游戏预览与实际启动共用能力判断；当前发布 krkrsdl3 内核只提供 wgpu/software 输出，krkrsdl3 的滤镜能力恒为不支持且不下发滤镜请求（已保存链保留）；`krkrsdl3_graphics.cpp` 仍为历史与内部实验 OpenGL 构建保留原桥身份校验，不借用 Kirikiroid2 的版本选项。Artemis 自动版本的原有运行时能力判断保留。引擎适配不依赖 App UI 或 Compose，设置页沿用现有 Miuix 组件，本轮没有新增布局或取色实现。
 
 ## 源分支静态审查记录（2026-10-16）
 

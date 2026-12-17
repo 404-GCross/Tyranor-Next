@@ -161,6 +161,7 @@ bool supportedPair(const Image& engine, const Image& sdl, bool stageApi) {
     const auto sdlId = buildId(sdl);
     const auto id = buildId(engine);
     // tyn-arm64-a649668-4 supports Vulkan and the GLES Stage V1 bridge.
+    // tyn-arm64-d81a2b9-5 exposes only wgpu/software to hosts and is intentionally not listed.
     if (sdlId == "3f0062013f070ff5d549ad874657ccdc654d4f72")
         return stageApi && id == "70a72086660ff9e6ac22735b2751923ef6bcb28e";
     // tyn-arm64-aa0db6b-1 uses the stage API exclusively. Never mix SDL generations.

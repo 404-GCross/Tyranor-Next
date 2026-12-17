@@ -605,8 +605,7 @@
     <string name="engine_option_engine_default">引擎默认</string>
     <string name="engine_option_kirikiri2">Kirikiroid2</string>
     <string name="engine_option_software_renderer">软件渲染</string>
-    <string name="engine_option_vulkan_experimental">Vulkan（实验，复杂滤镜回退 OpenGL）</string>
-    <string name="engine_option_opengl_default">OpenGL（默认）</string>
+    <string name="engine_option_wgpu_default">wgpu（默认）</string>
     <string name="engine_option_none">无</string>
     <string name="engine_option_half_line">半行</string>
     <string name="engine_option_half_precision">半精度</string>

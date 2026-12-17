@@ -10,15 +10,17 @@
 
 ## krkrsdl3 运行库
 
-本地、Android CI 和 Beta 发版共用 `fetchKrkrsdl3Runtime`。构建需要运行库时，Gradle 从 [krsdl3-android Release](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-a649668-4) 匿名下载 arm64-v8a 的 `libkrkrsdl3.so` 与 `libSDL3.so`。[内核工作流](https://github.com/SIRENA-Core/krsdl3-android/actions/runs/49757816819)从[源码 a649668](https://github.com/SIRENA-Core/krsdl3-android/tree/a64966871c5c03d30a4c00c68c6434c680ae9501)以 NDK 28.0.13004108、CMake 3.31.1 和原生 API 28 构建，发布包附 SHA256SUMS。许可见[引擎](https://github.com/SIRENA-Core/krsdl3-android/blob/a649668/LICENSE)、[Cubism Core](https://github.com/SIRENA-Core/krsdl3-android/blob/a649668/third_party/CubismCore/LICENSE.md) 和 [SDL3](https://github.com/libsdl-org/SDL/blob/release-3.4.12/LICENSE.txt)。
+本地、Android CI 和 Beta 发版共用 `fetchKrkrsdl3Runtime`。构建需要运行库时，Gradle 从 [krsdl3-android Release](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-d81a2b9-5) 匿名下载 arm64-v8a 的 `libkrkrsdl3.so` 与 `libSDL3.so`。[内核工作流](https://github.com/SIRENA-Core/krsdl3-android/actions/runs/50064097634)从[源码 d81a2b9](https://github.com/SIRENA-Core/krsdl3-android/tree/d81a2b961187ff310e50ee24c8ab3865ad9de246)以 NDK 28.0.13004108、CMake 3.31.1 和原生 API 28 构建，发布包附 SHA256SUMS。许可见[引擎](https://github.com/SIRENA-Core/krsdl3-android/blob/d81a2b9/LICENSE)、[Cubism Core](https://github.com/SIRENA-Core/krsdl3-android/blob/d81a2b9/third_party/CubismCore/LICENSE.md) 和 [SDL3](https://github.com/libsdl-org/SDL/blob/release-3.4.12/LICENSE.txt)。
 
 运行 `./gradlew fetchKrkrsdl3Runtime` 可提前准备两份库。每次执行都按 [gradle/krkrsdl3.properties](../../gradle/krkrsdl3.properties) 校验 `build/krkrsdl3-runtime/arm64-v8a/`，命中时无需联网。缺失或损坏时重新下载，校验通过后替换。使用 `--offline` 时缺失或损坏会直接失败。删除根目录下的 `build/krkrsdl3-runtime/` 后需要重新联网准备。游戏启动无需下载。
 
-升级时新建 Release，更新锁文件的版本与两个哈希，同时复核 `engine/src/main/cpp/krkrsdl3_graphics.cpp` 的双库 Build ID、符号和滤镜行为。运行 `python3 tools/check-krkrsdl3-runtime.py app/build/outputs/apk/debug/*.apk` 校验成品中运行库包与 SDL3 的位置和字节。Android CI 与 Beta 发版分别对 Debug、Release APK 执行此检查。
+升级时新建 Release，更新锁文件的版本与两个哈希，同时复核 `engine/src/main/cpp/krkrsdl3_graphics.cpp` 的双库 Build ID、符号和滤镜行为。当前宿主契约内核必须保留 `Java_org_tvp_wgpu_EngineOutput_offer`/`withdraw`，宿主侧 `org.tvp.wgpu.{EngineOutput,OutputLayer}` 与两者名称一致。运行 `python3 tools/check-krkrsdl3-runtime.py app/build/outputs/apk/debug/*.apk` 校验成品中运行库包与 SDL3 的位置和字节。Android CI 与 Beta 发版分别对 Debug、Release 执行此检查。
 
-### krkrsdl3 Vulkan 后端
+### krkrsdl3 渲染器
 
-Debug 和 Release 共用上述锁定版本，包含 SDL3 Android 生命周期补丁。更新时在内核工作流勾选 `vulkan` 并核对发布说明。验证 Vulkan 时关闭性能浮层与复杂滤镜，检查 `KR Vulkan ready: driver=vulkan` 和 `Render backend initialized: vulkan`。仅有 `Selected Render` 只能确认请求。GLES 路径的 ANGLE 驱动偏好与此独立。
+Debug 和 Release 共用上述锁定版本，包含 SDL3 Android 生命周期补丁。宿主渲染入口只有 `wgpu`（默认）与 `software`（`sw` 别名）：arm64 wgpu 构建未传 `-render` 默认 `wgpu`，旧值 `opengl`/`vulkan` 与未知值只记警告并落到默认；内核不再向宿主开放 GLES 或 SDL_GPU Vulkan 入口（`KR_ENABLE_VULKAN` 仅保留为内部实验构建）。
+
+Android 10（API 29）及以上由 `KRKRActivity` 在请求 wgpu 时调用 `EngineOutput.bind(mSurface)`，通过独立 SurfaceControl 子图层向内核提供输出 Surface，并保留 SDL SurfaceView 作为输入与软件回退承载；低于 API 29 或缺少绑定符号时不绑定，内核启动失败后回退 `software`。验证 wgpu 时检查 `Render backend initialized: wgpu` 与 `KR wgpu ready: Vulkan`，回退时检查 `wgpu unavailable before startup, falling back to software`，并确认画面、触摸与前后台恢复。`KrSdl3Output` 只归一化 `wgpu`/`software`。GLES 路径的 ANGLE 驱动偏好与此独立。
 
 ## OAuth 配置
 

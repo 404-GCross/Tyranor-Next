@@ -66,6 +66,11 @@ object EngineSettingsResolver {
         val onsGlobal = EngineSettingsStore.loadOns(app)
         val onsOverride = PerGameSettingsStore.toOnsOverride(override.optJSONObject(PerGameSettingsStore.ONS_KEY))
         val systemNnn = game.engine == EngineType.SYSTEMNNN
+        val krKernel = EffectiveEngineSettings.resolveKrKernel(
+            str(PerGameSettingsStore.F_ENGINE_KERNEL),
+            EngineSettingsStore.getKrKernel(app),
+            removableStorage,
+        )
 
         return ResolvedEngineSettings(
             ons = EffectiveEngineSettings.mergeOns(onsGlobal, onsOverride),
@@ -89,11 +94,7 @@ object EngineSettingsResolver {
                 str(PerGameSettingsStore.F_ENGINE_VERSION),
                 EngineSettingsStore.getKrEngineVersion(app),
             ),
-            krKernel = EffectiveEngineSettings.resolveKrKernel(
-                str(PerGameSettingsStore.F_ENGINE_KERNEL),
-                EngineSettingsStore.getKrKernel(app),
-                removableStorage,
-            ),
+            krKernel = krKernel,
             krScopedSaveDir = EffectiveEngineSettings.resolveBool(
                 bool(PerGameSettingsStore.F_SCOPED_SAVE_DIR),
                 EngineSettingsStore.isKrScopedSaveDir(app),
@@ -122,9 +123,10 @@ object EngineSettingsResolver {
                 bool(PerGameSettingsStore.F_SKIP_STARTUP_DIALOGS),
                 EngineSettingsStore.isKrSkipStartupDialogs(app),
             ),
-            krRenderer = EffectiveEngineSettings.resolve(
+            krRenderer = EffectiveEngineSettings.resolveKrRenderer(
                 str(PerGameSettingsStore.F_RENDERER),
                 EngineSettingsStore.getKrRenderer(app),
+                krKernel,
             ),
             artVersion = EffectiveEngineSettings.resolveArtVersion(
                 str(PerGameSettingsStore.F_ART_VERSION), EngineSettingsStore.getArtEngineVersion(app),

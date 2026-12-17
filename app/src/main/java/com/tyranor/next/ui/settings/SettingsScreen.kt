@@ -1209,7 +1209,7 @@ internal fun EngineSettingsDetailScreen(kind: EngineSettingsKind) {
                     graphicsFamily?.let { family ->
                         GlobalGraphicsSettings(
                             settings = graphics,
-                            capability = GraphicsCapabilities.forSettings(family, if (family == GraphicsFamily.KR) krKernel else artKernel, if (family == GraphicsFamily.KR) krVersion else artVersion, krRenderer),
+                            capability = GraphicsCapabilities.forSettings(family, if (family == GraphicsFamily.KR) krKernel else artKernel, if (family == GraphicsFamily.KR) krVersion else artVersion),
                         ) { graphics = it }
                     }
                 },
@@ -1527,11 +1527,8 @@ private fun LazyListPlaceholder(
                     }
                 }
                 val rendererOptions = if (isSdl3) krSdl3RendererMap else krRendererMap
-                val selectedRenderer = if (isSdl3) {
-                    krRenderer.ifEmpty { EngineSettingsStore.RENDERER_OPENGL }
-                } else {
-                    krRenderer.takeIf { value -> rendererOptions.any { it.first == value } } ?: "default"
-                }
+                val selectedRenderer = krRenderer.takeIf { value -> rendererOptions.any { it.first == value } }
+                    ?: if (isSdl3) EngineSettingsStore.RENDERER_WGPU else "default"
                 DropdownRow(stringResource(R.string.engine_settings_renderer), rendererOptions, selectedRenderer) {
                     onKrRenderer(if (!isSdl3 && it == "default") "" else it)
                 }

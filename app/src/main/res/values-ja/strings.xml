@@ -605,8 +605,7 @@
     <string name="engine_option_engine_default">エンジン既定</string>
     <string name="engine_option_kirikiri2">Kirikiroid2</string>
     <string name="engine_option_software_renderer">ソフトウェア描画</string>
-    <string name="engine_option_vulkan_experimental">Vulkan（試験版、複雑なフィルターは OpenGL）</string>
-    <string name="engine_option_opengl_default">OpenGL（既定）</string>
+    <string name="engine_option_wgpu_default">wgpu（既定）</string>
     <string name="engine_option_none">なし</string>
     <string name="engine_option_half_line">半行</string>
     <string name="engine_option_half_precision">半精度</string>

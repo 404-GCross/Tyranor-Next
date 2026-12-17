@@ -817,7 +817,7 @@ private fun PerGameSettingsView(
     val isSdl3 = effectiveKrKernel == EngineSettingsStore.KERNEL_KRKRSDL3
     val krRendererMap = if (isSdl3) krSdl3RendererOptions().toMap() else krRendererOptionsMap()
     val globalRenderer = configuredGlobalRenderer.takeIf { it in krRendererMap }.orEmpty().ifEmpty {
-        if (isSdl3) EngineSettingsStore.RENDERER_OPENGL else ""
+        if (isSdl3) EngineSettingsStore.RENDERER_WGPU else ""
     }
     val effVersion = EffectiveEngineSettings.resolveKrVersion(krVersion, globalKrVersion)
     val krIs134 = effVersion == EngineSettingsStore.KR_134
@@ -832,9 +832,9 @@ private fun PerGameSettingsView(
     val globalFps = EngineSettingsStore.getKrFpsLimit(ctx)
     val globalVCursorScale = EngineSettingsStore.getKrVCursorScale(ctx)
     val globalMenuOpa = EngineSettingsStore.getKrMenuHandlerOpa(ctx)
-    val rendererOverride = krRender[PerGameSettingsStore.F_RENDERER]!!.value?.let {
-        if (it in krRendererMap) it else ""
-    }
+    val rendererOverride = EffectiveEngineSettings.normalizeKrRendererOverride(
+        krRender[PerGameSettingsStore.F_RENDERER]!!.value, effectiveKrKernel,
+    )
     val effRenderer = rendererOverride ?: globalRenderer
 
     fun save() {
@@ -870,14 +870,19 @@ private fun PerGameSettingsView(
         PerGameSettingsStore.setStr(ctx, gid, PerGameSettingsStore.F_DEFAULT_FONT, krFont)
         PerGameSettingsStore.setBool(ctx, gid, PerGameSettingsStore.F_FORCE_DEFAULT_FONT, krForceFont)
         krRender.forEach { (field, st) ->
-            val v = if (field == PerGameSettingsStore.F_VCURSOR_SCALE) {
-                val raw = st.value
-                when {
-                    raw == null -> null
-                    raw.isEmpty() -> ""
-                    else -> EngineSettingsStore.normalizeVcursorScale(raw)
+            val v = when (field) {
+                PerGameSettingsStore.F_VCURSOR_SCALE -> {
+                    val raw = st.value
+                    when {
+                        raw == null -> null
+                        raw.isEmpty() -> ""
+                        else -> EngineSettingsStore.normalizeVcursorScale(raw)
+                    }
                 }
-            } else st.value
+                PerGameSettingsStore.F_RENDERER ->
+                    EffectiveEngineSettings.normalizeKrRendererOverride(st.value, effectiveKrKernel)
+                else -> st.value
+            }
             PerGameSettingsStore.setStr(ctx, gid, field, v)
         }
         PerGameSettingsStore.setStr(ctx, gid, PerGameSettingsStore.F_ART_KERNEL, artKernel)
@@ -2427,7 +2432,6 @@ private fun PerGameSettingsView(
                             graphicsFamily, if (graphicsFamily == GraphicsFamily.KR) effectiveKrKernel else effectiveArtKernel,
                             if (graphicsFamily == GraphicsFamily.KR) effVersion
                             else EffectiveEngineSettings.resolveArtVersion(artVersion, globalArtVersion),
-                            effRenderer,
                         ),
                     ) { graphicsOverride = it }
                     }
