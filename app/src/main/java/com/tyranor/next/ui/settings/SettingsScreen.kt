@@ -385,6 +385,7 @@ fun SettingsScreen(
                                         AppearanceStyle.DEFAULT -> R.string.settings_appearance_style_default
                                         AppearanceStyle.RETRO_GLASS -> R.string.settings_appearance_style_glass
                                         AppearanceStyle.MILK_GLASS -> R.string.settings_appearance_style_milk
+                                        AppearanceStyle.FLOW_GLASS -> R.string.settings_appearance_style_flow
                                     },
                                 )
                             }

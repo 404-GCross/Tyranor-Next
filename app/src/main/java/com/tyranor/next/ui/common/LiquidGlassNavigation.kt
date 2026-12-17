@@ -48,8 +48,11 @@ import com.tyranor.next.ui.common.glass.GlassBottomBarSpec
 import com.tyranor.next.ui.common.glass.GlassShaderSupport
 import com.tyranor.next.theme.AppThemeColors
 import com.tyranor.next.theme.AppComponentShape
+import com.tyranor.next.theme.FlowCardSolid
+import com.tyranor.next.theme.FlowSurface
 import com.tyranor.next.theme.GlassEdgeStrokeAlpha
 import com.tyranor.next.theme.DarkGrey
+import com.tyranor.next.theme.glassBorder
 import com.tyranor.next.theme.glassEdgeStroke
 
 /** 底部导航栏与平板侧栏的导航项（文字 + 图标资源）。 */
@@ -78,10 +81,13 @@ fun LiquidGlassNavigationBar(
 ) {
     val density = LocalDensity.current
     // 白雾玻璃默认导航栏：用主题色轻染的亮白玻璃，和 item 一样跟随主题色调；
+    // 流光玻璃：13% 白色薄膜叠在采样模糊内容上（与页面卡片同材质）+ 上/下缘发丝高光；
     // 其它风格维持原逻辑（深色模式深色表面、浅色模式白色表面）。
     val milk = AppThemeColors.isMilkGlass
+    val flow = AppThemeColors.isFlowGlass
     val surfaceColor = when {
         milk -> lerp(Color.White, MaterialTheme.colorScheme.primary, 0.08f)
+        flow -> FlowSurface
         AppThemeColors.isDark -> DarkGrey
         else -> Color.White
     }
@@ -99,6 +105,8 @@ fun LiquidGlassNavigationBar(
     val glassSurfaceAlpha = when {
         // 白雾玻璃的默认导航栏需要更亮、更接近 item 的白纱；否则采样到深色底图后只剩灰面。
         milk -> if (backdropSupported) 0.80f else 0.96f
+        // 流光玻璃的 FlowSurface 自带 13% 白膜透明度，这里乘 1f 原样绘制。
+        flow -> 1f
         backdropSupported -> 0.55f
         else -> 1f
     }
@@ -114,22 +122,26 @@ fun LiquidGlassNavigationBar(
             // 不使用库自带 Highlight：它在高圆角下会在栏体内侧留下一圈白色弧线（表现为“第二层”）。
             // 边缘改用下方统一的 glassEdgeStroke 单层描边。
             highlight = null,
-            // 亮玻璃底栏不需要重阴影，否则会在亮面下方形成一圈脏黑边。
-            shadow = { Shadow.Default.copy(alpha = if (milk) 0.35f else 0.8f) },
+            // 亮玻璃 / 流光玻璃底栏不需要重阴影，否则会在亮面下方形成一圈脏黑边。
+            shadow = { Shadow.Default.copy(alpha = if (milk || flow) 0.35f else 0.8f) },
             onDrawSurface = {
-                drawRect(surfaceColor.copy(alpha = glassSurfaceAlpha))
+                // multiply：保留 surfaceColor 自带的透明度（流光玻璃的 13% 白膜），
+                // 其它主题 surfaceColor 不透明，等价于沿用 glassSurfaceAlpha。
+                drawRect(surfaceColor.copy(alpha = surfaceColor.alpha * glassSurfaceAlpha))
             },
         )
     } else {
-        Modifier.clip(shape).background(surfaceColor.copy(alpha = 0.96f))
+        // 流光玻璃低版本无实时模糊时退深暖实底，保证白色图标可读。
+        val fallback = if (flow) FlowCardSolid else surfaceColor
+        Modifier.clip(shape).background(fallback.copy(alpha = 0.96f))
     }
 
-    // 单层边缘描边：浅色档中性黑发丝线，深色档白色发丝线；不再叠加库 Highlight，
-    // 避免高圆角时描边被裁剪成内侧第二层轮廓。
-    val edgeStrokeModifier = if (AppThemeColors.isDark) {
-        Modifier.glassEdgeStroke(shape, color = Color.White.copy(alpha = GlassEdgeStrokeAlpha))
-    } else {
-        Modifier.glassEdgeStroke(shape)
+    // 单层边缘描边：复古玻璃 / 流光玻璃走 glassBorder（复古全周细线；流光上、下缘发丝高光），
+    // 其它风格浅色档中性黑发丝线、深色档白色发丝线。
+    val edgeStrokeModifier = when {
+        flow -> Modifier.glassBorder(shape)
+        AppThemeColors.isDark -> Modifier.glassEdgeStroke(shape, color = Color.White.copy(alpha = GlassEdgeStrokeAlpha))
+        else -> Modifier.glassEdgeStroke(shape)
     }
 
     // drawBackdrop 的裁剪形状在布局阶段写入图层；运行期只改圆角会触发重绘而不重新布局，

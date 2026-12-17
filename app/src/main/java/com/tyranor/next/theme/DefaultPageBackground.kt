@@ -107,7 +107,7 @@ private class ParticleDrawData(
 /**
  * 默认外观风格的页面背景：纯色底（`PageGrey`）加随主题色变化的背景粒子。
  *
- * - 仅**默认外观风格**生效；复古玻璃与白雾玻璃有独立的页面背景实现（[GlassBackground]），本组件为 no-op。
+ * - 仅**默认外观风格**生效；复古玻璃、白雾玻璃与流光玻璃有独立的页面背景实现（[GlassBackground]），本组件为 no-op。
  * - 粒子在绘制阶段读取动画时间，只失效绘制、不触发重组。
  * - 系统关闭动画（开发者选项/无障碍）时停止动画，保留静态粒子。
  * - 应用设置关闭「默认主题粒子」时只绘制纯色底。
@@ -115,7 +115,7 @@ private class ParticleDrawData(
  */
 @Composable
 fun DefaultPageBackgroundLayer(modifier: Modifier = Modifier) {
-    if (AppThemeColors.isGlass || AppThemeColors.isMilkGlass) return
+    if (AppThemeColors.hasDarkBackdrop) return
     val background = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
     val particlesEnabled by AppSettingsStore.defaultThemeParticlesEnabled.collectSettingAsState()
     if (!particlesEnabled) {

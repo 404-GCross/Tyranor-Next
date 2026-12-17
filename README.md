@@ -19,7 +19,7 @@
   <img src="screenshots/index2.png" alt="Tyranor Next" width="900" />
 </p>
 
-三种不同风格主题（不包含深浅色模式对比）
+多种不同风格主题（旧截图，不包含深浅色模式对比与新主题）
 <p align="center">
   <img src="screenshots/index3.png" alt="Tyranor Next" width="900" />
 </p>

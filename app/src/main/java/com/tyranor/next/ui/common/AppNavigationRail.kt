@@ -56,6 +56,7 @@ import com.tyranor.next.core.settings.AppSettingsStore
 import com.tyranor.next.theme.AppComponentCornerRadius
 import com.tyranor.next.theme.AppComponentShape
 import com.tyranor.next.theme.AppThemeColors
+import com.tyranor.next.theme.FlowSurface
 import com.tyranor.next.theme.GlassNavSurface
 import com.tyranor.next.theme.NavRailSelectedSurface
 import com.tyranor.next.theme.NavWhite
@@ -133,12 +134,17 @@ private fun CollapsibleNavigationRail(
             .fillMaxHeight()
             .width(animatedWidth),
         shape = RectangleShape,
-        color = if (AppThemeColors.isGlass) GlassNavSurface else NavWhite,
+        // 面板材质跟随外观主题：复古玻璃用深色玻璃面，流光玻璃用 13% 白色薄膜，其余用卡片色。
+        color = when {
+            AppThemeColors.isGlass -> GlassNavSurface
+            AppThemeColors.isFlowGlass -> FlowSurface
+            else -> NavWhite
+        },
     ) {
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                // 仅复古玻璃绘制发丝描边（组件内部按外观风格判断）。
+                // 复古玻璃与流光玻璃绘制发丝描边（组件内部按外观风格判断：复古全周细线，流光上/下缘高光）。
                 .glassBorder(RectangleShape)
                 // 横屏三键导航可能位于侧面，顶部与底部避开系统栏。
                 .windowInsetsPadding(
@@ -326,7 +332,12 @@ private fun FixedNavigationRail(
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Start))
                 .padding(top = 30.dp, end = if (flushWithContent) 0.dp else 12.dp, bottom = 30.dp),
             shape = shape,
-            color = if (AppThemeColors.isGlass) GlassNavSurface else NavWhite,
+            // 面板材质跟随外观主题：复古玻璃用深色玻璃面，流光玻璃用 13% 白色薄膜，其余用卡片色。
+            color = when {
+                AppThemeColors.isGlass -> GlassNavSurface
+                AppThemeColors.isFlowGlass -> FlowSurface
+                else -> NavWhite
+            },
             contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             Column(

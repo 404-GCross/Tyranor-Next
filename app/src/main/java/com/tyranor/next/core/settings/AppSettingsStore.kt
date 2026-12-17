@@ -338,7 +338,7 @@ object AppSettingsStore {
 
     /**
      * 导航栏样式「未显式设置」：仅作内存态 / 归一化结果，**不会持久化**。
-     * 实际样式由 [resolveNavStyle] 解析，三个外观主题统一默认使用液态玻璃 · 经典。
+     * 实际样式由 [resolveNavStyle] 解析，四个外观主题统一默认使用液态玻璃 · 经典。
      */
     const val NAV_STYLE_AUTO = "auto"
 
@@ -694,7 +694,7 @@ object AppSettingsStore {
         }
 
     /**
-     * 三个外观主题的未显式设置值统一解析为液态玻璃 · 经典。
+     * 四个外观主题的未显式设置值统一解析为液态玻璃 · 经典。
      * 显式选择只做版本兼容归一化，不随外观主题改变。
      */
     fun resolveNavStyle(style: String, enhancedSupported: Boolean): String {
@@ -744,7 +744,7 @@ object AppSettingsStore {
         return x.coerceIn(0f, 1f) to y.coerceIn(0f, 1f)
     }
 
-    /** 当前外观风格（默认 / 复古玻璃；未知值归一为默认）。 */
+    /** 当前外观风格（默认 / 复古玻璃 / 白雾玻璃 / 流光玻璃；未知值归一为默认）。 */
     fun getAppearanceStyle(c: Context): AppearanceStyle =
         AppearanceStyle.fromStorage(prefs(c).getString(KEY_APPEARANCE_STYLE, null))
 

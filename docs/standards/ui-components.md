@@ -46,10 +46,10 @@
 
 ### 4. 背景色
 
-- 顶部栏背景**恒为透明**（`AppTopBar` 默认 `Color.Transparent`），露出页面根部背景层：默认外观风格为纯色底（`PageGrey`）+ 可关闭的主题色背景粒子（气泡上升 / 按键瀑布，`theme/DefaultPageBackground.kt`，气泡上升约 30fps，按键瀑布随显示帧更新，两者均只在绘制阶段更新，系统关闭动画时静止），复古玻璃为玻璃页面渐变，白雾玻璃为模糊图片底图。标题与二级页返回图标默认使用 `PageTextColor`，右侧操作图标取色见[顶部栏图标按钮](#7-顶部栏图标按钮)（白雾玻璃为近白；Miuix 页须显式传入，不能依赖 `MiuixTheme.colorScheme.onBackground` 的深色卡片文字槽）。
+- 顶部栏背景**恒为透明**（`AppTopBar` 默认 `Color.Transparent`），露出页面根部背景层：默认外观风格为纯色底（`PageGrey`）+ 可关闭的主题色背景粒子（气泡上升 / 按键瀑布，`theme/DefaultPageBackground.kt`，气泡上升约 30fps，按键瀑布随显示帧更新，两者均只在绘制阶段更新，系统关闭动画时静止），复古玻璃为玻璃页面渐变，白雾玻璃为模糊图片底图，流光玻璃为重度模糊图片底图 + 深色压暗膜。标题与二级页返回图标默认使用 `PageTextColor`，右侧操作图标取色见[顶部栏图标按钮](#7-顶部栏图标按钮)（白雾玻璃为近白；Miuix 页须显式传入，不能依赖 `MiuixTheme.colorScheme.onBackground` 的深色卡片文字槽）。
 - 页面根容器（`MiuixScaffold(containerColor = …)`、页面级 Box）同样**不得铺不透明背景色**（一律 `Color.Transparent`），背景由根部背景层负责；否则会把根部背景整片盖掉。
 
-- **玻璃系外观风格（复古玻璃 / 白雾玻璃）**：页面背景透明，顶栏保持透明（露出渐变/图片/色斑与环境光）。
+- **玻璃系外观风格（复古玻璃 / 白雾玻璃 / 流光玻璃）**：页面背景透明，顶栏保持透明（露出渐变/图片/色斑与环境光）。
   因此**页面内容必须整体垫在顶栏下方**（用持久 `Modifier.padding(top = 顶栏高度)`，而不是滚动区的
   `contentPadding`），否则滚动内容会从顶栏下方穿过与标题重叠。设置类页面（MiuixScaffold）的
   `innerPadding` 顶部值一律加到列表 modifier 上，`contentPadding` 只保留额外的间距。
@@ -216,7 +216,8 @@ Column(fillMaxSize)                                // 页面根
 - 指示器底色与文字颜色由组件内部按外观风格分派，**调用方不得传色值**：
   默认风格指示器 `NavWhite`、选中文字 `TextColor`（不跟随主题色，加粗作选中标识）、未选中 `onSurfaceVariant`；
   复古玻璃 `GlassSurfaceHigh` + `GlassText`/`GlassTextSecondary`；
-  白雾玻璃指示器 `NavWhite`（白纱）、选中 `TextColor`（深色）、未选中 `PageSecondaryTextColor`（深底浅字）；例外：藏书阁控制栏 `ShelfCatalogControlDeck` 底板为白纱亮面 `ShelfCatalogHeaderSurface`，通过内部独立作用域 `LocalSlidingTabLightPanel` 切换为亮面指示器 `MilkSurfaceStrong` 与 `SecondaryTextColor` 未选字色，不影响 `LocalAppSheetContent` 与其它页面的既有配色。
+  白雾玻璃指示器 `NavWhite`（白纱）、选中 `TextColor`（深色）、未选中 `PageSecondaryTextColor`（深底浅字）；例外：藏书阁控制栏 `ShelfCatalogControlDeck` 底板为白纱亮面 `ShelfCatalogHeaderSurface`，通过内部独立作用域 `LocalSlidingTabLightPanel` 切换为亮面指示器 `MilkSurfaceStrong` 与 `SecondaryTextColor` 未选字色，不影响 `LocalAppSheetContent` 与其它页面的既有配色；
+  流光玻璃指示器 `FlowSurfaceHigh`（更亮的白色薄膜）、选中 `TextColor`（近白）、未选中 `PageSecondaryTextColor`。
 - 标签高度统一 42dp，文字统一 `MaterialTheme.typography.titleMedium`，选中加粗；无障碍统一 `selectable(selected, role = Tab)`。
 - 参数：`tabs`（标签文案）、`selectedIndex`（越界自动收敛）、`onTabSelected`、`modifier`（仅外边距）、`scrollable`（形态开关，默认 false）。
 
