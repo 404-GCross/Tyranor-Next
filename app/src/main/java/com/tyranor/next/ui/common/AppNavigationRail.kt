@@ -19,13 +19,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -47,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tyranor.next.R
 import com.tyranor.next.core.settings.AppSettingsStore
+import com.tyranor.next.theme.AppComponentCornerRadius
 import com.tyranor.next.theme.AppComponentShape
 import com.tyranor.next.theme.AppThemeColors
 import com.tyranor.next.theme.GlassNavSurface
@@ -64,13 +71,45 @@ internal val SideRailWidth = 200.dp
 internal val SideRailCollapsedWidth = 72.dp
 
 /**
- * 平板侧栏：贴合窗口起始侧的全高面板，条目自上而下左对齐，末项（设置）固定在底部。
+ * 平板侧栏入口：按应用设置「侧边栏样式」分发。
+ * - 收缩栏（默认）：贴边全高、可折叠的 [CollapsibleNavigationRail]；
+ * - 固定栏：旧版悬浮卡片侧栏 [FixedNavigationRail]（应用户要求回归为可选项）。
+ */
+@Composable
+internal fun AppNavigationRail(
+    selectedIndex: Int,
+    items: List<LiquidGlassNavItem>,
+    onItemClick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    flushWithContent: Boolean = false,
+) {
+    val style by AppSettingsStore.sideRailStyleState.collectSettingAsState()
+    if (style == AppSettingsStore.SIDE_RAIL_STYLE_FIXED) {
+        FixedNavigationRail(
+            selectedIndex = selectedIndex,
+            items = items,
+            onItemClick = onItemClick,
+            modifier = modifier,
+            flushWithContent = flushWithContent,
+        )
+    } else {
+        CollapsibleNavigationRail(
+            selectedIndex = selectedIndex,
+            items = items,
+            onItemClick = onItemClick,
+            modifier = modifier,
+        )
+    }
+}
+
+/**
+ * 收缩栏：贴合窗口起始侧的全高面板，条目自上而下左对齐，末项（设置）固定在底部。
  * 顶部折叠按钮切换「展开 / 仅图标」两态（状态持久化）；收起时隐藏文字与行尾计数，
  * 名称改由图标语义承载。选中行为中性圆角填充（不随主题色），图标填充动画与底栏共用 [NavigationTabIcon]。
  * 面板底色延伸到屏幕边缘，内容避开状态栏、导航栏与同侧系统栏。
  */
 @Composable
-internal fun AppNavigationRail(
+private fun CollapsibleNavigationRail(
     selectedIndex: Int,
     items: List<LiquidGlassNavItem>,
     onItemClick: (Int) -> Unit,
@@ -251,6 +290,74 @@ private fun RailItem(
                     color = UnselectedGrey,
                     maxLines = 1,
                 )
+            }
+        }
+    }
+}
+
+/**
+ * 固定栏：旧版悬浮卡片侧栏（平板侧栏改版前的实现原样回归），条目含图标与文字、垂直居中。
+ * 复古玻璃使用独立的栏体底色与描边；[flushWithContent] 在书架卡片风格下去掉朝向内容区的外边距。
+ */
+@Composable
+private fun FixedNavigationRail(
+    selectedIndex: Int,
+    items: List<LiquidGlassNavItem>,
+    onItemClick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    flushWithContent: Boolean = false,
+) {
+    val cornerRadius = AppComponentCornerRadius
+    val shape = RoundedCornerShape(topEnd = cornerRadius, bottomEnd = cornerRadius)
+    val selectedColor = MaterialTheme.colorScheme.primary
+    val unselectedColor = UnselectedGrey
+    val itemColors = NavigationRailItemDefaults.colors(
+        selectedIconColor = selectedColor,
+        selectedTextColor = selectedColor,
+        indicatorColor = Color.Transparent,
+        unselectedIconColor = unselectedColor,
+        unselectedTextColor = unselectedColor,
+    )
+    CompositionLocalProvider(LocalRippleConfiguration provides null) {
+        Surface(
+            modifier = modifier
+                .fillMaxHeight()
+                // 横屏三键导航可能位于侧面，栏体需避开起始侧系统栏。
+                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Start))
+                .padding(top = 30.dp, end = if (flushWithContent) 0.dp else 12.dp, bottom = 30.dp),
+            shape = shape,
+            color = if (AppThemeColors.isGlass) GlassNavSurface else NavWhite,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(min = 80.dp)
+                    .glassBorder(shape)
+                    .padding(vertical = 4.dp)
+                    .selectableGroup()
+                    .semantics { isTraversalGroup = true },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+            ) {
+                items.forEachIndexed { index, item ->
+                    val selected = index == selectedIndex
+                    NavigationRailItem(
+                        selected = selected,
+                        onClick = { onItemClick(index) },
+                        icon = {
+                            NavigationTabIcon(
+                                iconRes = item.iconRes,
+                                contentDescription = item.label,
+                                selected = selected,
+                                unselectedColor = unselectedColor,
+                                selectedColor = selectedColor,
+                                animationLabel = "railIconFill$index",
+                            )
+                        },
+                        label = { Text(item.label) },
+                        colors = itemColors,
+                    )
+                }
             }
         }
     }

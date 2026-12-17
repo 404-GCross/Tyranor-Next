@@ -431,13 +431,15 @@ fun MainScreen(
         .then(Modifier.blockAppInteractionKeys(mainOverlayHost.active)),
     ) {
     if (railLayout) {
-      // 平板/大窗口：主导航移到侧边，按外观风格取该主题「默认导航栏」形态
+      // 平板/大窗口：主导航移到侧边；「固定栏」样式在书架卡片风格下贴齐内容区
+      val gameCardStyle by AppSettingsStore.gameCardStyleState.collectSettingAsState()
       Row(Modifier.fillMaxSize()) {
         TabletNavigationRail(
           selectedIndex = selectedNavIndex,
           entries = visibleTabEntries,
           labels = tabLabels,
           gameCount = gameCount,
+          flushWithContent = activeIndex == 1 && gameCardStyle == AppSettingsStore.GAME_CARD_STYLE_SHELF,
           onItemClick = onSelectNavPage,
         )
         Column(Modifier.weight(1f).fillMaxHeight().then(contentLayerModifier)) {
@@ -581,6 +583,7 @@ private fun TabletNavigationRail(
   entries: List<Pair<Int, Tab>>,
   labels: List<String>,
   gameCount: () -> Int,
+  flushWithContent: Boolean,
   onItemClick: (Int) -> Unit,
 ) {
   val items = entries.mapIndexed { index, entry ->
@@ -595,6 +598,7 @@ private fun TabletNavigationRail(
     selectedIndex = selectedIndex,
     items = items,
     onItemClick = onItemClick,
+    flushWithContent = flushWithContent,
   )
 }
 

@@ -104,6 +104,9 @@
     <string name="settings_engine_card_icon">エンジンカードのアイコンを表示</string>
     <string name="settings_side_rail">タブレットサイドレール</string>
     <string name="settings_side_rail_summary">タブレット・大画面ではナビを側面に移動。オフの場合は下部のまま</string>
+    <string name="settings_side_rail_style">サイドバーのスタイル</string>
+    <string name="settings_side_rail_style_collapsible">折りたたみバー</string>
+    <string name="settings_side_rail_style_fixed">固定バー</string>
     <string name="settings_nav_bar_title">ナビゲーションバーのスタイル</string>
     <string name="settings_nav_bar_classic_md">クラシック MD</string>
     <string name="settings_nav_bar_liquid_glass">リキッドグラス · クラシック</string>

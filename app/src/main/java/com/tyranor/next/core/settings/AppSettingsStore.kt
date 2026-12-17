@@ -182,6 +182,7 @@ object AppSettingsStore {
 
     const val KEY_SIDE_RAIL = "side_rail"
     const val KEY_SIDE_RAIL_COLLAPSED = "side_rail_collapsed"
+    const val KEY_SIDE_RAIL_STYLE = "side_rail_style"
 
     const val KEY_COVER_SCRAPER_ONLY_MISSING = "cover_scraper_only_missing"
     const val KEY_COVER_SCRAPER_SOURCE_ORDER = "cover_scraper_source_order"
@@ -393,6 +394,13 @@ object AppSettingsStore {
 
     /** 平板侧栏折叠内存态：点击折叠按钮后主界面即时重组。 */
     val sideRailCollapsedState: MutableStateFlow<Boolean> = MutableStateFlow(DEFAULT_SIDE_RAIL_COLLAPSED)
+
+    /** 平板侧栏样式：收缩栏（贴边全高、可折叠，默认）与固定栏（旧版悬浮卡片侧栏）。 */
+    const val SIDE_RAIL_STYLE_COLLAPSIBLE = "collapsible"
+    const val SIDE_RAIL_STYLE_FIXED = "fixed"
+
+    /** 平板侧栏样式内存态：应用设置切换后主界面即时重组。 */
+    val sideRailStyleState: MutableStateFlow<String> = MutableStateFlow(SIDE_RAIL_STYLE_COLLAPSIBLE)
 
     /** 引擎页分类显示内存态：设置页切换后引擎页即时重组。 */
     val engineTabsState: MutableStateFlow<Boolean> = MutableStateFlow(DEFAULT_ENGINE_TABS_ENABLED)
@@ -611,10 +619,11 @@ object AppSettingsStore {
         backgroundImageBlurState.value = normalized
     }
 
-    /** 从持久化加载平板侧边栏开关与折叠态到内存态（幂等）；主界面在首帧前调用。 */
+    /** 从持久化加载平板侧边栏开关、折叠态与样式到内存态（幂等）；主界面在首帧前调用。 */
     fun initSideRail(c: Context) {
         sideRailState.value = isSideRailEnabled(c)
         sideRailCollapsedState.value = isSideRailCollapsed(c)
+        sideRailStyleState.value = getSideRailStyle(c)
     }
 
     private fun prefs(context: Context) =
@@ -1136,6 +1145,19 @@ object AppSettingsStore {
         prefs(c).edit().putBoolean(KEY_SIDE_RAIL_COLLAPSED, collapsed).apply()
         sideRailCollapsedState.value = collapsed
     }
+
+    /** 平板侧栏样式（非法值回退收缩栏）。 */
+    fun getSideRailStyle(c: Context): String =
+        normalizeSideRailStyle(prefs(c).getString(KEY_SIDE_RAIL_STYLE, null))
+
+    fun setSideRailStyle(c: Context, style: String) {
+        val normalized = normalizeSideRailStyle(style)
+        prefs(c).edit().putString(KEY_SIDE_RAIL_STYLE, normalized).apply()
+        sideRailStyleState.value = normalized
+    }
+
+    private fun normalizeSideRailStyle(style: String?): String =
+        if (style == SIDE_RAIL_STYLE_FIXED) SIDE_RAIL_STYLE_FIXED else SIDE_RAIL_STYLE_COLLAPSIBLE
 
     // ---- 隐私设置：Application 启动阶段经 [initPrivacySettings] 一次加载，读写即写即广播 ----
 

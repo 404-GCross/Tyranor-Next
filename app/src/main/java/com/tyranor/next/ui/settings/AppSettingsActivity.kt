@@ -143,6 +143,7 @@ internal fun AppSettingsScreen() {
     val engineTabs by AppSettingsStore.engineTabsState.collectSettingAsState()
     val engineCardIcon by AppSettingsStore.engineCardIconState.collectSettingAsState()
     val sideRailEnabled by AppSettingsStore.sideRailState.collectSettingAsState()
+    val sideRailStyle by AppSettingsStore.sideRailStyleState.collectSettingAsState()
     val hideCardTitleTag by AppSettingsStore.gameCardTitleTagState.collectSettingAsState()
     val gameCardBadge by AppSettingsStore.gameCardBadgeState.collectSettingAsState()
     val backgroundImages by AppSettingsStore.backgroundImageState.collectSettingAsState()
@@ -665,6 +666,25 @@ internal fun AppSettingsScreen() {
                                 checked = sideRailEnabled,
                                 onCheckedChange = { checked ->
                                     AppSettingsStore.setSideRailEnabled(ctx, checked)
+                                },
+                            )
+                            // 侧栏样式：收缩栏（贴边全高、可折叠，默认）与固定栏（旧版悬浮卡片侧栏）
+                            OverlayDropdownPreference(
+                                title = stringResource(R.string.settings_side_rail_style),
+                                items = listOf(
+                                    stringResource(R.string.settings_side_rail_style_collapsible),
+                                    stringResource(R.string.settings_side_rail_style_fixed),
+                                ),
+                                selectedIndex = if (sideRailStyle == AppSettingsStore.SIDE_RAIL_STYLE_FIXED) 1 else 0,
+                                onSelectedIndexChange = { index ->
+                                    AppSettingsStore.setSideRailStyle(
+                                        ctx,
+                                        if (index == 1) {
+                                            AppSettingsStore.SIDE_RAIL_STYLE_FIXED
+                                        } else {
+                                            AppSettingsStore.SIDE_RAIL_STYLE_COLLAPSIBLE
+                                        },
+                                    )
                                 },
                             )
                         }
