@@ -55,7 +55,6 @@ class GameCardItemKeyTest {
         assertEquals(true, shouldShowSaveManagement(EngineType.AGE))
         assertEquals(true, shouldShowSaveManagement(EngineType.SHIINARIO))
         assertEquals(false, shouldShowSaveManagement(EngineType.IMPACTO))
-        assertEquals(false, shouldShowSaveManagement(EngineType.LIVEMAKER))
         assertEquals(false, shouldShowSaveManagement(EngineType.NINTENDO_SWITCH))
         assertEquals(false, shouldShowSaveManagement(EngineType.PC))
         assertEquals(false, shouldShowSaveManagement(EngineType.CATSYSTEM2))

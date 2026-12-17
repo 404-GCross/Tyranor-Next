@@ -157,7 +157,7 @@ internal fun AgeSettingsScreen() {
 
 private enum class ExternalHostState { Ready, UpdateAvailable, Unavailable }
 
-/** 外置宿主安装与更新检测状态行（对齐 MAGES. 外置模块卡片样式），AGE、Minori 与 LiveMaker 设置页共用。 */
+/** 外置宿主安装与更新检测状态行（对齐 MAGES. 外置模块卡片样式），AGE 与 Minori 设置页共用。 */
 @Composable
 internal fun ExternalHostStatusRow(installed: Boolean, update: ExternalEngineUpdate?) {
     val state = when {

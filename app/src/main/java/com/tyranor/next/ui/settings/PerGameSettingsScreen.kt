@@ -73,7 +73,6 @@ import com.tyranor.next.core.settings.EffectiveEngineSettings
 import com.tyranor.next.core.settings.PerGameSettingsStore
 import com.tyranor.next.core.settings.GodotSettings
 import com.tyranor.next.core.settings.AgeSettings
-import com.tyranor.next.core.settings.LiveMakerSettings
 import com.tyranor.next.core.settings.MinoriSettings
 import com.tyranor.next.core.settings.ShiinaRioSettings
 import com.tyranor.next.core.game.scan.ImpactoGameCatalog
@@ -395,15 +394,6 @@ private fun PerGameSettingsView(
                 PerGameSettingsStore.toMinoriOverride(overrideBlob)
             } else {
                 MinoriSettings()
-            },
-        )
-    }
-    var livemaker by remember(gid, game.engine) {
-        mutableStateOf(
-            if (game.engine == EngineType.LIVEMAKER) {
-                PerGameSettingsStore.toLiveMakerOverride(overrideBlob)
-            } else {
-                LiveMakerSettings()
             },
         )
     }
@@ -859,10 +849,6 @@ private fun PerGameSettingsView(
         }
         if (game.engine == EngineType.MINORI) {
             PerGameSettingsStore.setMinoriOverride(ctx, gid, minori)
-            return
-        }
-        if (game.engine == EngineType.LIVEMAKER) {
-            PerGameSettingsStore.setLiveMakerOverride(ctx, gid, livemaker)
             return
         }
         if (game.engine == EngineType.AGE) {
@@ -2089,18 +2075,6 @@ private fun PerGameSettingsView(
                             MinoriSettingsRows(minori, global) { minori = it }
                             Text(
                                 stringResource(R.string.external_minori_settings_hint),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                            )
-                        }
-                    }
-                    EngineType.LIVEMAKER -> item {
-                        val global = remember { EngineSettingsStore.loadLiveMaker(ctx) }
-                        SectionCard(stringResource(R.string.engine_settings_livemaker_title)) {
-                            LiveMakerSettingsRows(livemaker, global) { livemaker = it }
-                            Text(
-                                stringResource(R.string.external_livemaker_settings_hint),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),

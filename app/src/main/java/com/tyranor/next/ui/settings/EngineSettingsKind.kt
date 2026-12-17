@@ -19,7 +19,6 @@ enum class EngineSettingsKind(@param:StringRes val titleRes: Int) {
     SHIINARIO(R.string.engine_settings_shiinario_title),
     AGE(R.string.engine_settings_age_title),
     MINORI(R.string.engine_settings_minori_title),
-    LIVEMAKER(R.string.engine_settings_livemaker_title),
     YURIS(R.string.engine_settings_yuris_title),
     SIGLUS(R.string.engine_settings_siglus_title),
     FRAMEBUFFER(R.string.engine_settings_framebuffer_title),
@@ -55,7 +54,6 @@ internal fun engineSettingsKindOf(engine: EngineType): EngineSettingsKind? = whe
     EngineType.SHIINARIO -> EngineSettingsKind.SHIINARIO
     EngineType.AGE -> EngineSettingsKind.AGE
     EngineType.MINORI -> EngineSettingsKind.MINORI
-    EngineType.LIVEMAKER -> EngineSettingsKind.LIVEMAKER
     EngineType.SIGLUS -> EngineSettingsKind.SIGLUS
     EngineType.REALLIVE, EngineType.AVG32, EngineType.UK2 -> EngineSettingsKind.FRAMEBUFFER
     EngineType.FVP -> EngineSettingsKind.FVP
@@ -105,7 +103,6 @@ internal fun EngineSettingsKind.graphicsFamily(): GraphicsFamily? = when (this) 
     EngineSettingsKind.SHIINARIO,
     EngineSettingsKind.AGE,
     EngineSettingsKind.MINORI,
-    EngineSettingsKind.LIVEMAKER,
     EngineSettingsKind.FVP,
     EngineSettingsKind.ETHORNELL,
     EngineSettingsKind.CMVS,

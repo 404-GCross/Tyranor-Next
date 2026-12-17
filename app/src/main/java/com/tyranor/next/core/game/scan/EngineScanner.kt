@@ -48,7 +48,6 @@ import java.util.Locale
 object EngineScanner {
 
     private const val TAG = "EngineScanner"
-    private const val MAX_FILE_HEAD_CACHE_ENTRIES = 256
 
     private val PFS_PATCH_NAME_RE = Regex("""^[^.]+\.pfs\.\d{3}$""")
     private val OBB_NAME_RE = Regex("""^(main|patch)\.\d+\..+\.obb$""")
@@ -613,73 +612,6 @@ object EngineScanner {
         } catch (_: SecurityException) {
             null
         }
-
-        /** 通过只读 FD 元数据查询确切文件长度（仅用于提供方未返回 COLUMN_SIZE 时定位尾部索引，不读取文件内容）。 */
-        fun statSize(node: SafNode): Long? = statFileDescriptorSize(resolver, node.uri)
-
-        /** Bounded random-access slice for trailing VF containers (e.g. LiveMaker self-contained EXEs). */
-        fun readSlice(node: SafNode, offset: Long, length: Int): ByteArray? {
-            if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
-            if (offset < 0L || length <= 0) return null
-            return try {
-                resolver.openFileDescriptor(node.uri, "r")?.use { pfd ->
-                    java.io.FileInputStream(pfd.fileDescriptor).use { fis ->
-                        val channel = fis.channel
-                        channel.position(offset)
-                        val buffer = java.nio.ByteBuffer.allocate(length)
-                        while (buffer.hasRemaining()) {
-                            if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
-                            val read = channel.read(buffer)
-                            if (read <= 0) break
-                        }
-                        val size = buffer.position()
-                        if (size == 0) null else buffer.array().copyOf(size)
-                    }
-                }
-            } catch (cancelled: java.util.concurrent.CancellationException) {
-                throw cancelled
-            } catch (_: java.nio.channels.ClosedByInterruptException) {
-                throw java.util.concurrent.CancellationException()
-            } catch (_: java.io.IOException) {
-                if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
-                null
-            } catch (_: SecurityException) {
-                null
-            } catch (_: IllegalArgumentException) {
-                null
-            } catch (_: UnsupportedOperationException) {
-                null
-            }
-        }
-    }
-
-    private fun statFileDescriptorSize(resolver: android.content.ContentResolver, uri: Uri): Long? {
-        if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
-        return try {
-            resolver.openFileDescriptor(uri, "r")?.use { pfd ->
-                val stat = pfd.statSize
-                if (stat >= 0L) {
-                    stat
-                } else {
-                    java.io.FileInputStream(pfd.fileDescriptor).use { fis ->
-                        fis.channel.size().takeIf { it >= 0L }
-                    }
-                }
-            }
-        } catch (cancelled: java.util.concurrent.CancellationException) {
-            throw cancelled
-        } catch (_: java.nio.channels.ClosedByInterruptException) {
-            throw java.util.concurrent.CancellationException()
-        } catch (_: java.io.IOException) {
-            if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
-            null
-        } catch (_: SecurityException) {
-            null
-        } catch (_: IllegalArgumentException) {
-            null
-        } catch (_: UnsupportedOperationException) {
-            null
-        }
     }
 
     private data class SafNode(
@@ -946,9 +878,6 @@ object EngineScanner {
     /** 与 MinoriExternalEngineModule.defaultAlias 同值。 */
     private const val MINORI_MODULE_ALIAS = "internal.minori"
 
-    /** 与 LiveMakerExternalEngineModule.defaultAlias 同值。 */
-    private const val LIVEMAKER_MODULE_ALIAS = "internal.livemaker"
-
     private fun detectRenpyVersionIfNeeded(
         detection: Detection,
         children: List<SafNode>,
@@ -992,53 +921,20 @@ object EngineScanner {
         }
 
         /** Bounded content evidence for the engine scanners. */
-        fun readHead(file: File, maxBytes: Int = 64 * 1024): ByteArray? {
-            val key = file.absolutePath
-            if (headCache.containsKey(key)) return headCache[key]
-            val result = try {
-                file.inputStream().use { input ->
-                    EthornellArchiveProbe.readHead(input, maxBytes)
-                }
-            } catch (cancelled: java.util.concurrent.CancellationException) {
-                throw cancelled
-            } catch (_: java.io.IOException) {
-                null
-            } catch (_: SecurityException) {
-                null
-            }
-            if (headCache.size < MAX_FILE_HEAD_CACHE_ENTRIES) {
-                headCache[key] = result
-            }
-            return result
-        }
-
-        /** Bounded random-access slice for trailing VF containers (e.g. LiveMaker self-contained EXEs). */
-        fun readSlice(file: File, offset: Long, length: Int): ByteArray? {
-            if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
-            if (offset < 0L || length <= 0) return null
-            return try {
-                java.io.RandomAccessFile(file, "r").use { raf ->
-                    if (offset >= raf.length()) return null
-                    raf.seek(offset)
-                    val buffer = ByteArray(length)
-                    var total = 0
-                    while (total < length) {
-                        if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
-                        val read = raf.read(buffer, total, length - total)
-                        if (read <= 0) break
-                        total += read
+        fun readHead(file: File, maxBytes: Int = 64 * 1024): ByteArray? =
+            headCache.getOrPut(file.absolutePath) {
+                try {
+                    file.inputStream().use { input ->
+                        EthornellArchiveProbe.readHead(input, maxBytes)
                     }
-                    if (total == 0) null else buffer.copyOf(total)
+                } catch (cancelled: java.util.concurrent.CancellationException) {
+                    throw cancelled
+                } catch (_: java.io.IOException) {
+                    null
+                } catch (_: SecurityException) {
+                    null
                 }
-            } catch (cancelled: java.util.concurrent.CancellationException) {
-                throw cancelled
-            } catch (_: java.io.IOException) {
-                if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
-                null
-            } catch (_: SecurityException) {
-                null
             }
-        }
     }
 
     private fun scanRootIncrementalFile(
@@ -1209,42 +1105,6 @@ object EngineScanner {
                 }
             },
             sizeOf = { it.length().takeIf { size -> size > 0 } },
-            readSlice = { file, offset, length ->
-                if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
-                if (offset < 0L || length <= 0) {
-                    null
-                } else {
-                    try {
-                        context.contentResolver.openFileDescriptor(file.uri, "r")?.use { pfd ->
-                            java.io.FileInputStream(pfd.fileDescriptor).use { fis ->
-                                val channel = fis.channel
-                                channel.position(offset)
-                                val buffer = java.nio.ByteBuffer.allocate(length)
-                                while (buffer.hasRemaining()) {
-                                    if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
-                                    val read = channel.read(buffer)
-                                    if (read <= 0) break
-                                }
-                                val count = buffer.position()
-                                if (count == 0) null else buffer.array().copyOf(count)
-                            }
-                        }
-                    } catch (cancelled: java.util.concurrent.CancellationException) {
-                        throw cancelled
-                    } catch (_: java.nio.channels.ClosedByInterruptException) {
-                        throw java.util.concurrent.CancellationException()
-                    } catch (_: java.io.IOException) {
-                        if (Thread.currentThread().isInterrupted) throw java.util.concurrent.CancellationException()
-                        null
-                    } catch (_: SecurityException) {
-                        null
-                    } catch (_: IllegalArgumentException) {
-                        null
-                    } catch (_: UnsupportedOperationException) {
-                        null
-                    }
-                }
-            },
             lengthUpTo = { file, limit ->
                 try {
                     context.contentResolver.openInputStream(file.uri)?.use { MinoriPazProbe.countUpTo(it, limit) }
@@ -1256,7 +1116,6 @@ object EngineScanner {
                     null
                 }
             },
-            exactSizeOf = { file -> statFileDescriptorSize(context.contentResolver, file.uri) },
             seenArchiveKind = { file ->
                 SeenArchiveProbe.detect(file.length().takeIf { it > 0 }) {
                     context.contentResolver.openInputStream(file.uri)
@@ -1296,7 +1155,6 @@ object EngineScanner {
             childrenOf = { session.children(it).asIterable() },
             headOf = { session.readHead(it) },
             sizeOf = { it.length() },
-            readSlice = { file, offset, length -> session.readSlice(file, offset, length) },
             seenArchiveKind = { file -> SeenArchiveProbe.detect(file.length(), file::inputStream) },
             shiinaRioCatalog = session.shiinaRioCatalog,
             ageCatalog = session.ageCatalog,
@@ -1325,9 +1183,7 @@ object EngineScanner {
             childrenOf = session::children,
             headOf = session::readHead,
             sizeOf = { it.size },
-            readSlice = session::readSlice,
             lengthUpTo = session::readableLength,
-            exactSizeOf = session::statSize,
             seenArchiveKind = session::detectSeenArchive,
             shiinaRioCatalog = session.shiinaRioCatalog,
             ageCatalog = session.ageCatalog,
@@ -1362,9 +1218,7 @@ object EngineScanner {
         childrenOf: (T) -> Iterable<T>,
         headOf: (T) -> ByteArray? = { null },
         sizeOf: (T) -> Long? = { null },
-        readSlice: (T, Long, Int) -> ByteArray? = { _, _, _ -> null },
         lengthUpTo: (T, Long) -> Long? = { _, _ -> null },
-        exactSizeOf: (T) -> Long? = { null },
         seenArchiveKind: (T) -> EngineType? = { null },
         shiinaRioCatalog: ShiinaRioGameCatalog = ShiinaRioGameCatalog.EMPTY,
         ageCatalog: AgeGameCatalog = AgeGameCatalog.BUILTIN,
@@ -1468,10 +1322,6 @@ object EngineScanner {
         var sys4IniNode: T? = null
         var hasAgeAlf = false
         val minoriCorePazNodes = mutableMapOf<String, MutableList<T>>()
-        val liveMakerExtNodes = mutableMapOf<String, T>()
-        val liveMakerDatNodes = mutableMapOf<String, T>()
-        val liveMakerExeNodes = mutableListOf<T>()
-        var liveMakerLpbNode: T? = null
         // Impacto 按精确大小写匹配条目名（上游 Android 路径区分大小写），故另存原名：根目录条目名，
         // 以及识别规则里出现的子目录（如 Windows／Steam 版的 `data/`、`USRDIR/`）里的文件，记为 `目录名/文件名`
         val impactoEntries = HashSet<String>()
@@ -1711,18 +1561,6 @@ object EngineScanner {
                     minoriCorePazNodes.getOrPut(lower) { mutableListOf() }.add(entry)
                 }
             }
-            if (rel.isEmpty() && !lower.startsWith(".")) {
-                when {
-                    lower == "live.lpb" && liveMakerLpbNode == null ->
-                        liveMakerLpbNode = entry
-                    lower.endsWith(".ext") && lower.length > 4 ->
-                        liveMakerExtNodes.putIfAbsent(lower.removeSuffix(".ext"), entry)
-                    lower.endsWith(".dat") && lower.length > 4 ->
-                        liveMakerDatNodes.putIfAbsent(lower.removeSuffix(".dat"), entry)
-                    lower.endsWith(".exe") && lower.length > 4 ->
-                        liveMakerExeNodes.add(entry)
-                }
-            }
         }
         children.forEach { collect(it, "") }
 
@@ -1909,20 +1747,6 @@ object EngineScanner {
         }
         // Minori：与 AGE 同理，先算出结果作为网页类判定的护栏（汉化版常附带网页说明），最终返回仍排在所有既有引擎之后。
         val isMinori = MinoriPazProbe.isValidMinoriDirectory(minoriCorePazNodes, headOf, sizeOf, lengthUpTo)
-        // LiveMaker（olivemaker3）：惰性求值，仅在网页/Flash 护栏或所有既有引擎均未命中时才读取候选文件，避免对其他引擎目录的 .exe/.dat 产生额外 I/O。
-        val isLiveMaker by lazy(LazyThreadSafetyMode.NONE) {
-            LiveMakerArchiveProbe.isValidLiveMakerDirectory(
-                liveMakerExtNodes,
-                liveMakerDatNodes,
-                liveMakerExeNodes.sortedBy { nameOf(it).lowercase(Locale.ROOT) },
-                headOf,
-                sizeOf,
-                readSlice,
-                lengthUpTo,
-                resolveExactSize = exactSizeOf,
-                lpbNode = liveMakerLpbNode,
-            )
-        }
         // Flash 包装目录：根目录 index.html/htm + 叶子目录（无子目录）+ 唯一顶层 SWF。
         // 必须排在通用 hasIndex -> WEB_OTHER 之前，但不得覆盖 Tyrano/RPGM/VN/Node 等既有判定，
         // 也不得抢走其后才判定的 KRKR/ONS/XSYS4/AGE 或 PSP/Switch ROM：
@@ -1936,7 +1760,7 @@ object EngineScanner {
             hasRootIndex && !hasChildDirectory && swfCount == 1 && ruffleSwf != null &&
             !hasTyranoDir && !hasRpgMvCore && !hasRpgMzCore && !hasVnData && !hasAppAsar &&
             xp3Files.isEmpty() && !hasStartupTjs && !hasConfigTjs &&
-            !hasOnsScript && !hasOnsArchive && !isSystem4 && ageDetection == null && !isMinori && !isLiveMaker && !hasConsoleRomChild
+            !hasOnsScript && !hasOnsArchive && !isSystem4 && ageDetection == null && !isMinori && !hasConsoleRomChild
         ) {
             return Detection(EngineType.RUFFLE, 88, ruffleSwf, RUFFLE_MODULE_ALIAS)
         }
@@ -1948,7 +1772,7 @@ object EngineScanner {
             val launchTarget = shiinaRioCatalog.launchTargetFor(shiinaRioTargetNames) ?: LAUNCH_TARGET_GAME_DIR
             return Detection(EngineType.SHIINARIO, 95, launchTarget, SHIINARIO_MODULE_ALIAS)
         }
-        if (hasIndex && !hasSystemNnnEntry && ageDetection == null && !isMinori && !isLiveMaker) {
+        if (hasIndex && !hasSystemNnnEntry && ageDetection == null && !isMinori) {
             return Detection(EngineType.WEB_OTHER, 70, LAUNCH_TARGET_GAME_DIR)
         }
         if (xp3Files.isNotEmpty() || hasStartupTjs || hasConfigTjs) {
@@ -2027,10 +1851,6 @@ object EngineScanner {
         // 要求根目录含 scr.paz 且至少 2 个伴生核心包与它通过同一种 PAZ（v1+ / v0）头部校验。
         if (isMinori) {
             return Detection(EngineType.MINORI, 95, LAUNCH_TARGET_GAME_DIR, MINORI_MODULE_ALIAS)
-        }
-        // LiveMaker（olivemaker3）：通用 VF 封包与散文件识别，支持 .ext+.dat、独立 .dat、尾部附加 VF 的 .exe 以及根目录 live.lpb。
-        if (isLiveMaker) {
-            return Detection(EngineType.LIVEMAKER, 95, LAUNCH_TARGET_GAME_DIR, LIVEMAKER_MODULE_ALIAS)
         }
         return UNKNOWN_DETECTION
     }

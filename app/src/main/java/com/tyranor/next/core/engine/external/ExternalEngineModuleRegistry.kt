@@ -21,7 +21,6 @@ object ExternalEngineModuleRegistry {
         YurisExternalEngineModule,
         AgeExternalEngineModule,
         MinoriExternalEngineModule,
-        LiveMakerExternalEngineModule,
     )
 
     fun moduleForEngine(engine: EngineType): ExternalEngineModule? =

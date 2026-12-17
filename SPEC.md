@@ -132,7 +132,6 @@
 | ShiinaRio | 根目录 `RIO.INI` + 至少一个有 WARC 1.0–1.7 文件头的 `.war`，文件名不区分大小写 | 外置 OpenShiina 宿主 APK，Android 11+ |
 | AGE | 根目录存在有效 `SYS4INI.BIN`（至少 264 字节且前 4 字节为 `S4IC`；须先排除 AliceSoft System4 `System40.ini` / `AliceStart.ini`），优先按已安装宿主 `tyn/profiles.json`（回退内置 13 个身份）精确匹配 `(catalogRevision, title)`；未命中时同目录须另有 `.alf` 才按 `DIR` 占位识别 | 外置 OpenMaidEngine 宿主 APK（`SIRENA-Core/Tyranor-Next-AGE`，包名 `com.tyranor.next.age`） |
 | Minori | 根目录存在 `scr.paz` + 至少 2 个伴生核心 `.paz`（`bg/sys/bgm/voice/se/mov/st.paz`，忽略大小写），且全部通过 PAZ（v1+ 36 字节同前缀 / v0 4 字节同 XOR）与 8 字节对齐索引长度校验；排在既有引擎之后 | 外置 Minori 宿主 APK（`SIRENA-Core/Tyranor-Next-Minori`，包名 `com.tyranor.next.minori`，Android 11+；`versionCode` ≥ 2，不按作品限制启动） |
-| LiveMaker | 根目录存在 `<name>.ext`+`<name>.dat`、独立 `.dat`（排除 `save.ext`/`save.dat`）、尾部附加 VF（`MZ` + `[u32 offset]["lv"]`）的 `.exe`，且 VF v100..102 头部解码通过（排斥纯 `GAMESAVEDATA*` 存档容器），或根目录存在合法 `live.lpb`（版本 103..117 且入口为 `.lsb`）；排在既有引擎之后 | 外置 LiveMaker 宿主 APK（`SIRENA-Core/Tyranor-Next-Livemaker3`，包名 `com.tyranor.next.livemaker`，Android 11+；`versionCode` ≥ 1，不按作品限制启动） |
 | 第三方运行时模块 | 已安装的 `com.tyranor.runtime.*` APK + 模块 `res/raw` 扫描描述 | 显式组件交棒游戏文件夹，模块自行运行 |
 | YU-RIS | YPF/DLL/配置组合 | 外置宿主 APK（`SIRENA-Core/Tyranor-Next-YU-RIS`，内核 yuris-kernel） |
 | CatSystem2 | INT/CST/HG3 等组合 | 外置 Winlator |
@@ -235,14 +234,6 @@ MAGES. 引擎（经开源重新实现项目 impacto）由外置 Impacto 宿主 A
 - 启动协议与存档边界：主 App 不维护作品清单，任何识别为 Minori 的目录都显式拉起 `com.tyranor.next.minori` / `com.tyranor.next.minori.MinoriLaunchActivity`（Action `com.tyranor.next.minori.action.RUN`，协议版本 1），下发游戏条目标识、显示名、规范化目录、界面语言和设置 JSON，并为 `versionCode=2` 的宿主附带旧版目录与语言 extra；除游戏语言外的设置需要宿主 `versionCode` ≥ 3；作品身份、语言资源、密钥、入口与 `GAME_KEY` 由宿主决定。extra 与字段定义见 [Minori 宿主启动协议](docs/Minori宿主启动协议.md)。存档由宿主保存在应用私有目录，主 App 不提供文件存档管理或 WebDAV 同步。
 - 设置：引擎页提供全局设置，单游戏设置可逐项覆盖：游戏语言（自动 / 原版 / 汉化版）、未读与已读文字速度、自动播放速度、BGM / 语音 / 音效音量、推进时停止语音、画面效果、立绘动画、屏上快捷栏。除语言外默认「跟随游戏内设置」，不下发、不覆盖游戏里调过的值。
 - 验证状态：识别规则、启动 extra、设置序列化与单游戏覆盖由 JVM 单测覆盖，封包头规则用本机《eden*》《夏空的英仙座》《ソレヨリノ前奏詩》（含序章）实物核对。主 App 侧已在 MuMu 上搭配 `versionCode=2` 宿主验收：四部作品（含汉化版与体验版）扫描识别并进入剧情，设置 JSON 随启动下发，单游戏语言切换经兼容键对宿主生效。宿主接收设置 JSON（`versionCode` ≥ 3）尚待验收。
-
-### LiveMaker 外置 APK 引擎模块
-
-- 扫描与消歧：通用识别 LiveMaker 2/3（VF 封包）引擎——支持根目录 `<stem>.ext` + `<stem>.dat` 外置索引对（排除 `save.ext`）、独立 `.dat`（排除 `save.dat`，含原样复制的 `MZ`+VF 副本）、尾部附加 VF 的 `.exe`（`MZ` 头 + 末尾 `[u32 offset]["lv"]`），以及根目录散文件 `live.lpb`（版本 103..117、有效分辨率与 `.lsb` 入口脚本）。VF v100..102 头部按固定 LCG XOR 校验文件名表：目录表完整落入 64 KiB 头缓冲区时须包含 `live.lpb`（仅含 `.lsb` 等脚本而不含 `live.lpb` 的小型 VF 包不判为 LiveMaker）；仅当目录表因 64 KiB 读取窗口截断而未读完（而非文件提前到达 EOF）时，才放宽为包含 `live.lpb` 或任一 LiveMaker 专有扩展名（`.lpb`、`.lsb`、`.gal`、`.lpm`、`.lcm`、`.lsc`），且始终拒绝纯 `GAMESAVEDATA*` / `STATUSSAVEDATA` / `save:*` 存档容器。每目录的 `.ext` 对、独立 `.dat`（`game.dat` 优先）与 `.exe` 探测均带数量上限，并在读取前按文件大小与 2 字节魔数短读过滤，优先通过有界切片读取避免占用扫描根长期头部缓存（仅在切片读取不可用时回退 `headOf`，且本地文件头部缓存受 256 条上限约束）。判定排在既有引擎之后，先于通用网页与 Ruffle 判定生效（附带网页说明或 `.swf` 不误判），不依赖宿主安装，也不再需要 `livemaker.runtime` 标记文件。
-- 获取与更新：引擎页 GAL 分类展示 LiveMaker 卡片，安装链接指向 `https://github.com/SIRENA-Core/Tyranor-Next-Livemaker3/releases/latest/download/Tyranor-Next-LiveMaker.apk`（最低宿主版本 `versionCode 1`），接入 `ExternalEngineUpdateChecker` 检查 GitHub `v` 前缀正式发布；仓库无公开 Release 时安全返回无更新。
-- 启动协议与存档边界：主 App 不维护作品清单，显式拉起 `com.tyranor.next.livemaker` / `com.tyranor.next.livemaker.LiveMakerLaunchActivity`（Action `com.tyranor.next.livemaker.action.RUN`，协议版本 1），下发游戏条目标识、显示名、规范化目录、界面语言与 `SETTINGS_JSON`；封包发现与 `GAME_KEY` 由宿主自行完成，游戏目录严格只读，存档由宿主隔离保存在应用私有目录，主 App 不提供文件存档管理或 WebDAV 同步。extra 与字段定义见 [LiveMaker 宿主启动协议](docs/LiveMaker宿主启动协议.md)。
-- 设置：引擎页提供全局设置，单游戏设置可逐项覆盖：对白文字速度、背景音乐音量、音效音量、画面与转场效果、右上角悬浮菜单按钮。缺省项默认「跟随宿主默认」，不下发、沿用剧本与宿主默认行为。
-- 验证状态：扫描识别、协议 extras、设置序列化与单游戏覆盖已由 JVM 单测覆盖；宿主 APK 构建与协议契约测试已通过；真机/模拟器经 TYN 拉起完整游玩尚未验收。
 
 ### 第三方 APK 运行时模块
 
