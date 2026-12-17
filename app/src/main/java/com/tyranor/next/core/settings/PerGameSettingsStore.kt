@@ -350,6 +350,16 @@ object PerGameSettingsStore {
         }
     }
 
+    fun toLiveMakerOverride(blob: JSONObject?): LiveMakerSettings =
+        LiveMakerSettings.fromJson(blob?.optJSONObject(GameOverridePartitions.KEY_LIVEMAKER_SETTINGS))
+
+    fun setLiveMakerOverride(context: Context, gameId: String, settings: LiveMakerSettings) {
+        val values = settings.toJson()
+        update(context, gameId) {
+            put(GameOverridePartitions.KEY_LIVEMAKER_SETTINGS, values.takeIf { it.length() > 0 })
+        }
+    }
+
     fun toAgeOverride(blob: JSONObject?): AgeSettings =
         AgeSettings.fromJson(blob?.optJSONObject(GameOverridePartitions.KEY_AGE_SETTINGS))
 

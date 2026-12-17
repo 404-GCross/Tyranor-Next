@@ -411,6 +411,11 @@ object EngineSettingsResolver {
             } else {
                 MinoriSettings.Defaults
             },
+            livemaker = if (game.engine == EngineType.LIVEMAKER) {
+                PerGameSettingsStore.toLiveMakerOverride(override).withFallback(EngineSettingsStore.loadLiveMaker(app))
+            } else {
+                LiveMakerSettings.Defaults
+            },
             easyRpg = EffectiveEngineSettings.mergeEasyRpg(
                 EngineSettingsStore.loadEasyRpg(app),
                 PerGameSettingsStore.toEasyRpgOverride(override),
@@ -579,6 +584,7 @@ data class ResolvedEngineSettings(
     val shiinaRio: ShiinaRioSettings = ShiinaRioSettings.Defaults,
     val age: AgeSettings = AgeSettings.Defaults,
     val minori: MinoriSettings = MinoriSettings.Defaults,
+    val livemaker: LiveMakerSettings = LiveMakerSettings.Defaults,
     val godot: GodotSettings = GodotSettings.Defaults,
 )
 

@@ -1681,6 +1681,16 @@ object EngineSettingsStore {
         prefs(context).edit().putString(KEY_MINORI_SETTINGS, settings.toJson().toString()).apply()
     }
 
+    private const val KEY_LIVEMAKER_SETTINGS = "livemaker_settings"
+
+    fun loadLiveMaker(context: Context): LiveMakerSettings =
+        LiveMakerSettings.fromStoredJson(prefs(context).getString(KEY_LIVEMAKER_SETTINGS, null))
+            .withFallback(LiveMakerSettings.Defaults)
+
+    fun saveLiveMaker(context: Context, settings: LiveMakerSettings) {
+        prefs(context).edit().putString(KEY_LIVEMAKER_SETTINGS, settings.toJson().toString()).apply()
+    }
+
     private const val KEY_SHIINARIO_SETTINGS = "shiinario_settings"
 
     fun loadShiinaRio(context: Context): ShiinaRioSettings =
