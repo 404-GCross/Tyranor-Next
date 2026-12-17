@@ -19,7 +19,7 @@
   <img src="screenshots/index2.png" alt="Tyranor Next" width="900" />
 </p>
 
-三种不同风格主题（不包含深浅色模式对比）
+多种不同风格主题（旧截图，不包含深浅色模式对比与新主题）
 <p align="center">
   <img src="screenshots/index3.png" alt="Tyranor Next" width="900" />
 </p>
@@ -139,7 +139,11 @@
 
 ## 构建
 
-Gradle 首次打包时自动从 [krsdl3-android Release](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-7ad3642-1) 下载 krkrsdl3 与 SDL3，按[锁定的 SHA-256](gradle/krkrsdl3.properties) 校验。可提前运行 `./gradlew fetchKrkrsdl3Runtime`，详见[离线构建与更新](docs/standards/build-and-release.md#krkrsdl3-运行库)。
+Gradle 首次打包时自动从 [krsdl3-android Release](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-d81a2b9-5) 下载 krkrsdl3 与 SDL3，按[锁定的 SHA-256](gradle/krkrsdl3.properties) 校验。可提前运行 `./gradlew fetchKrkrsdl3Runtime`，详见[离线构建与更新](docs/standards/build-and-release.md#krkrsdl3-运行库)。
+
+Android 17 及以上版本会向系统请求优先使用 ANGLE，由系统决定是否用 Vulkan 执行 GLES。krkrsdl3 默认使用 [wgpu](docs/standards/build-and-release.md#krkrsdl3-渲染器)（Android 10 及以上绑定独立输出图层，启动失败或未绑定时回退软件渲染），可在全局或单游戏设置中选择软件渲染。GLES 舞台画质滤镜暂不适用于该发布内核。
+
+krkrsdl3 通过 [EngineOutput 输出绑定](docs/standards/build-and-release.md#krkrsdl3-渲染器)接入 wgpu；该内核及 SDL3 依赖 Android 9（API 28）的原生符号，Android 8.x 无法加载这组库。
 
 本地打包 APK 或运行 App lint 前，按 [Siglus 运行库说明](engine/patches/siglus/README.md) 准备运行库产物。Android CI 与 Beta 发版在构建时从上游 `main` 编译 Siglus 运行库。
 

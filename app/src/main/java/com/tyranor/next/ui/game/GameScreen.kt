@@ -173,6 +173,7 @@ import com.tyranor.next.core.auth.VndbAuthStore
 import com.tyranor.next.core.i18n.AppLocaleController
 import com.tyranor.next.theme.AppThemeColors
 import com.tyranor.next.theme.DialogItemSurface
+import com.tyranor.next.theme.FlowGlassPanelBackground
 import com.tyranor.next.theme.GlassPanel
 import com.tyranor.next.theme.LocalAppDialogContent
 import com.tyranor.next.theme.MilkGlassPanelBackground
@@ -2247,11 +2248,12 @@ internal fun CoverSearchDialog(
                         .height(dialogHeight)
                         .then(overlay.panel(Modifier))
                         .clip(AppComponentShape)
-                        // 玻璃风格用高不透明度面板；白雾玻璃用页面底图 + 白纱的面板层
+                        // 玻璃风格用高不透明度面板；白雾玻璃用页面底图 + 白纱的面板层；流光玻璃叠底图 + 深色压暗膜
                         .background(
                             when {
                                 AppThemeColors.isGlass -> GlassPanel
                                 AppThemeColors.isMilkGlass -> Color.Transparent
+                                AppThemeColors.isFlowGlass -> Color.Transparent
                                 else -> NavWhite
                             },
                         )
@@ -2260,6 +2262,8 @@ internal fun CoverSearchDialog(
                 ) {
                     if (AppThemeColors.isMilkGlass) {
                         MilkGlassPanelBackground(Modifier.matchParentSize())
+                    } else if (AppThemeColors.isFlowGlass) {
+                        FlowGlassPanelBackground(Modifier.matchParentSize())
                     }
                     // 弹窗是自绘的亮面板，不在 AppAlertDialog 的 contentColor 上下文里；
                     // 显式提供条目正文色、弹窗子组件取色上下文与无涟漪反馈，与 AppAlertDialog 对齐。

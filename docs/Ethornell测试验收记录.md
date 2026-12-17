@@ -1,5 +1,19 @@
 # Ethornell 测试验收记录
 
+## 2026-12-16 · 0011–0012 剧情入口与扩展指令（《巧克甜恋3》）
+
+- 基线为 `3ec7ebc4857df482e13d69a988c104c5514f51ee`，按顺序重放 0001–0003、0006–0012。`0011-scenario-entry-and-bcs-extensions.patch` 修复 BCS F7 标签表仅收 `__` 名称导致 `AC3_01mikuri` 主场景符号丢失、接受 1.678 的 `0x400`–`0x40F` 零内联操作数扩展指令避免截断 `setupforgallery`/`setupformusic`/`setupforreplay`、按字符串池自动识别 UTF-8 汉化 BCS（《巧克甜恋3》根目录剧本为 UTF-8，默认 Shift_JIS 解码产生 `U+FFFD` 导致 Android 渲染器缺字报错）、以及 BP 帧增长保留复用区以保留调用方返回的路线名。`0012-transition-bitmap-size-compat.patch` 使 Graph90:58 与 mode-1 精灵过渡接受不等尺寸位图并取最小公共范围。
+- 剥离后的库为 27,486,680 字节，SHA-256 为 `9ce96c935c3d88e3fcb3c7e7365cdc666f760da33c463e58f1a2670a79abecc2`。补丁 0011/0012 顺序应用校验通过；`cargo test -p ethornell-vm --lib --locked` 371 passed / 0 failed / 2 ignored；`ethornell-app` 595 passed / 12 ignored；`ethornell-mobile` 8 passed；`ethornell-script` 31 passed / 1 failed（既有 `names_every_opcode_registered_by_the_native_interpreter` 计数不一致，`NATIVE_REGISTERED_OPCODES.len()` 161 对 136），新增 F7/扩展指令解析测试通过；`tools/ethornell/tests` 80 项通过、`verify_provenance.py --local-static` 通过（`release_ready=false`）。`ethornell-cli` 主机无头（SJIS 默认配置）进入 `AC3_01mikuri` 后 CPU 截图显示正常中文对白；设备 Lenovo TB375FC（HA2DY81R，Android 16 / API 36）1.82 Debug 从标题点击开始、选择路线进入剧情，屏幕显示中文「美久栗」「「柚希——！」」且宿主持续存活、无 `failed_detail`。
+- 未验证其他 BGI 样本、存档槽摘录与完整对白流程；静态门禁、JVM/Rust 单测与启动冒烟不替代这些验收。
+
+## 2026-12-16 · 0010 目录项缓存（《巧克甜恋3》启动）
+
+- 基线为 `3ec7ebc4857df482e13d69a988c104c5514f51ee`，按顺序重放 0001–0003、0006–0010。新增的 `0010-directory-name-cache.patch` 为描述符作用域的大小写不敏感路径解析缓存目录项（2 秒 TTL），在创建、写入、删除与改名后失效，避免反复的缺失文件检查逐级执行 `openat`/`getdents64`；最终打开仍逐级使用 `O_NOFOLLOW`。使用 Rust 1.96.0、cargo-ndk 4.1.2、NDK 28.0.13004108、API 26 和 `--release --locked` 构建 arm64-v8a 库。
+- 剥离后的库为 27,484,888 字节，SHA-256 为 `0c8948f3ebad965b989a4993b5a14098c43b36dd36fdc24bb1bcfb5ce16256f7`。423 项源码清单、补丁哈希与上游 ABI 头同步；`dirty=true`，`--local-static` 静态校验通过、`release_ready=false`，未做干净源码严格审计。
+- 设备：Lenovo TB375FC（HA2DY81R，Android 16 / API 36），正式包 `com.tyranor.next` 1.82 Debug。修复前启动《巧克甜恋3》时进程首帧后在 15 秒内被 `command_timeout operation=step budget_ms=15000` 强制退出并记录 `ENGINE_EXIT_WATCHDOG`；线程采样显示 `Ethornell-engine` 阻塞在 `fuse_simple_request`，存档槽位探测对 `savedata`/`UserData` 的每个缺失文件反复执行 `openat`/`getdents64` 目录枚举。旧库在 `system.arc:ipl._bp` 的 `Sys80:20` 直接报 VM 错误。
+- 修复后同一设备以原始 15 秒看门狗启动：约 8 秒显示厂商画面，随后进入标题界面，进程持续存活且无 `forced_exit`/`failed_detail`。最终 Debug APK 通过 `verify_provenance.py --local-static --apk`（APK 内 `ethornell.zip.xz` 与入库库逐字节一致）与 `zipalign -c -P 16 -v 4`；`tools/ethornell/tests` 80 项通过。
+- 未运行：Rust 全量单测、其他 BGI 样本回归、槽位存读档与对白流程验收；静态门禁与启动冒烟不替代这些验收。
+
 ## 2026-12-14 · 3ec7ebc 运行库与 HiDPI 文字
 
 - 基线为 Weiss-UltimateSavior/ethornell-rs 的 `3ec7ebc4857df482e13d69a988c104c5514f51ee`。在独立检出中按顺序重放 0001–0003、0006–0009。0007 在保留渲染故障诊断的同时传入 HiDPI 参数，其余六份无需修改。使用 Rust 1.96.0、cargo-ndk 4.1.2、NDK 28.0.13004108、API 26 和 `--release --locked` 构建 arm64-v8a 库。

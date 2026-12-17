@@ -23,6 +23,8 @@
     <string name="nav_settings">設定</string>
     <string name="nav_floating_expand">ナビゲーションを展開</string>
     <string name="nav_floating_collapse">ナビゲーションを折りたたむ</string>
+    <string name="nav_rail_collapse">サイドバーを折りたたむ</string>
+    <string name="nav_rail_expand">サイドバーを展開</string>
 
     <string name="settings_app_title">アプリ設定</string>
     <string name="settings_about_app">アプリについて</string>
@@ -88,6 +90,7 @@
     <string name="settings_appearance_style_default">デフォルト</string>
     <string name="settings_appearance_style_glass">レトロガラス</string>
     <string name="settings_appearance_style_milk">白霧ガラス</string>
+    <string name="settings_appearance_style_flow">流光ガラス</string>
     <string name="settings_app_corner_radius">アプリの角丸調整</string>
     <string name="settings_app_corner_radius_value">%1$d dp</string>
     <string name="settings_disabled_in_glass_style">ガラス外観テーマでは使用できません</string>
@@ -98,10 +101,14 @@
     <string name="settings_default_theme_particle_style">デフォルトテーマのパーティクルスタイル</string>
     <string name="settings_particles_rising_bubbles">浮かぶ泡</string>
     <string name="settings_particles_button_waterfall">ボタンの滝</string>
+    <string name="settings_particles_snow">風に舞う雪</string>
     <string name="settings_engine_tabs">エンジンページを分類表示</string>
     <string name="settings_engine_card_icon">エンジンカードのアイコンを表示</string>
     <string name="settings_side_rail">タブレットサイドレール</string>
     <string name="settings_side_rail_summary">タブレット・大画面ではナビを側面に移動。オフの場合は下部のまま</string>
+    <string name="settings_side_rail_style">サイドバーのスタイル</string>
+    <string name="settings_side_rail_style_collapsible">折りたたみバー</string>
+    <string name="settings_side_rail_style_fixed">固定バー</string>
     <string name="settings_nav_bar_title">ナビゲーションバーのスタイル</string>
     <string name="settings_nav_bar_classic_md">クラシック MD</string>
     <string name="settings_nav_bar_liquid_glass">リキッドグラス · クラシック</string>
@@ -599,7 +606,7 @@
     <string name="engine_option_engine_default">エンジン既定</string>
     <string name="engine_option_kirikiri2">Kirikiroid2</string>
     <string name="engine_option_software_renderer">ソフトウェア描画</string>
-    <string name="engine_option_opengl_default">OpenGL（既定）</string>
+    <string name="engine_option_wgpu_default">wgpu（既定）</string>
     <string name="engine_option_none">なし</string>
     <string name="engine_option_half_line">半行</string>
     <string name="engine_option_half_precision">半精度</string>

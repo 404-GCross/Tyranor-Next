@@ -74,10 +74,26 @@
   未显式选择样式时，底部导航默认使用「液态玻璃 · 经典」。白雾玻璃沿用现有导航形态，经典玻璃采用亮玻璃与主题色轻染的配色
   （表面亮度高于页面 item，阴影同样减弱），主题色变化时导航栏同步换色。
 
+- **流光玻璃外观风格（应用设置 → 外观主题 = 流光玻璃）**：页面背景为重度模糊图片底图
+  （`drawable-nodpi/bg_flow_glass.jpg`，运行期 64dp 高斯模糊）+ 72% 深暖压暗膜 + 轻暗角；
+  `PageGrey` 透明，页面级文字用 `PageTextColor`（近白），条目正文用 `TextColor`（近白）。
+  `NavWhite` 为约 13% 白色薄膜（`FlowSurface`），条目直接叠在模糊底图上并透出底图色彩；
+  描边只在上、下缘出现 0.5dp 白色发丝高光（`Modifier.glassBorder()` 的流光分支：顶/底约 50% 白、
+  左右几乎隐去），条目不加投影；弹窗/抽屉面板用 `FlowGlassPanelBackground`（同一张底图 + 40dp 模糊 + 77% 压暗膜），
+  弹窗内条目用 `DialogItemSurface`（`FlowSurface` 13% 白膜）；圆角仍只取「应用圆角调整」统一值（默认 15dp）。
+  页面背景层叠加 3 团低透明度径向光晕（主题色 / 暖红 / 冷白），约 30fps 在绘制阶段读取时间缓慢漂移与呼吸
+  （只失效绘制不触发重组，系统关闭动画时静止）；弹窗 / 抽屉面板（`FlowGlassPanelBackground`）保持静态，不参与光晕动画。
+  此模式下「外观模式」不可用（置灰），色调轮盘保持可用。
+  未显式选择样式时，底部导航默认使用「液态玻璃 · 经典」，流光玻璃的默认栏体表面为约 13% 白色薄膜
+  （`FlowSurface`）叠在采样的模糊内容上，边缘改用 `glassBorder` 的上、下缘发丝高光，阴影减弱为 0.35；
+  平板侧栏同为 13% 白色薄膜面板 + 上、下缘发丝高光（`GlassNavSurface` 仅复古玻璃使用）。
+
 - **底部抽屉和面板**沿用共享 `AppBottomSheet` 的取色。默认外观的 `containerColor` 用随深浅变化的 `PageGrey`，复古玻璃用 `GlassPanelSolid`。这两种外观的条目（`AppNavItem` 等）必须传 `NavWhite`，保持页面灰底与白卡的层级。条目用 `PageGrey` 会与默认抽屉背景融为一体（如游戏操作抽屉 `GameActionsSheet`）。
   白雾玻璃使用透明的 `containerColor`，由面板内的 `MilkGlassPanelBackground` 绘制页面底图和白纱，条目用
   `DialogItemSurface`（`MilkItemOnPanel` 45% 白纱；叠加在 50% 面板后与页面条目同亮度），
   仍保持亮面板/亮条目的层级。
+  流光玻璃同样使用透明的 `containerColor`，由面板内的 `FlowGlassPanelBackground` 绘制同一张模糊底图与 77% 深暖压暗膜，
+  条目用 `DialogItemSurface`（`FlowSurface` 13% 白膜），白字压在半透明薄膜上。
 
 - 游戏操作抽屉的拖拽交接、自绘遮罩和浮层景深见[游戏操作抽屉与浮层景深](ui-motion.md#游戏操作抽屉与浮层景深)。
 
@@ -100,7 +116,7 @@
 
 ## 组件圆角
 
-- 组件统一圆角由应用设置「应用圆角调整」控制（**5–50dp，十档：5/10/15/20/25/30/35/40/45/50，默认 15dp**），默认外观、复古玻璃与白雾玻璃共用该值；列表项卡片、功能项卡片、弹窗等圆角组件统一引用 `theme/AppShapes.kt`：
+- 组件统一圆角由应用设置「应用圆角调整」控制（**5–50dp，十档：5/10/15/20/25/30/35/40/45/50，默认 15dp**），默认外观、复古玻璃、白雾玻璃与流光玻璃共用该值；列表项卡片、功能项卡片、弹窗等圆角组件统一引用 `theme/AppShapes.kt`：
   `AppComponentShape`、Miuix 组件用 `AppComponentCornerRadius`、
   抽屉顶部用 `AppSheetTopShape`；禁止再散落圆角字面量。外观风格不得自带圆角默认值或按风格覆盖该设置。
 - 游戏页的瀑布、网格和封面流卡片经 `AppShapes.kt` 的 `gameCardShape` 取值，裁切与玻璃描边共用该形状。「游戏卡片单独圆角」默认关闭，跟随应用圆角；开启后使用保存的独立值。
@@ -114,7 +130,7 @@
 - **圆角豁免（悬浮按钮导航）**：「导航栏样式 = 悬浮按钮」后挂载的 `ui/common/FloatingGlassNavButton.kt`
   主按钮与弧上导航项使用 `CircleShape`（圆形是本样式既定形态），为有意设计；该豁免仅限该组件，其余组件不得援引。
   **材质固定为液态玻璃的浅 / 深两档**（浅色 = 白玻璃、深色 = 深色玻璃），**只按 `AppThemeColors.isDark` 取档，
-  不随外观风格（默认 / 复古玻璃 / 白雾玻璃）分档**（本样式自带固定观感，是 3.5 节「组件必须走动态常量」的豁免；
+  不随外观风格（默认 / 复古玻璃 / 白雾玻璃 / 流光玻璃）分档**（本样式自带固定观感，是 3.5 节「组件必须走动态常量」的豁免；
   固定色取自 `theme/Color.kt` 的 `FloatingNavGlassSurface` / `FloatingNavGlassSurfaceDark` /
   `GlassUnselected` / `FloatingNavGlassUnselectedDark`，
   沿用原版图标，图标强调色与接近光效跟随主题色，触边使用半透明主题色玻璃覆盖），组件内不得引入 `AppThemeColors` 的**风格**判断（深浅取档是允许且必须的）。

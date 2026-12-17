@@ -23,6 +23,8 @@
     <string name="nav_settings">设置</string>
     <string name="nav_floating_expand">展开导航</string>
     <string name="nav_floating_collapse">收起导航</string>
+    <string name="nav_rail_collapse">收起侧边栏</string>
+    <string name="nav_rail_expand">展开侧边栏</string>
 
     <string name="settings_app_title">应用设置</string>
     <string name="settings_about_app">关于应用</string>
@@ -88,6 +90,7 @@
     <string name="settings_appearance_style_default">默认</string>
     <string name="settings_appearance_style_glass">复古玻璃</string>
     <string name="settings_appearance_style_milk">白雾玻璃</string>
+    <string name="settings_appearance_style_flow">流光玻璃</string>
     <string name="settings_app_corner_radius">应用圆角调整</string>
     <string name="settings_app_corner_radius_value">%1$d dp</string>
     <string name="settings_disabled_in_glass_style">玻璃外观主题下不可用</string>
@@ -98,10 +101,14 @@
     <string name="settings_default_theme_particle_style">默认主题粒子样式</string>
     <string name="settings_particles_rising_bubbles">气泡上升</string>
     <string name="settings_particles_button_waterfall">按键瀑布</string>
+    <string name="settings_particles_snow">随风飘雪</string>
     <string name="settings_engine_tabs">引擎页分类显示</string>
     <string name="settings_engine_card_icon">显示引擎卡片图标</string>
     <string name="settings_side_rail">平板侧边栏</string>
     <string name="settings_side_rail_summary">平板/大窗口下导航移到侧边；关闭后保持底部导航</string>
+    <string name="settings_side_rail_style">侧边栏样式</string>
+    <string name="settings_side_rail_style_collapsible">收缩栏</string>
+    <string name="settings_side_rail_style_fixed">固定栏</string>
     <string name="settings_nav_bar_title">导航栏样式</string>
     <string name="settings_nav_bar_classic_md">经典MD</string>
     <string name="settings_nav_bar_liquid_glass">液态玻璃 · 经典</string>
@@ -599,7 +606,7 @@
     <string name="engine_option_engine_default">引擎默认</string>
     <string name="engine_option_kirikiri2">Kirikiroid2</string>
     <string name="engine_option_software_renderer">软件渲染</string>
-    <string name="engine_option_opengl_default">OpenGL（默认）</string>
+    <string name="engine_option_wgpu_default">wgpu（默认）</string>
     <string name="engine_option_none">无</string>
     <string name="engine_option_half_line">半行</string>
     <string name="engine_option_half_precision">半精度</string>

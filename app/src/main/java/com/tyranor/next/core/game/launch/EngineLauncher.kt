@@ -1994,11 +1994,12 @@ object EngineLauncher {
         val engineRoot = safMirror?.mirrorRoot?.absolutePath ?: path
         val pickedLaunchEntry = pickKrActivateEntry(engineRoot, game)
         if (kernel == EngineSettingsStore.KERNEL_KRKRSDL3) {
-            val args = buildKrkrsdl3Args(context, path, pickedLaunchEntry, settings)
+            val output = KrSdl3Output.resolve(settings.krRenderer)
+            val args = buildKrkrsdl3Args(context, path, pickedLaunchEntry, settings, output)
             Log.i(TAG, "krkrsdl3 launch root=$path entry=$pickedLaunchEntry args=$args")
             // krkrsdl3 内核：gameargs 首项为启动文件绝对路径，后续为 TVP 命令行参数
             return Intent(context, Krkrsdl3Activity::class.java).apply {
-                putGraphicsSettings(settings.krGraphics, GraphicsCapabilities.forRuntime(GraphicsFamily.KR, kernel, settings.krEngineVersion, settings.krRenderer))
+                putGraphicsSettings(settings.krGraphics, GraphicsCapabilities.forRuntime(GraphicsFamily.KR, kernel, settings.krEngineVersion))
                 putStringArrayListExtra(LaunchContract.GAME_ARGS, args)
                 putExtra(LaunchContract.PATH, path)
                 putExtra(LaunchContract.GAME_PATH, pickedLaunchEntry)
@@ -2096,7 +2097,7 @@ object EngineLauncher {
                         else -> error("krFontLaunchExtras: unexpected extra value type for $key")
                     }
                 }
-            putGraphicsSettings(settings.krGraphics, GraphicsCapabilities.forRuntime(GraphicsFamily.KR, kernel, settings.krEngineVersion, settings.krRenderer))
+            putGraphicsSettings(settings.krGraphics, GraphicsCapabilities.forRuntime(GraphicsFamily.KR, kernel, settings.krEngineVersion))
             // 渲染/内存偏好 JSON：单游戏覆盖 与 全局 逐键合并；字段映射由 KrRenderPrefs 单一来源提供
             runCatching {
                 putExtra(LaunchContract.KR_ENGINE_PREFS, EngineSettingsStore.buildKrEnginePrefsJson(context) { pref ->
@@ -2111,9 +2112,9 @@ object EngineLauncher {
         path: String,
         launchEntry: String,
         settings: ResolvedEngineSettings,
+        output: KrSdl3Output,
     ): ArrayList<String> {
-        val args = arrayListOf(launchEntry)
-        args.add("-render=${normalizeKrkrsdl3Renderer(settings.krRenderer)}")
+        val args = arrayListOf(launchEntry, "-render=${output.renderer}")
         val saveDir = resolveKrSaveDir(context, path, EngineSettingsStore.KERNEL_KRKRSDL3, settings.krScopedSaveDir)
         if (saveDir.exists() || saveDir.mkdirs()) {
             args.add("-savedir=${saveDir.absolutePath}")
@@ -2213,13 +2214,6 @@ object EngineLauncher {
             else -> null
         }
     }
-
-    private fun normalizeKrkrsdl3Renderer(value: String): String =
-        when (value.trim().lowercase()) {
-            EngineSettingsStore.RENDERER_OPENGL, "gl", "gpu" -> EngineSettingsStore.RENDERER_OPENGL
-            EngineSettingsStore.RENDERER_SOFTWARE, "sw" -> EngineSettingsStore.RENDERER_SOFTWARE
-            else -> EngineSettingsStore.RENDERER_OPENGL
-        }
 
     /**
      * Artemis 启动：手动版本直达；自动版本按历史成功记录与目录/PFS 指纹生成候选链，
