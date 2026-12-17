@@ -957,9 +957,7 @@ object AppSettingsStore {
         mutableDefaultThemeParticlesEnabled.value =
             settings.getBoolean(KEY_DEFAULT_THEME_PARTICLES_ENABLED, DEFAULT_THEME_PARTICLES_ENABLED)
         val storedStyle = settings.getString(KEY_DEFAULT_THEME_PARTICLE_STYLE, null)
-        mutableDefaultThemeParticleStyle.value =
-            DefaultThemeParticleStyle.entries.firstOrNull { it.storedValue == storedStyle }
-                ?: DefaultThemeParticleStyle.RISING_BUBBLES
+        mutableDefaultThemeParticleStyle.value = DefaultThemeParticleStyle.fromStored(storedStyle)
     }
 
     fun setDefaultThemeParticlesEnabled(c: Context, enabled: Boolean) {

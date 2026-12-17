@@ -46,7 +46,7 @@
 
 ### 4. 背景色
 
-- 顶部栏背景**恒为透明**（`AppTopBar` 默认 `Color.Transparent`），露出页面根部背景层：默认外观风格为纯色底（`PageGrey`）+ 可关闭的主题色背景粒子（气泡上升 / 按键瀑布，`theme/DefaultPageBackground.kt`，气泡上升约 30fps，按键瀑布随显示帧更新，两者均只在绘制阶段更新，系统关闭动画时静止），复古玻璃为玻璃页面渐变，白雾玻璃为模糊图片底图，流光玻璃为重度模糊图片底图 + 深色压暗膜。标题与二级页返回图标默认使用 `PageTextColor`，右侧操作图标取色见[顶部栏图标按钮](#7-顶部栏图标按钮)（白雾玻璃为近白；Miuix 页须显式传入，不能依赖 `MiuixTheme.colorScheme.onBackground` 的深色卡片文字槽）。
+- 顶部栏背景**恒为透明**（`AppTopBar` 默认 `Color.Transparent`），露出页面根部背景层：默认外观风格为纯色底（`PageGrey`）+ 可关闭的背景粒子（气泡上升 / 按键瀑布 / 随风飘雪，`theme/DefaultPageBackground.kt`，气泡上升与随风飘雪约 30fps，按键瀑布随显示帧更新，均只在绘制阶段更新，系统关闭动画时静止），复古玻璃为玻璃页面渐变，白雾玻璃为模糊图片底图，流光玻璃为重度模糊图片底图 + 深色压暗膜。标题与二级页返回图标默认使用 `PageTextColor`，右侧操作图标取色见[顶部栏图标按钮](#7-顶部栏图标按钮)（白雾玻璃为近白；Miuix 页须显式传入，不能依赖 `MiuixTheme.colorScheme.onBackground` 的深色卡片文字槽）。
 - 页面根容器（`MiuixScaffold(containerColor = …)`、页面级 Box）同样**不得铺不透明背景色**（一律 `Color.Transparent`），背景由根部背景层负责；否则会把根部背景整片盖掉。
 
 - **玻璃系外观风格（复古玻璃 / 白雾玻璃 / 流光玻璃）**：页面背景透明，顶栏保持透明（露出渐变/图片/色斑与环境光）。

@@ -428,6 +428,7 @@ internal fun AppSettingsScreen() {
                                         when (style) {
                                             DefaultThemeParticleStyle.RISING_BUBBLES -> R.string.settings_particles_rising_bubbles
                                             DefaultThemeParticleStyle.BUTTON_WATERFALL -> R.string.settings_particles_button_waterfall
+                                            DefaultThemeParticleStyle.SNOW -> R.string.settings_particles_snow
                                         },
                                     )
                                 },
@@ -444,7 +445,7 @@ internal fun AppSettingsScreen() {
                 stagedItem(3, staged) {
                     MiuixCard(modifier = Modifier.pressSquishGroup().staggeredEntrance(3).fillMaxWidth().glassBorder(), cornerRadius = AppComponentCornerRadius) {
                         Column(Modifier.padding(vertical = 4.dp)) {
-                            // 自定义背景图：铺在页面背景之上、主题色粒子之下
+                            // 自定义背景图：铺在页面背景之上、背景粒子之下
                             ArrowPreference(
                                 title = stringResource(R.string.settings_background_image),
                                 summary = if (backgroundImages.isEmpty) {

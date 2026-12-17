@@ -39,7 +39,7 @@ import kotlin.math.sin
  * - 复古玻璃：黑灰三档竖向渐变 + 白色顶部光晕 + 主题色对角环境光；
  * - 白雾玻璃：64dp 模糊图片底图 + 16% 白纱 + 38% 压暗 + 主题色环境光 + 轻暗角；
  * - 流光玻璃：64dp 模糊图片底图 + 72% 深暖压暗膜 + 轻暗角 + 页面背景浮动光晕（卡片为低透明度白色薄膜 + 上下缘发丝高光）；
- * - 默认风格：纯色底 + 主题色粒子（由 [DefaultPageBackgroundLayer] 绘制）。
+ * - 默认风格：纯色底 + 可选背景粒子（由 [DefaultPageBackgroundLayer] 绘制）。
  * 所有顶层组合（MainActivity / AppScreenScaffold）必须经本组件包裹，否则透明页面背景会露出
  * 窗口底色。内部保留 Surface 以维持 contentColor 语义。
  */
