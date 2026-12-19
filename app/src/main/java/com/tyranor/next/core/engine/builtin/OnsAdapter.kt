@@ -12,7 +12,7 @@ import com.tyranor.next.core.settings.EngineSettingsStore
 import com.yuri.onscripter.ONScripter
 import java.io.File
 
-private const val TAG = "EngineLauncher"
+private const val TAG = "EngineLauncher" // 沿用旧内联分支日志标签
 
 /**
  * ONScripter 宿主：参数构造只计算路径与命令行，不写文件系统；
@@ -49,7 +49,7 @@ internal val onsAdapter = FixedHostAdapter(
 )
 
 /** 存档目录解析与旧内联分支一致：独立存档走外部目录（不可用回退 filesDir），否则游戏根 `save/`。 */
-internal fun resolveOnsSaveDir(context: Context, path: String, ons: EngineSettingsStore.Ons): File =
+private fun resolveOnsSaveDir(context: Context, path: String, ons: EngineSettingsStore.Ons): File =
     if (ons.scopedSaveDir) {
         val external = context.getExternalFilesDir(null) ?: context.filesDir
         File(File(external, "save"), File(path).name)

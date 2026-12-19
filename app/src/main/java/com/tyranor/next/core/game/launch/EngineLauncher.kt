@@ -1777,7 +1777,11 @@ object EngineLauncher {
         }
     }
 
-    /** ONS 非独立存档创建失败时也用于 SAF 目录兜底；KR 的 savedata 兜底沿用同一实现。 */
+    /**
+     * ONS 非独立存档创建失败时也调用同一兜底；该 helper 只处理 `savedata` 结尾路径，
+     * 因此 ONS 的 `save` 路径仍按旧行为返回 false（仅记告警继续下发 `--save-dir`）。
+     * KR 的 `savedata` 兜底行为保持不变。
+     */
     internal fun createSafDirectoryForStoragePath(context: Context, storagePath: String): Boolean {
         val normalized = storagePath.replace('\\', '/').trimEnd('/')
         val parsed = parseStoragePath(normalized) ?: return false
