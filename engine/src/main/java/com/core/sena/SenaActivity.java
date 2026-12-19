@@ -26,10 +26,10 @@ import com.core.engine.EngineSessionRegistry;
 import com.core.engine.EngineStartupOverlay;
 import com.core.engine.EngineThemeColors;
 import com.core.engine.EngineUiText;
-import com.core.engine.LaunchContract;
 import com.core.engine.R;
 import com.core.input.InputRemapController;
 import com.core.nativeplugin.NativeRuntimePack;
+import com.core.sena.SenaLaunchContract.Args;
 
 /** SoftPAL (sena-rs) host: Java frame pump over the engine's RGBA ABI. */
 public final class SenaActivity extends AppCompatActivity implements Choreographer.FrameCallback {
@@ -85,7 +85,7 @@ public final class SenaActivity extends AppCompatActivity implements Choreograph
         root = new FrameLayout(this);
         gameContent = new FrameLayout(this);
         view = new SenaFrameView(this);
-        view.setIntegerScale(getIntent().getBooleanExtra(LaunchContract.EXTRA_SENA_INTEGER_SCALE, false));
+        view.setIntegerScale(new Args(getIntent()).getIntegerScale());
         view.setFirstFrameDrawnListener(onFirstGameFrameDrawn);
         view.setOnTouchListener(this::onTouch);
         gameContent.addView(view, new FrameLayout.LayoutParams(
@@ -105,12 +105,12 @@ public final class SenaActivity extends AppCompatActivity implements Choreograph
         if (!startupDrawn || !resumed || initializationAttempted || isFinishing() || isDestroyed()) return;
         initializationAttempted = true;
         Intent intent = getIntent();
-        if (!LaunchContract.LAUNCH_MODE_SOFTPAL.equals(
-                intent.getStringExtra(LaunchContract.LAUNCH_MODE))) {
+        Args args = new Args(intent);
+        if (!args.isSoftPal()) {
             failStartup(R.string.sena_host_invalid_launch, EngineHostDiagnostic.ENGINE_GAME_DIRECTORY_INVALID);
             return;
         }
-        String gameRoot = gameRootOf(intent);
+        String gameRoot = args.getGameRoot();
         if (gameRoot == null || gameRoot.isEmpty()) {
             failStartup(R.string.sena_host_create_failed, EngineHostDiagnostic.ENGINE_GAME_DIRECTORY_INVALID);
             return;
@@ -120,9 +120,9 @@ public final class SenaActivity extends AppCompatActivity implements Choreograph
             failStartup(R.string.sena_host_library_missing, EngineHostDiagnostic.ENGINE_LIBRARY_UNAVAILABLE);
             return;
         }
-        String nls = valueOrDefault(intent.getStringExtra(LaunchContract.EXTRA_SENA_NLS), "sjis");
-        String lang = valueOrDefault(intent.getStringExtra(LaunchContract.EXTRA_SENA_LANG), "jp");
-        debug = intent.getBooleanExtra(LaunchContract.EXTRA_SENA_DEBUG, false);
+        String nls = args.getNls();
+        String lang = args.getLang();
+        debug = args.getDebug();
 
         int width = view.getWidth();
         int height = view.getHeight();
@@ -146,7 +146,7 @@ public final class SenaActivity extends AppCompatActivity implements Choreograph
         messageBox = new SenaMessageBox(this, handle);
         NativeSena.nativeSetMessageboxCallback(handle, messageBox);
         input = new SenaInputSink(this);
-        String gameId = valueOrDefault(intent.getStringExtra(LaunchContract.ROOT_URI), gameRoot);
+        String gameId = args.inputProfileId(gameRoot);
         remap = InputRemapController.Companion.install(this, gameContent, gameId,
                 EngineThemeColors.fromIntent(intent), input, false);
         Log.i(TAG, "create ok root=" + gameRoot + " nls=" + nls + " lang=" + lang
@@ -202,15 +202,6 @@ public final class SenaActivity extends AppCompatActivity implements Choreograph
         if (hasFocus) immersive();
     }
 
-    private static String valueOrDefault(String value, String fallback) {
-        return value == null || value.isEmpty() ? fallback : value;
-    }
-
-    private static String gameRootOf(Intent intent) {
-        return valueOrDefault(intent.getStringExtra(LaunchContract.PATH),
-                intent.getStringExtra(LaunchContract.GAME_PATH));
-    }
-
     public boolean hasStartupFailed() {
         return startupFailed;
     }
@@ -241,8 +232,8 @@ public final class SenaActivity extends AppCompatActivity implements Choreograph
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         // singleInstance keeps the original game, settings, and playtime session.
-        String requestedRoot = gameRootOf(intent);
-        boolean rejected = requestedRoot != null && !requestedRoot.equals(gameRootOf(getIntent()));
+        String requestedRoot = new Args(intent).getGameRoot();
+        boolean rejected = requestedRoot != null && !requestedRoot.equals(new Args(getIntent()).getGameRoot());
         EngineHostDiagnostic.recordAdmission(intent, rejected);
         if (rejected) {
             toast(R.string.engine_another_game_running, Toast.LENGTH_SHORT);

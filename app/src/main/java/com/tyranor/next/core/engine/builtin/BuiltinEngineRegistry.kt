@@ -11,7 +11,6 @@ import com.core.games.FramebufferGameActivity
 import com.core.krkrsdl3.Krkrsdl3Activity
 import com.core.nativeplugin.NativeRuntimePack
 import com.core.rpgmaker.RpgMakerActivity
-import com.core.sena.SenaActivity
 import com.core.siglus.SiglusActivity
 import com.core.tyrano.TyranoActivity
 import com.core.xsys35.Xs35Activity
@@ -26,7 +25,7 @@ import com.yuri.onscripter.ONScripter
 
 /** 每个内置类型只能登记一次。迁移时将对应条目从 legacy 移入 migrated。 */
 internal object BuiltinEngineRegistry {
-    val migrated = index(listOf(fvpAdapter))
+    val migrated = index(listOf(fvpAdapter, senaAdapter))
 
     // 已迁移的启动路径无需解析旧宿主类和 Artemis 版本表。
     val legacy by lazy {
@@ -52,7 +51,6 @@ internal object BuiltinEngineRegistry {
                 framebuffer(EngineType.REALLIVE, "reallive"),
                 framebuffer(EngineType.AVG32, "avg32"),
                 framebuffer(EngineType.UK2, "uk2"),
-                fixed(EngineType.SOFTPAL, SenaActivity::class.java, NativeRuntimePack.PACK_SENA),
                 fixed(EngineType.ETHORNELL, EthornellActivity::class.java, NativeRuntimePack.PACK_ETHORNELL),
                 fixed(EngineType.CMVS, CmvsActivity::class.java, NativeRuntimePack.PACK_CMVS),
                 fixed(EngineType.XSYS35, Xs35Activity::class.java, NativeRuntimePack.PACK_XSYSTEM),

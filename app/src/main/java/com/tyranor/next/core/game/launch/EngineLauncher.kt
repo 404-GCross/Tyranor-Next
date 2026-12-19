@@ -1337,12 +1337,12 @@ object EngineLauncher {
             EngineType.AVG32,
             EngineType.UK2 -> add(NativeRuntimePack.PACK_SIGLUS)
 
-            EngineType.FVP -> add(requireNotNull(BuiltinEngineRegistry.migrated.getValue(engine).resolve().pack))
+            EngineType.FVP, EngineType.SOFTPAL ->
+                add(requireNotNull(BuiltinEngineRegistry.migrated.getValue(engine).resolve().pack))
 
             EngineType.ETHORNELL -> add(NativeRuntimePack.PACK_ETHORNELL)
 
             EngineType.CMVS -> add(NativeRuntimePack.PACK_CMVS)
-            EngineType.SOFTPAL -> add(NativeRuntimePack.PACK_SENA)
             EngineType.SYSTEMNNN -> add(NativeRuntimePack.PACK_SYSTEMNNN)
 
             // 视频播放（ONS 覆盖层 / Artemis VideoView）依赖 IJK 三件套。
@@ -1448,11 +1448,10 @@ object EngineLauncher {
                 }
             }
 
-            EngineType.FVP ->
+            EngineType.FVP, EngineType.SOFTPAL ->
                 BuiltinEngineRegistry.migrated.getValue(engine).buildIntent(context, path, game, settings)
             EngineType.ETHORNELL -> buildEthornellIntent(context, path, game, settings)
             EngineType.CMVS -> buildCmvsIntent(context, path, game)
-            EngineType.SOFTPAL -> buildSenaIntent(context, path, game, settings)
 
             EngineType.RPGMAKER,
             EngineType.RENPY,
@@ -1754,30 +1753,6 @@ object EngineLauncher {
         putExtra(LaunchContract.ETHORNELL_FONT_PATH, EthornellPaths.validatedFont(context.filesDir, settings.ethornellFont))
         putExtra(LaunchContract.ETHORNELL_USER_DATA_DIR, EthornellPaths.gameUserDataDir(File(path)).absolutePath)
         putExtra(LaunchContract.UI_LANGUAGE_TAG, com.tyranor.next.core.i18n.AppLocaleController.wrap(context).resources.configuration.locales[0].toLanguageTag())
-    }
-
-    /**
-     * SoftPAL（sena-rs）启动：宿主 `com.core.sena.SenaActivity` 位于 engine 模块，
-     * 与本文件其余原生宿主同语义只下发游戏根；文本编码/语言/整数缩放/调试开关
-     * 由全局 + 单游戏三级合并（[ResolvedEngineSettings]）决定。存档目录可用性已在
-     * 启动前置检查（[LaunchResult.Failure.SenaSaveLocationUnavailable]）。
-     */
-    private fun buildSenaIntent(
-        context: Context,
-        path: String,
-        game: ScanGame,
-        settings: ResolvedEngineSettings,
-    ): Intent = Intent().setClassName(context, "com.core.sena.SenaActivity").apply {
-        val gameRoot = File(path).canonicalPath
-        putExtra(LaunchContract.PATH, gameRoot)
-        putExtra(LaunchContract.GAME_PATH, gameRoot)
-        putExtra(LaunchContract.ROOT_URI, game.uri)
-        putExtra(LaunchContract.LAUNCH_TARGET, game.launchTarget)
-        putExtra(LaunchContract.LAUNCH_MODE, LaunchContract.LAUNCH_MODE_SOFTPAL)
-        putExtra(LaunchContract.EXTRA_SENA_NLS, settings.senaNls)
-        putExtra(LaunchContract.EXTRA_SENA_LANG, settings.senaLang)
-        putExtra(LaunchContract.EXTRA_SENA_INTEGER_SCALE, settings.senaIntegerScale)
-        putExtra(LaunchContract.EXTRA_SENA_DEBUG, settings.senaDebug)
     }
 
     /**

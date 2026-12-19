@@ -150,7 +150,15 @@ class BuiltinHostIdentityDeviceTest {
         assertTrue(custom.getBooleanExtra(LaunchContract.FVP_TEXT_HIDPI, false))
         assertEquals(root.toURI().toString(), custom.getStringExtra(LaunchContract.ROOT_URI))
         assertEquals("fixture", custom.getStringExtra(LaunchContract.LAUNCH_TARGET))
-        val sena = build(EngineType.SOFTPAL)
+        val sena = build(EngineType.SOFTPAL) {
+            copy(senaNls = "gbk", senaLang = "cn", senaIntegerScale = true, senaDebug = false)
+        }
+        assertEquals("gbk", sena.getStringExtra(LaunchContract.EXTRA_SENA_NLS))
+        assertEquals("cn", sena.getStringExtra(LaunchContract.EXTRA_SENA_LANG))
+        assertTrue(sena.getBooleanExtra(LaunchContract.EXTRA_SENA_INTEGER_SCALE, false))
+        assertFalse(sena.getBooleanExtra(LaunchContract.EXTRA_SENA_DEBUG, true))
+        assertEquals(root.toURI().toString(), sena.getStringExtra(LaunchContract.ROOT_URI))
+        assertEquals("fixture", sena.getStringExtra(LaunchContract.LAUNCH_TARGET))
         assertHost(sena, SenaActivity::class.java, ":sena", EngineType.SOFTPAL)
         assertEquals(LaunchContract.LAUNCH_MODE_SOFTPAL, sena.getStringExtra(LaunchContract.LAUNCH_MODE))
         assertEquals(root.canonicalPath, sena.getStringExtra(LaunchContract.PATH))
