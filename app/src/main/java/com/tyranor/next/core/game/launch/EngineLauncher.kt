@@ -672,15 +672,17 @@ object EngineLauncher {
         // IJK 只服务视频覆盖层（OnsIjkVideoView / VideoViewActivity 自带「视频失败不影响游戏本体」的
         // 降级路径），解压失败只记日志继续启动；其余分片是引擎本体依赖，失败即类型化返回。
         // 复用 launch() 的 IO 调度，宿主进程只按绝对路径加载已解压的 .so。
-        for (packId in engineRuntimePacksFor(game.engine, settings)) {
-            if (NativeRuntimePack.ensure(context.applicationContext, packId)) continue
-            if (packId == NativeRuntimePack.PACK_IJK) {
+        val runtimePackResult = com.tyranor.next.core.engine.builtin.ensureBuiltinRuntimePacks(
+            dependencies = BuiltinEngineRegistry.runtimePacks(game.engine, settings),
+            ensure = { packId -> NativeRuntimePack.ensure(context.applicationContext, packId) },
+            onOptionalUnavailable = { _ ->
                 Log.w(TAG, "IJK runtime pack unavailable, launching without video overlay uri=${game.uri}")
                 diagnostics?.record("VIDEO_RUNTIME_UNAVAILABLE", "PREPARE", DiagnosticSeverity.WARN)
-                continue
-            }
-            Log.w(TAG, "engine runtime pack unavailable pack=$packId uri=${game.uri}")
-            return LaunchResult.Failure.EngineLibraryPackFailed(packId)
+            },
+        )
+        if (runtimePackResult is com.tyranor.next.core.engine.builtin.BuiltinRuntimePackResult.MissingRequired) {
+            Log.w(TAG, "engine runtime pack unavailable pack=${runtimePackResult.packId} uri=${game.uri}")
+            return LaunchResult.Failure.EngineLibraryPackFailed(runtimePackResult.packId)
         }
         return try {
             val intent = buildIntent(context, game.engine, path, game, patchChoice, krSafMirror, settings).apply {
@@ -1330,35 +1332,7 @@ object EngineLauncher {
     private fun engineRuntimePacksFor(
         engine: EngineType,
         settings: ResolvedEngineSettings,
-    ): List<String> = buildList {
-        when (engine) {
-            EngineType.SIGLUS,
-            EngineType.REALLIVE,
-            EngineType.AVG32,
-            EngineType.UK2 -> add(NativeRuntimePack.PACK_SIGLUS)
-
-            EngineType.FVP, EngineType.SOFTPAL ->
-                add(requireNotNull(BuiltinEngineRegistry.migrated.getValue(engine).resolve().pack))
-
-            EngineType.ETHORNELL -> add(NativeRuntimePack.PACK_ETHORNELL)
-
-            EngineType.CMVS -> add(NativeRuntimePack.PACK_CMVS)
-            EngineType.SYSTEMNNN -> add(NativeRuntimePack.PACK_SYSTEMNNN)
-
-            // 视频播放（ONS 覆盖层 / Artemis VideoView）依赖 IJK 三件套。
-            EngineType.ONS,
-            EngineType.ARTEMIS -> add(NativeRuntimePack.PACK_IJK)
-
-            EngineType.XSYS35,
-            EngineType.XSYS4 -> add(NativeRuntimePack.PACK_XSYSTEM)
-
-            EngineType.KIRIKIRI -> if (settings.krKernel == EngineSettingsStore.KERNEL_KRKRSDL3) {
-                add(NativeRuntimePack.PACK_KRKRSDL3)
-            }
-
-            else -> Unit
-        }
-    }
+    ): List<String> = BuiltinEngineRegistry.runtimePacks(engine, settings).map { it.id }
 
     /** 构建引擎 Intent；path 为真实文件路径。
      *  字体偏好契约：`default_font`（全局作用域下空串=引擎按所有权标记清理残留；

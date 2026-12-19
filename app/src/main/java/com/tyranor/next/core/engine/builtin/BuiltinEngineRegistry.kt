@@ -20,6 +20,7 @@ import com.core.xsys4.Xs4ManualActivity
 import com.ies_net.artemis.VideoViewActivity
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.settings.EngineSettingsStore
+import com.tyranor.next.core.settings.ResolvedEngineSettings
 import com.tyranor.runtime.systemnnn.PlayerActivity
 import com.yuri.onscripter.ONScripter
 
@@ -40,7 +41,7 @@ internal object BuiltinEngineRegistry {
                             BuiltinLaunchPlan(Krkrsdl3Activity::class.java, NativeRuntimePack.PACK_KRKRSDL3),
                     ),
                 ),
-                fixed(EngineType.ONS, ONScripter::class.java, NativeRuntimePack.PACK_IJK),
+                fixed(EngineType.ONS, ONScripter::class.java, NativeRuntimePack.PACK_IJK, optionalPack = true),
                 artemis(),
                 web(EngineType.TYRANO, "Tyrano"),
                 web(EngineType.VN, "VN"),
@@ -72,20 +73,37 @@ internal object BuiltinEngineRegistry {
     fun resolve(engine: EngineType, version: String? = null): BuiltinLaunchPlan? =
         all[engine]?.resolve(version)
 
-    private fun fixed(engine: EngineType, activity: Class<out Activity>, pack: String) =
-        BuiltinEngineAdapter(engine, BuiltinLaunchPlan(activity, pack))
+    /**
+     * 内置引擎的运行库包依赖。KIRIKIRI 按生效内核选择变体（不能使用引擎版本），
+     * 其余内置类型的依赖与版本无关；非内置类型返回空列表。
+     */
+    fun runtimePacks(engine: EngineType, settings: ResolvedEngineSettings): List<BuiltinRuntimePack> {
+        val version = if (engine == EngineType.KIRIKIRI) settings.krKernel else null
+        return listOfNotNull(resolve(engine, version)?.runtimePack)
+    }
+
+    private fun fixed(
+        engine: EngineType,
+        activity: Class<out Activity>,
+        pack: String,
+        optionalPack: Boolean = false,
+    ) = BuiltinEngineAdapter(engine, BuiltinLaunchPlan(activity, pack, packOptional = optionalPack))
 
     private fun artemis(): BuiltinEngineAdapter {
         val variants = buildMap<String, BuiltinLaunchPlan> {
             for (version in ArtemisVersion.values()) {
                 val activity = version.activityClass.asSubclass(Activity::class.java)
-                val plan = BuiltinLaunchPlan(activity, NativeRuntimePack.PACK_IJK)
+                val plan = BuiltinLaunchPlan(activity, NativeRuntimePack.PACK_IJK, packOptional = true)
                 put(version.id, plan)
                 put(version.legacyId, plan)
             }
             put(
                 EngineSettingsStore.ART_KERNEL_CLEAN,
-                BuiltinLaunchPlan(ArtemisActivityClean::class.java, NativeRuntimePack.PACK_IJK),
+                BuiltinLaunchPlan(
+                    ArtemisActivityClean::class.java,
+                    NativeRuntimePack.PACK_IJK,
+                    packOptional = true,
+                ),
             )
         }
         return BuiltinEngineAdapter(EngineType.ARTEMIS, variants.getValue(ArtemisVersion.V1.id), variants)
