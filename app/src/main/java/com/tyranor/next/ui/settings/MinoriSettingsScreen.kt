@@ -31,10 +31,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.tyranor.next.R
 import com.tyranor.next.core.engine.external.ExternalEngineLauncher
+import com.tyranor.next.core.engine.external.ExternalEngineModule
 import com.tyranor.next.core.engine.external.ExternalEngineUpdate
 import com.tyranor.next.core.engine.external.ExternalEngineUpdateChecker
+import com.tyranor.next.core.engine.external.MajiroExternalEngineModule
 import com.tyranor.next.core.engine.external.MinoriExternalEngineModule
 import com.tyranor.next.core.settings.EngineSettingsStore
+import com.tyranor.next.core.settings.MajiroSettings
 import com.tyranor.next.core.settings.MinoriSettings
 import com.tyranor.next.theme.MiuixSettingsTheme
 import com.tyranor.next.theme.PageTextColor
@@ -54,16 +57,52 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal fun MinoriSettingsScreen() {
     val context = LocalContext.current
     var settings by remember { mutableStateOf(EngineSettingsStore.loadMinori(context)) }
-    var moduleReady by remember {
-        mutableStateOf(ExternalEngineLauncher.checkInstallation(context, MinoriExternalEngineModule) == null)
+    ExternalHostSettingsPage(
+        module = MinoriExternalEngineModule,
+        title = R.string.engine_settings_minori_title,
+        cardTitle = R.string.engine_settings_minori_card,
+        hint = R.string.external_minori_settings_hint,
+        onSave = { EngineSettingsStore.saveMinori(context, settings) },
+    ) {
+        MinoriSettingsRows(settings) { settings = it }
+    }
+}
+
+@Composable
+internal fun MajiroSettingsScreen() {
+    val context = LocalContext.current
+    var settings by remember { mutableStateOf(EngineSettingsStore.loadMajiro(context)) }
+    ExternalHostSettingsPage(
+        module = MajiroExternalEngineModule,
+        title = R.string.engine_settings_majiro_title,
+        cardTitle = R.string.engine_settings_majiro_card,
+        hint = R.string.external_majiro_settings_hint,
+        onSave = { EngineSettingsStore.saveMajiro(context, settings) },
+    ) {
+        MajiroSettingsRows(settings) { settings = it }
+    }
+}
+
+@Composable
+private fun ExternalHostSettingsPage(
+    module: ExternalEngineModule,
+    @StringRes title: Int,
+    @StringRes cardTitle: Int,
+    @StringRes hint: Int,
+    onSave: () -> Unit,
+    rows: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    var moduleReady by remember(module) {
+        mutableStateOf(ExternalEngineLauncher.checkInstallation(context, module) == null)
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        moduleReady = ExternalEngineLauncher.checkInstallation(context, MinoriExternalEngineModule) == null
+        moduleReady = ExternalEngineLauncher.checkInstallation(context, module) == null
     }
     val lifecycleOwner = LocalLifecycleOwner.current
-    val moduleUpdate by produceState<ExternalEngineUpdate?>(null, lifecycleOwner) {
+    val moduleUpdate by produceState<ExternalEngineUpdate?>(null, lifecycleOwner, module) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            value = ExternalEngineUpdateChecker.check(context, MinoriExternalEngineModule)
+            value = ExternalEngineUpdateChecker.check(context, module)
         }
     }
 
@@ -74,7 +113,7 @@ internal fun MinoriSettingsScreen() {
             contentWindowInsets = WindowInsets(0.dp),
             topBar = {
                 AppSecondaryTopBar(
-                    title = stringResource(R.string.engine_settings_minori_title),
+                    title = stringResource(title),
                     background = Color.Transparent,
                     contentColor = PageTextColor,
                     trailing = {
@@ -83,7 +122,7 @@ internal fun MinoriSettingsScreen() {
                             stringResource(R.string.engine_settings_save_content_description),
                             MiuixTheme.colorScheme.primary,
                         ) {
-                            EngineSettingsStore.saveMinori(context, settings)
+                            onSave()
                             AppNotice.makeText(
                                 context,
                                 R.string.engine_settings_saved,
@@ -102,7 +141,7 @@ internal fun MinoriSettingsScreen() {
             ) {
                 item {
                     Box(Modifier.staggeredEntrance(0)) {
-                        EngineCard(stringResource(R.string.engine_settings_minori_card)) {
+                        EngineCard(stringResource(cardTitle)) {
                             ExternalHostStatusRow(installed = moduleReady, update = moduleUpdate)
                             ExpandVisibility(!moduleReady || moduleUpdate != null) {
                                 val actionLabel = if (moduleUpdate != null) {
@@ -116,7 +155,7 @@ internal fun MinoriSettingsScreen() {
                                     onClick = {
                                         val opened = moduleUpdate?.let {
                                             ExternalEngineLauncher.openInstallPage(context, it.releasesUrl)
-                                        } ?: ExternalEngineLauncher.openInstallPage(context, MinoriExternalEngineModule)
+                                        } ?: ExternalEngineLauncher.openInstallPage(context, module)
                                         if (!opened) {
                                             AppNotice.makeText(
                                                 context,
@@ -134,9 +173,9 @@ internal fun MinoriSettingsScreen() {
                 item {
                     Box(Modifier.staggeredEntrance(1)) {
                         EngineCard(stringResource(R.string.engine_settings_minori_runtime)) {
-                            MinoriSettingsRows(settings) { settings = it }
+                            rows()
                             Text(
-                                stringResource(R.string.external_minori_settings_hint),
+                                stringResource(hint),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -146,6 +185,69 @@ internal fun MinoriSettingsScreen() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun HostPercentChoice(
+    @StringRes label: Int,
+    value: Int?,
+    globalValue: Int?,
+    isOverride: Boolean,
+    followGame: String,
+    onSet: (Int?) -> Unit,
+) {
+    val options = remember { (0..100 step 10).map { it.toString() to "$it%" } }
+    HostSettingChoice(
+        label, options, value?.toString(), globalValue?.toString().orEmpty(), isOverride, followGame,
+    ) { onSet(it?.toIntOrNull()) }
+}
+
+@Composable
+private fun HostLanguageChoice(
+    language: String?,
+    globalLanguage: String?,
+    isOverride: Boolean,
+    followGame: String,
+    onChange: (String?) -> Unit,
+) {
+    HostSettingChoice(
+        R.string.external_minori_language,
+        listOf(
+            MinoriSettings.LANGUAGE_AUTO to stringResource(R.string.external_minori_language_auto),
+            MinoriSettings.LANGUAGE_JA to stringResource(R.string.external_minori_language_ja),
+            MinoriSettings.LANGUAGE_ZH_CN to stringResource(R.string.external_minori_language_zh),
+        ),
+        language,
+        globalLanguage ?: MinoriSettings.LANGUAGE_AUTO,
+        isOverride,
+        followGame,
+        onChange,
+    )
+}
+
+/** 全局页与单游戏页共用；[global] 非空表示单游戏覆盖模式。 */
+@Composable
+internal fun MajiroSettingsRows(
+    settings: MajiroSettings,
+    global: MajiroSettings? = null,
+    onChange: (MajiroSettings) -> Unit,
+) {
+    val isOverride = global != null
+    val followGame = stringResource(R.string.engine_settings_minori_follow_game)
+
+    HostLanguageChoice(settings.gameLanguage, global?.gameLanguage, isOverride, followGame) {
+        onChange(settings.copy(gameLanguage = it))
+    }
+
+    HostPercentChoice(R.string.engine_settings_minori_bgm_volume, settings.bgmVolume, global?.bgmVolume, isOverride, followGame) {
+        onChange(settings.copy(bgmVolume = it))
+    }
+    HostPercentChoice(R.string.engine_settings_minori_voice_volume, settings.voiceVolume, global?.voiceVolume, isOverride, followGame) {
+        onChange(settings.copy(voiceVolume = it))
+    }
+    HostPercentChoice(R.string.engine_settings_minori_se_volume, settings.seVolume, global?.seVolume, isOverride, followGame) {
+        onChange(settings.copy(seVolume = it))
     }
 }
 
@@ -159,45 +261,26 @@ internal fun MinoriSettingsRows(
     val isOverride = global != null
     val followGame = stringResource(R.string.engine_settings_minori_follow_game)
 
-    MinoriChoice(
-        R.string.external_minori_language,
-        listOf(
-            MinoriSettings.LANGUAGE_AUTO to stringResource(R.string.external_minori_language_auto),
-            MinoriSettings.LANGUAGE_JA to stringResource(R.string.external_minori_language_ja),
-            MinoriSettings.LANGUAGE_ZH_CN to stringResource(R.string.external_minori_language_zh),
-        ),
-        settings.gameLanguage,
-        global?.gameLanguage ?: MinoriSettings.LANGUAGE_AUTO,
-        isOverride,
-        followGame,
-    ) { onChange(settings.copy(gameLanguage = it)) }
-
-    // 0..100 的十档；空值 = 不下发（单游戏模式下由「跟随全局」表达，不单列）。
-    val percentOptions = (MinoriSettings.PERCENT step 10).map { it.toString() to "$it%" }
-
-    @Composable
-    fun percent(@StringRes label: Int, value: Int?, globalValue: Int?, onSet: (Int?) -> Unit) {
-        MinoriChoice(
-            label, percentOptions, value?.toString(), globalValue?.toString().orEmpty(), isOverride, followGame,
-        ) { onSet(it?.toIntOrNull()) }
+    HostLanguageChoice(settings.gameLanguage, global?.gameLanguage, isOverride, followGame) {
+        onChange(settings.copy(gameLanguage = it))
     }
 
-    percent(R.string.engine_settings_minori_text_speed, settings.textSpeed, global?.textSpeed) {
+    HostPercentChoice(R.string.engine_settings_minori_text_speed, settings.textSpeed, global?.textSpeed, isOverride, followGame) {
         onChange(settings.copy(textSpeed = it))
     }
-    percent(R.string.engine_settings_minori_read_text_speed, settings.readTextSpeed, global?.readTextSpeed) {
+    HostPercentChoice(R.string.engine_settings_minori_read_text_speed, settings.readTextSpeed, global?.readTextSpeed, isOverride, followGame) {
         onChange(settings.copy(readTextSpeed = it))
     }
-    percent(R.string.engine_settings_minori_auto_speed, settings.autoSpeed, global?.autoSpeed) {
+    HostPercentChoice(R.string.engine_settings_minori_auto_speed, settings.autoSpeed, global?.autoSpeed, isOverride, followGame) {
         onChange(settings.copy(autoSpeed = it))
     }
-    percent(R.string.engine_settings_minori_bgm_volume, settings.bgmVolume, global?.bgmVolume) {
+    HostPercentChoice(R.string.engine_settings_minori_bgm_volume, settings.bgmVolume, global?.bgmVolume, isOverride, followGame) {
         onChange(settings.copy(bgmVolume = it))
     }
-    percent(R.string.engine_settings_minori_voice_volume, settings.voiceVolume, global?.voiceVolume) {
+    HostPercentChoice(R.string.engine_settings_minori_voice_volume, settings.voiceVolume, global?.voiceVolume, isOverride, followGame) {
         onChange(settings.copy(voiceVolume = it))
     }
-    percent(R.string.engine_settings_minori_se_volume, settings.seVolume, global?.seVolume) {
+    HostPercentChoice(R.string.engine_settings_minori_se_volume, settings.seVolume, global?.seVolume, isOverride, followGame) {
         onChange(settings.copy(seVolume = it))
     }
 
@@ -249,7 +332,7 @@ internal fun MinoriSettingsRows(
  * （语言没有该项，停在首项「自动」）。
  */
 @Composable
-private fun MinoriChoice(
+private fun HostSettingChoice(
     @StringRes label: Int,
     options: List<Pair<String, String>>,
     value: String?,

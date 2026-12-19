@@ -1026,6 +1026,7 @@
     <string name="engine_settings_minori_sprite_animation">Character sprite animation</string>
     <string name="engine_settings_minori_quick_bar">On-screen quick bar</string>
     <string name="external_minori_settings_hint">Items set to “Follow in-game setting” are not sent, so changes made in the game are kept. Other items override the in-game setting on every launch, but need a newer Minori host; older hosts only apply the game language. Higher speed values are faster. Saves are managed by the Minori host.</string>
+    <string name="external_majiro_settings_hint">Auto uses an available Chinese translation. Volume overrides apply at startup. Follow in-game settings to keep the original volume. Saves are in the savedata folder inside the game directory.</string>
     <string name="external_minori_language">Game language</string>
     <string name="external_minori_language_auto">Auto (Chinese when patched)</string>
     <string name="external_minori_language_ja">Original (Japanese)</string>

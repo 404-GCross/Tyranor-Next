@@ -74,6 +74,7 @@ import com.tyranor.next.core.settings.PerGameSettingsStore
 import com.tyranor.next.core.settings.GodotSettings
 import com.tyranor.next.core.settings.AgeSettings
 import com.tyranor.next.core.settings.MinoriSettings
+import com.tyranor.next.core.settings.MajiroSettings
 import com.tyranor.next.core.settings.ShiinaRioSettings
 import com.tyranor.next.core.game.scan.ImpactoGameCatalog
 import com.tyranor.next.core.settings.EasyRpgOverride
@@ -394,6 +395,15 @@ private fun PerGameSettingsView(
                 PerGameSettingsStore.toMinoriOverride(overrideBlob)
             } else {
                 MinoriSettings()
+            },
+        )
+    }
+    var majiro by remember(gid, game.engine) {
+        mutableStateOf(
+            if (game.engine == EngineType.MAJIRO) {
+                PerGameSettingsStore.toMajiroOverride(overrideBlob)
+            } else {
+                MajiroSettings()
             },
         )
     }
@@ -851,6 +861,10 @@ private fun PerGameSettingsView(
         }
         if (game.engine == EngineType.MINORI) {
             PerGameSettingsStore.setMinoriOverride(ctx, gid, minori)
+            return
+        }
+        if (game.engine == EngineType.MAJIRO) {
+            PerGameSettingsStore.setMajiroOverride(ctx, gid, majiro)
             return
         }
         if (game.engine == EngineType.AGE) {
@@ -2078,6 +2092,18 @@ private fun PerGameSettingsView(
                             MinoriSettingsRows(minori, global) { minori = it }
                             Text(
                                 stringResource(R.string.external_minori_settings_hint),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
+                    EngineType.MAJIRO -> item {
+                        val global = remember { EngineSettingsStore.loadMajiro(ctx) }
+                        SectionCard(stringResource(R.string.engine_settings_majiro_title)) {
+                            MajiroSettingsRows(majiro, global) { majiro = it }
+                            Text(
+                                stringResource(R.string.external_majiro_settings_hint),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),

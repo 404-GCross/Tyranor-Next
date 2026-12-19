@@ -97,7 +97,7 @@ object MajiroExternalEngineModule : ExternalEngineModule {
 
     internal fun isValidGameDirectory(folder: String): Boolean {
         if (folder.isEmpty() || folder == "/" || folder.any { it == '\u0000' || it.isISOControl() }) return false
-        if (!File(folder).isAbsolute) return false
+        if (!folder.startsWith('/') && !File(folder).isAbsolute) return false
         val segments = folder.split('/', '\\')
         if (segments.any { it == "." || it == ".." }) return false
         val normalizedSegments = segments.filter { it.isNotEmpty() }.map { it.lowercase(Locale.ROOT) }
