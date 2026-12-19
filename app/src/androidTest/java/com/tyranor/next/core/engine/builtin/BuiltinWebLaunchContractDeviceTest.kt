@@ -62,7 +62,7 @@ class BuiltinWebLaunchContractDeviceTest {
         for (case in cases) {
             val label = "${case.engine} ${case.version}"
             assertTrue("$label migrated", BuiltinEngineRegistry.migrated.containsKey(case.engine))
-            assertNull("$label legacy", BuiltinEngineRegistry.legacy[case.engine])
+            assertEquals("all built-in engines migrated", 19, BuiltinEngineRegistry.migrated.size)
             val adapter = BuiltinEngineRegistry.migrated.getValue(case.engine)
             assertTrue("$label adapter", adapter is WebHostAdapter)
             val plan = requireNotNull(BuiltinEngineRegistry.resolve(case.engine, case.version)) { label }

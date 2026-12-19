@@ -1,23 +1,19 @@
 package com.tyranor.next.core.engine.builtin
 
 import android.app.Activity
-import com.akira.tyranoemu.remote.Kirikiroid134
-import com.akira.tyranoemu.remote.Kirikiroid139
-import com.core.krkrsdl3.Krkrsdl3Activity
-import com.core.nativeplugin.NativeRuntimePack
 import com.core.rpgmaker.RpgMakerActivity
 import com.core.tyrano.TyranoActivity
 import com.core.xsys4.Xs4AuditActivity
 import com.core.xsys4.Xs4ManualActivity
 import com.ies_net.artemis.VideoViewActivity
 import com.tyranor.next.core.engine.EngineType
-import com.tyranor.next.core.settings.EngineSettingsStore
 import com.tyranor.next.core.settings.ResolvedEngineSettings
 
-/** 每个内置类型只能登记一次。迁移时将对应条目从 legacy 移入 migrated。 */
+/** 每个内置类型只能登记一次。 */
 internal object BuiltinEngineRegistry {
     val migrated: Map<EngineType, BuiltinEngineAdapter> = index(
         listOf(
+            kirikiriAdapter,
             fvpAdapter,
             senaAdapter,
             siglusAdapter,
@@ -39,25 +35,6 @@ internal object BuiltinEngineRegistry {
         ),
     )
 
-    // legacy 仅剩 KIRIKIRI；Artemis 版本表与宿主选择已归入已迁移适配器。
-    val legacy by lazy {
-        index(
-            listOf(
-                BuiltinEngineAdapter(
-                    EngineType.KIRIKIRI,
-                    BuiltinLaunchPlan(Kirikiroid139::class.java),
-                    mapOf(
-                        EngineSettingsStore.KR_134 to BuiltinLaunchPlan(Kirikiroid134::class.java),
-                        EngineSettingsStore.KERNEL_KRKRSDL3 to
-                            BuiltinLaunchPlan(Krkrsdl3Activity::class.java, NativeRuntimePack.PACK_KRKRSDL3),
-                    ),
-                ),
-            ),
-        )
-    }
-
-    private val all by lazy { index(legacy.values + migrated.values) }
-
     internal fun <T : BuiltinEngineAdapter> index(adapters: Collection<T>): Map<EngineType, T> =
         buildMap {
             for (adapter in adapters) {
@@ -66,7 +43,7 @@ internal object BuiltinEngineRegistry {
         }
 
     fun resolve(engine: EngineType, version: String? = null): BuiltinLaunchPlan? =
-        all[engine]?.resolve(version)
+        migrated[engine]?.resolve(version)
 
     /**
      * 内置引擎的运行库包依赖。KIRIKIRI 按生效内核选择变体（不能使用引擎版本），
@@ -87,7 +64,7 @@ internal object BuiltinEngineRegistry {
 
     private val byActivity by lazy {
         buildMap<Pair<Class<out Activity>, String?>, EngineType> {
-            for ((engine, adapter) in all) {
+            for ((engine, adapter) in migrated) {
                 for (plan in adapter.plans) {
                     val key = canonical(plan.activity) to plan.discriminator
                     val previous = put(key, engine)

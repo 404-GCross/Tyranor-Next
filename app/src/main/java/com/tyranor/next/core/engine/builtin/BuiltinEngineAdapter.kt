@@ -2,6 +2,7 @@ package com.tyranor.next.core.engine.builtin
 
 import android.content.Context
 import android.content.Intent
+import bridge.KrSafMirror
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.game.launch.EngineLauncher
 import com.tyranor.next.core.game.launch.LaunchResult
@@ -50,6 +51,7 @@ internal open class BuiltinEngineAdapter(
         path: String,
         settings: ResolvedEngineSettings,
         patchChoice: EngineLauncher.ArtemisPatchChoice? = null,
+        prepared: BuiltinPrepareResult = BuiltinPrepareResult(),
     ): BuiltinDispatchIntent = BuiltinDispatchIntent(intent = buildIntent(context, path, game, settings))
 
     /** 分发前副作用钩子：由启动编排在 Intent 构建成功之后、真正分发之前调用，默认无操作。 */
@@ -62,10 +64,11 @@ internal data class BuiltinDispatchIntent(
     val failure: LaunchResult.Failure? = null,
 )
 
-/** 分发前置准备结果：可返回中止启动的类型化失败，或本次尝试专用的 CMVS 令牌。 */
+/** 分发前置准备结果：可返回中止启动的类型化失败，或本次尝试专用的 CMVS 令牌 / KR SAF 镜像产物。 */
 internal data class BuiltinPrepareResult(
     val failure: LaunchResult.Failure? = null,
     val dispatchToken: String? = null,
+    val krSafMirror: KrSafMirror.Prepared? = null,
 )
 
 /** 本次启动请求里与存档准备相关的可选项；不同宿主只读取自己需要的字段。 */

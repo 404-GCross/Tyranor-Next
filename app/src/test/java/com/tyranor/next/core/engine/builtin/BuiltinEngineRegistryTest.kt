@@ -17,17 +17,16 @@ class BuiltinEngineRegistryTest {
     private val registry = BuiltinEngineRegistry
 
     @Test
-    fun legacyAndMigratedAdaptersPartitionOnlyTheExpectedBuiltinTypes() {
+    fun allBuiltinAdaptersAreMigratedWithoutDuplicates() {
         val migrated = registry.migrated.keys
-        val legacy = registry.legacy.keys
-        assertTrue((legacy intersect migrated).isEmpty())
-        assertEquals(routes.map { it.engine }.toSet(), legacy + migrated)
+        assertEquals(19, migrated.size)
+        assertEquals(routes.map { it.engine }.toSet(), migrated)
         assertNull(registry.resolve(EngineType.UNKNOWN))
     }
 
     @Test
     fun duplicateRegistrationCannotReplaceAnAdapter() {
-        val adapter = (registry.legacy.values + registry.migrated.values).first()
+        val adapter = registry.migrated.values.first()
         assertThrows(IllegalStateException::class.java) { registry.index(listOf(adapter, adapter)) }
     }
 

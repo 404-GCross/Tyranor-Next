@@ -130,7 +130,7 @@ class ArtemisHostSelectionTest {
     @Test
     fun registryPlansMatchActivityLibraryAndKeepCleanOptionalIjkPack() {
         assertTrue(EngineType.ARTEMIS in BuiltinEngineRegistry.migrated)
-        assertNull(BuiltinEngineRegistry.legacy[EngineType.ARTEMIS])
+        assertEquals(19, BuiltinEngineRegistry.migrated.size)
         val official = listOf(
             "1" to v1,
             "internal.artemis" to v1,

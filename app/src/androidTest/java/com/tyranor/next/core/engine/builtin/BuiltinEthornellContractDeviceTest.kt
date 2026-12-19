@@ -46,7 +46,7 @@ class BuiltinEthornellContractDeviceTest {
         assertFalse(plan.optionalPack)
         assertNull(plan.discriminator)
         assertTrue(EngineType.ETHORNELL in BuiltinEngineRegistry.migrated)
-        assertNull(BuiltinEngineRegistry.legacy[EngineType.ETHORNELL])
+        assertEquals(19, BuiltinEngineRegistry.migrated.size)
         assertEquals(
             BuiltinEngineRegistry.Identity(BuiltinEngineRegistry.Role.GAME, EngineType.ETHORNELL),
             BuiltinEngineRegistry.identify(EthornellActivity::class.java),

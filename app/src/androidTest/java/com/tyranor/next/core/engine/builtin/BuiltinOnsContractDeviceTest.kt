@@ -47,7 +47,7 @@ class BuiltinOnsContractDeviceTest {
         assertTrue(plan.optionalPack)
         assertNull(plan.discriminator)
         assertTrue(EngineType.ONS in BuiltinEngineRegistry.migrated)
-        assertNull(BuiltinEngineRegistry.legacy[EngineType.ONS])
+        assertEquals(19, BuiltinEngineRegistry.migrated.size)
 
         val game = game(EngineType.ONS)
         val settings = resolveSettings(game, root.path)

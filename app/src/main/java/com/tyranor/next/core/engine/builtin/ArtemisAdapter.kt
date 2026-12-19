@@ -71,6 +71,7 @@ internal class ArtemisAdapter : BuiltinEngineAdapter(
         path: String,
         settings: ResolvedEngineSettings,
         patchChoice: EngineLauncher.ArtemisPatchChoice?,
+        prepared: BuiltinPrepareResult,
     ): BuiltinDispatchIntent = buildArtemisDispatchIntent(context, path, game, settings, patchChoice, prepare = true)
 
     /**
