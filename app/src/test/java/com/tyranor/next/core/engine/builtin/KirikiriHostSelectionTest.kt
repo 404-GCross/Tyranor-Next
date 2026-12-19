@@ -61,12 +61,19 @@ class KirikiriHostSelectionTest {
             buildKrkrsdl3Args("game/data.xp3", KrSdl3Output.resolve(" software "), null),
         )
 
-        val creatable = File(temporary.root, "nested/savedata")
-        val createdArgs = buildKrkrsdl3Args("game/startup.tjs", KrSdl3Output.resolve("vulkan"), creatable)
-        assertTrue("missing save dir is created when possible", creatable.isDirectory)
+        val missing = File(temporary.root, "nested/savedata")
+        val missingArgs = buildKrkrsdl3Args("game/startup.tjs", KrSdl3Output.resolve("vulkan"), missing)
+        assertFalse("args builder must not create files", missing.exists())
         assertEquals(
-            listOf("game/startup.tjs", "-render=wgpu", "-savedir=${creatable.absolutePath}"),
-            createdArgs,
+            listOf("game/startup.tjs", "-render=wgpu"),
+            missingArgs,
+        )
+        val nested = File(temporary.root, "nested-prepare/savedata")
+        assertTrue(nested.mkdirs())
+        val preparedArgs = buildKrkrsdl3Args("game/startup.tjs", KrSdl3Output.resolve("vulkan"), nested)
+        assertEquals(
+            listOf("game/startup.tjs", "-render=wgpu", "-savedir=${nested.absolutePath}"),
+            preparedArgs,
         )
     }
 

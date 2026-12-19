@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import bridge.KrSafMirror
 import com.core.engine.LaunchContract
 import com.core.nativeplugin.NativeRuntimePack
 import com.tyranor.next.core.engine.EngineType
@@ -139,12 +138,15 @@ class BuiltinSystemNnnContractDeviceTest {
     }
 
     @Test
-    fun systemNnnBuildIntentReflectionRoutesThroughMigratedAdapterAndHostIdentity() {
-        val gameDir = gameDir("systemnnn-reflection")
-        val game = fileGame(gameDir, title = "Reflected Fixture")
+    fun systemNnnDispatchIntentMatchesHostIdentityAndSharedPresentation() {
+        val gameDir = gameDir("systemnnn-dispatch")
+        val game = fileGame(gameDir, title = "Dispatch Fixture")
         val options = SystemNnnOptions(fullscreen = false, readingSize = 100, exeAnalysis = false, debugMode = true)
         val settings = resolveSettings(game, gameDir.absolutePath).with(options)
-        val intent = buildViaEngineLauncher(game, gameDir.absolutePath, settings)
+        val intent = BuiltinEngineRegistry.migrated.getValue(EngineType.SYSTEMNNN)
+            .buildIntent(app, gameDir.absolutePath, game, settings)
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK)
+        EngineLauncher.applyPlayerPresentation(app, game, intent)
 
         val component = ComponentName(app, PlayerActivity::class.java)
         assertEquals(component, intent.component)
@@ -171,7 +173,7 @@ class BuiltinSystemNnnContractDeviceTest {
         assertTrue("systemnnn.reading_size must be Int", readingSize is Int)
         assertEquals(options.readingSize, readingSize)
         assertEquals(gameDir.absolutePath, extras.getString(LaunchContract.RUNTIME_MODULE_SOURCE_IDENTITY_PATH))
-        // EngineLauncher appends shared presentation extras after the adapter's own keys.
+        // Shared presentation extras are attached after the adapter's own keys.
         assertEquals(game.title, extras.getString(LaunchContract.GAMES_TITLE))
         assertTrue(extras.containsKey(LaunchContract.ORIENTATION))
         assertTrue(extras.containsKey(LaunchContract.UI_LANGUAGE_TAG))
@@ -248,19 +250,6 @@ class BuiltinSystemNnnContractDeviceTest {
         val actual = extras.get(key)
         assertTrue("$key must be Boolean", actual is Boolean)
         assertEquals(key, expected, actual)
-    }
-
-    private fun buildViaEngineLauncher(
-        game: ScanGame,
-        path: String,
-        settings: ResolvedEngineSettings,
-    ): Intent {
-        val method = EngineLauncher::class.java.getDeclaredMethod(
-            "buildIntent", Context::class.java, EngineType::class.java, String::class.java,
-            ScanGame::class.java, EngineLauncher.ArtemisPatchChoice::class.java,
-            KrSafMirror.Prepared::class.java, ResolvedEngineSettings::class.java,
-        ).apply { isAccessible = true }
-        return method.invoke(EngineLauncher, app, game.engine, path, game, null, null, settings) as Intent
     }
 
     private fun playtimeIdentity(intent: Intent): EngineType? {

@@ -36,7 +36,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private const val TAG = "EngineLauncher" // 沿用旧内联分支日志标签
+private const val TAG = "KirikiriAdapter"
 private const val KR_LEGACY_PATCH_MARKER = "// TYRANOR_NEXT_KRKR_LEGACY_PATCH_V1"
 private const val KR_FBF_STEAM_STUB_MARKER = "// TYRANOR_NEXT_FBF_STEAM_STUB_V1"
 
@@ -53,7 +53,7 @@ internal fun krEngineVersionExtra(version: String): String = when (version) {
 }
 
 /**
- * krkrsdl3 gameargs：首项为启动文件绝对路径，随后是渲染后端；存档目录已存在或可创建时追加
+ * krkrsdl3 gameargs：首项为启动文件绝对路径，随后是渲染后端；存档目录已存在时追加
  * `-savedir`。传入 null 表示不追加，便于纯逻辑回归。
  */
 internal fun buildKrkrsdl3Args(
@@ -62,7 +62,7 @@ internal fun buildKrkrsdl3Args(
     saveDir: File?,
 ): ArrayList<String> {
     val args = arrayListOf(launchEntry, "-render=${output.renderer}")
-    if (saveDir != null && (saveDir.exists() || saveDir.mkdirs())) {
+    if (saveDir != null && saveDir.isDirectory) {
         args.add("-savedir=${saveDir.absolutePath}")
     }
     return args
@@ -100,20 +100,19 @@ internal class KirikiriAdapter : BuiltinEngineAdapter(
             } catch (ce: CancellationException) {
                 throw ce // 取消不是启动失败，原样传播给调用方
             } catch (t: Throwable) {
-                // 原始路径/URI 不写入日志，仅保留异常本身用于排查。
-                Log.e(TAG, "prepare KRKR SAF mirror failed", t)
-                // 只把类型化阶段交给 UI：底层异常 message 是给日志的排查线索，
-                // 不该当作界面文案（AGENTS.md 错误协议）。
+                // 只把类型化阶段交给 UI：底层异常 message/名称可能含原始路径，不写入日志或文案。
                 // 非 PrepareException 的未知异常一律按「创建失败」上报（名称留空，
                 // UI 回落到「未知路径」），因为此时连失败发生在哪一步都无法断言
                 val failure = t as? KrSafMirror.PrepareException
+                val stage = when (failure?.stage) {
+                    KrSafMirror.Stage.SOURCE_UNRESOLVED -> MirrorPrepareStage.SOURCE_UNRESOLVED
+                    KrSafMirror.Stage.EMPTY_MIRROR -> MirrorPrepareStage.EMPTY_MIRROR
+                    else -> MirrorPrepareStage.CREATE_FAILED
+                }
+                Log.e(TAG, "prepare KRKR SAF mirror failed stage=${stage.name} type=${t.javaClass.simpleName}")
                 return BuiltinPrepareResult(
                     failure = LaunchResult.Failure.KrkrMirrorPrepareFailed(
-                        stage = when (failure?.stage) {
-                            KrSafMirror.Stage.SOURCE_UNRESOLVED -> MirrorPrepareStage.SOURCE_UNRESOLVED
-                            KrSafMirror.Stage.EMPTY_MIRROR -> MirrorPrepareStage.EMPTY_MIRROR
-                            else -> MirrorPrepareStage.CREATE_FAILED
-                        },
+                        stage = stage,
                         name = failure?.name,
                     ),
                 )
@@ -271,7 +270,6 @@ internal class KirikiriAdapter : BuiltinEngineAdapter(
                 putExtra(LaunchContract.SAF_MIRROR_ROOT, it.mirrorRoot.absolutePath)
                 putExtra(LaunchContract.SAF_MIRROR_INDEX, it.indexFile.absolutePath)
                 putExtra(LaunchContract.SAF_MIRROR_FILES, it.fileCount)
-                // 诊断汇总由 engine 侧 prepare 输出一次（审查第十轮 #21），不再重复打印
             }
             putExtra(LaunchContract.SCOPED_SAVE_DIR, effectiveScoped)
             if (effectiveScoped) {
@@ -306,7 +304,7 @@ internal class KirikiriAdapter : BuiltinEngineAdapter(
                 putExtra(LaunchContract.KR_ENGINE_PREFS, EngineSettingsStore.buildKrEnginePrefsJson(context) { pref ->
                     PerGameSettingsStore.getStr(context, gid, pref.overrideField)?.trim()
                 })
-            }.onFailure { android.util.Log.w("EngineLauncher", "build krkr_engine_prefs failed", it) }
+            }.onFailure { Log.w(TAG, "build krkr_engine_prefs failed", it) }
         }
     }
 
@@ -541,8 +539,8 @@ internal class KirikiriAdapter : BuiltinEngineAdapter(
     }
 
     /**
-     * PR 44b6be2 曾在启动时向游戏目录 patch.tjs 自动追加 Tyranor Next 兼容脚本。
-     * 这里只清理历史版本写入的精确托管块，并返回清理后的原始 patch 内容供 overlay 合成。
+     * 清理历史版本向游戏目录 patch.tjs 写入的精确托管块，并返回清理后的原始 patch
+     * 内容供 overlay 合成。
      */
     private fun cleanupTyranorManagedKrPatchScript(root: File, mirrorReader: KrMirrorOverlayReader?): KrPatchCleanupResult? {
         val patch = File(root, "patch.tjs")

@@ -7,7 +7,6 @@ import android.content.ContextWrapper
 import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import bridge.KrSafMirror
 import com.core.engine.LaunchContract
 import com.core.fvp.FvpActivity
 import com.core.games.FramebufferGameActivity
@@ -180,12 +179,8 @@ class BuiltinHostIdentityDeviceTest {
     ): Intent {
         val game = ScanGame("Fixture", root.toURI().toString(), engine, "fixture")
         val settings = EngineSettingsResolver.resolve(app, game, root.path).copy(webScopedSaveDir = false).configure()
-        val method = EngineLauncher::class.java.getDeclaredMethod(
-            "buildIntent", Context::class.java, EngineType::class.java, String::class.java,
-            ScanGame::class.java, EngineLauncher.ArtemisPatchChoice::class.java,
-            KrSafMirror.Prepared::class.java, ResolvedEngineSettings::class.java,
-        ).apply { isAccessible = true }
-        return method.invoke(EngineLauncher, isolated, engine, root.path, game, null, null, settings) as Intent
+        return BuiltinEngineRegistry.migrated.getValue(engine)
+            .buildIntent(isolated, root.path, game, settings)
     }
 
     private fun assertHost(intent: Intent, cls: Class<out Activity>, suffix: String, expected: EngineType?) {

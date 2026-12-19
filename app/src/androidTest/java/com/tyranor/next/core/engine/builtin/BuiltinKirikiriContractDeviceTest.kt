@@ -165,9 +165,9 @@ class BuiltinKirikiriContractDeviceTest {
             krScopedSaveDir = true,
             krSkipStartupDialogs = false,
         )
-        val scopedSync = adapter.buildIntent(context, path, game, scopedSettings)
         val scopedPrepared = adapter.prepareLaunch(context, game, path, scopedSettings)
         assertNull(scopedPrepared.failure)
+        val scopedSync = adapter.buildIntent(context, path, game, scopedSettings)
         val scopedDispatched = adapter.buildDispatchIntent(context, game, path, scopedSettings, null, scopedPrepared)
         assertNull(scopedDispatched.failure)
         val expectedScoped = File(

@@ -12,7 +12,6 @@ import android.provider.DocumentsContract
 import android.provider.Settings
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
-import bridge.KrSafMirror
 import bridge.PrimaryStorageRoot
 import com.akira.tyranoemu.remote.Kirikiroid139
 import com.core.diagnostics.DiagnosticDetails
@@ -1203,84 +1202,7 @@ object EngineLauncher {
             GamePathUtils.isRemovableStoragePath(normalized)
     }
 
-    /** 构建引擎 Intent；path 为真实文件路径。
-     *  字体偏好契约：`default_font`（全局作用域下空串=引擎按所有权标记清理残留；
-     *  游戏作用域下空串=写空 Item 表示内置字体，仅该游戏回落内置）与
-     *  `force_default_font`（false 写 "0"）**必须无条件注入**——引擎侧
-     *  applyFontPreferences 仅在 hasExtra 时执行写入/清理，缺省会让
-     *  引擎配置里的旧值永久残留（issue #74）。 */
-    private fun buildIntent(
-        context: Context,
-        engine: EngineType,
-        path: String,
-        game: ScanGame,
-        patchChoice: ArtemisPatchChoice? = null,
-        krSafMirror: KrSafMirror.Prepared? = null,
-        settings: ResolvedEngineSettings,
-    ): Intent {
-        val intent = when (engine) {
-            EngineType.ARTEMIS,
-            EngineType.TYRANO,
-            EngineType.RPG_MV,
-            EngineType.RPG_MZ,
-            EngineType.VN,
-            EngineType.WEB_OTHER,
-            EngineType.SIGLUS,
-            EngineType.REALLIVE,
-            EngineType.AVG32,
-            EngineType.UK2,
-            EngineType.ONS,
-            EngineType.FVP,
-            EngineType.SOFTPAL,
-            EngineType.CMVS,
-            EngineType.ETHORNELL,
-            EngineType.SYSTEMNNN,
-            EngineType.XSYS35,
-            EngineType.XSYS4,
-            EngineType.KIRIKIRI ->
-                BuiltinEngineRegistry.migrated.getValue(engine).buildIntent(context, path, game, settings)
-
-            EngineType.RPGMAKER,
-            EngineType.RENPY,
-            EngineType.RUFFLE,
-            EngineType.GODOT3,
-            EngineType.GODOT4,
-            EngineType.IMPACTO,
-            EngineType.EASYRPG,
-            EngineType.SHIINARIO,
-            EngineType.AGE,
-            EngineType.MINORI,
-            EngineType.YURIS -> error("${engine.displayName} is handled by external engine launcher")
-
-            EngineType.RUNTIME_MODULE -> error("${engine.displayName} is handled by RuntimeModuleLauncher")
-
-            // CatSystem2 / PC 由外置 Winlator 承载，在 launchInternalChecked 前置分流，不会走到这里
-            EngineType.CATSYSTEM2,
-            EngineType.PC -> error("${engine.displayName} is handled by ExternalEmulatorLauncher")
-
-            // PSP / Switch 由外置模拟器跳转承载，在 launchInternalChecked 前置分流，不会走到这里
-            EngineType.PSP,
-            EngineType.NINTENDO_SWITCH -> error("${engine.displayName} is handled by ExternalEmulatorLauncher")
-
-            // 手动添加的安卓应用按包名直接跳转，在 launchInternalChecked 前置分流，不会走到这里
-            EngineType.ANDROID_APP -> error("${engine.displayName} is handled by Android app launch")
-
-            EngineType.UNKNOWN -> Intent(context, TyranoActivity::class.java).apply {
-                putExtra(LaunchContract.PATH, path)
-                putExtra(LaunchContract.GAME_PATH, path)
-                putExtra(LaunchContract.ROOT_URI, game.uri)
-                putExtra(LaunchContract.LAUNCH_TARGET, game.launchTarget)
-                putExtra(LaunchContract.TYPE, "Tyrano")
-                // 输入重映射的逐游戏开关按 gameId 查询；不传会让宿主回落到目录路径，
-                // 与本游戏的单游戏设置（键为 uri）对不上而始终取全局值
-                putExtra(LaunchContract.RPG_MAKER_MOD_GAME_ID, game.uri)
-            }
-        }
-        applyPlayerPresentation(context, game, intent)
-        return intent
-    }
-
-    private fun applyPlayerPresentation(context: Context, game: ScanGame, intent: Intent) {
+    internal fun applyPlayerPresentation(context: Context, game: ScanGame, intent: Intent) {
         if (!intent.hasExtra(LaunchContract.GRAPHICS_FILTER_CHAIN)) intent.putDisabledGraphicsRequest()
         intent.putExtra(LaunchContract.ORIENTATION, LaunchOrientationMonitor.resolvePlayerOrientation(context))
         intent.putExtra(LaunchContract.UI_LANGUAGE_TAG, AppLocaleController.engineUiLanguageTag(context))
