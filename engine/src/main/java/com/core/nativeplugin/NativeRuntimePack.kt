@@ -68,6 +68,19 @@ object NativeRuntimePack {
     /** `libsena.so`：SoftPAL（sena-rs）引擎宿主，由 `sena_bridge` 按绝对路径 dlopen。 */
     const val PACK_SENA = "sena"
 
+    /** 包 ID → 包内库文件名清单，与 `app/build.gradle.kts` 的 `bundledEngineRuntimePacks` 及 `gradle/engine-integration.json` 一致。 */
+    val PACK_LIBRARIES: Map<String, List<String>> = mapOf(
+        PACK_SIGLUS to listOf("libsiglus.so"),
+        PACK_FVP to listOf("librfvp.so"),
+        PACK_ETHORNELL to listOf("libethornell.so"),
+        PACK_KRKRSDL3 to listOf("libkrkrsdl3.so"),
+        PACK_IJK to listOf("libijkffmpeg.so", "libijksdl.so", "libijkplayer.so"),
+        PACK_XSYSTEM to listOf("libxsystem35.so", "libxsystem4.so", "libSDL2x.so"),
+        PACK_CMVS to listOf("libcmvs_android.so"),
+        PACK_SYSTEMNNN to listOf("libsystemnnn.so"),
+        PACK_SENA to listOf("libsena.so"),
+    )
+
     /**
      * 幂等：运行库已按当前 APK 版本解压则直接返回 true，否则从 assets 重新解压。
      *

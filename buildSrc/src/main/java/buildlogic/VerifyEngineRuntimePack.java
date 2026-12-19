@@ -12,8 +12,10 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.zip.ZipFile;
 import javax.inject.Inject;
 import org.gradle.api.DefaultTask;
@@ -116,6 +118,54 @@ public abstract class VerifyEngineRuntimePack extends DefaultTask {
         } catch (IOException error) {
             throw new GradleException(
                     "Cannot inspect engine runtime pack '" + getPackId().get() + "' archive: " + container, error);
+        }
+    }
+
+    /**
+     * Validates one declared runtime pack library list and returns it as an immutable copy.
+     *
+     * <p>Shared with {@code VerifyEngineIntegration} so the Gradle, catalog and Kotlin runtime pack
+     * declarations reject empty lists, invalid names and duplicates with the same rules. The
+     * existing task action behavior and messages are unchanged.
+     */
+    public static List<String> validatePackLibraries(String packId, List<String> libraries, String source) {
+        if (packId == null || packId.isBlank()) {
+            throw new GradleException("Engine runtime pack declaration has a blank pack id in " + source);
+        }
+        if (libraries == null || libraries.isEmpty()) {
+            throw new GradleException(
+                    "Engine runtime pack '" + packId + "' has no libraries declared in " + source);
+        }
+        Set<String> seen = new LinkedHashSet<>();
+        for (String library : libraries) {
+            if (library == null || library.isBlank() || library.contains("/") || library.contains("\\")
+                    || !library.endsWith(".so")) {
+                throw new GradleException(
+                        "Engine runtime pack '" + packId + "' has invalid library '" + library + "' in " + source);
+            }
+            if (!seen.add(library)) {
+                throw new GradleException(
+                        "Engine runtime pack '" + packId + "' lists duplicate library '" + library + "' in " + source);
+            }
+        }
+        return List.copyOf(libraries);
+    }
+
+    /**
+     * Requires two declarations of the same runtime pack to agree on the exact ordered library list.
+     */
+    public static void requireMatchingPackLibraries(
+            String packId,
+            List<String> expectedLibraries,
+            String expectedSource,
+            List<String> actualLibraries,
+            String actualSource) {
+        List<String> expected = validatePackLibraries(packId, expectedLibraries, expectedSource);
+        List<String> actual = validatePackLibraries(packId, actualLibraries, actualSource);
+        if (!expected.equals(actual)) {
+            throw new GradleException(
+                    "Engine runtime pack '" + packId + "' library mismatch between " + expectedSource + " " + expected
+                            + " and " + actualSource + " " + actual + ".");
         }
     }
 
