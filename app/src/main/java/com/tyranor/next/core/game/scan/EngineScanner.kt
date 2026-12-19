@@ -876,6 +876,7 @@ object EngineScanner {
     private const val AGE_MODULE_ALIAS = "internal.age"
 
     /** 与 MinoriExternalEngineModule.defaultAlias 同值。 */
+    internal const val MAJIRO_MODULE_ALIAS = "internal.majiro"
     private const val MINORI_MODULE_ALIAS = "internal.minori"
 
     private fun detectRenpyVersionIfNeeded(
@@ -903,12 +904,12 @@ object EngineScanner {
         return RenPyVersionDetector.detect(dir)
     }
 
-    private class FileScanSession(
+    internal class FileScanSession(
         val shiinaRioCatalog: ShiinaRioGameCatalog = ShiinaRioGameCatalog.EMPTY,
         val ageCatalog: AgeGameCatalog = AgeGameCatalog.BUILTIN,
     ) {
         private val childrenCache = HashMap<String, Array<File>>()
-        private val headCache = HashMap<String, ByteArray?>()
+        private val headCache = HashMap<Pair<String, Int>, ByteArray?>()
 
         var queryFailed: Boolean = false
             private set
@@ -922,7 +923,7 @@ object EngineScanner {
 
         /** Bounded content evidence for the engine scanners. */
         fun readHead(file: File, maxBytes: Int = 64 * 1024): ByteArray? =
-            headCache.getOrPut(file.absolutePath) {
+            headCache.getOrPut(file.absolutePath to maxBytes) {
                 try {
                     file.inputStream().use { input ->
                         EthornellArchiveProbe.readHead(input, maxBytes)
@@ -1755,11 +1756,11 @@ object EngineScanner {
         }
         // Minori：与 AGE 同理，先算出结果作为网页类判定的护栏（汉化版常附带网页说明），最终返回仍排在所有既有引擎之后。
         val isMinori = MinoriPazProbe.isValidMinoriDirectory(minoriCorePazNodes, headOf, sizeOf, lengthUpTo)
-        // Flash 包装目录：根目录 index.html/htm + 叶子目录（无子目录）+ 唯一顶层 SWF。
         // 只在需要消歧网页附件或专用引擎均未命中时读取 ARC，首个匹配即停止。
         val isMajiro by lazy(LazyThreadSafetyMode.NONE) {
             hasMajiroStart || majiroArchives.any { MajiroArcProbe.matches(arcHeadOf(it)) }
         }
+        // Flash 包装目录：根目录 index.html/htm + 叶子目录（无子目录）+ 唯一顶层 SWF。
         // 必须排在通用 hasIndex -> WEB_OTHER 之前，但不得覆盖 Tyrano/RPGM/VN/Node 等既有判定，
         // 也不得抢走其后才判定的 KRKR/ONS/XSYS4/AGE 或 PSP/Switch ROM：
         // - 无根 index 的散装 SWF 由 romGamesForSaf/romGamesForFile 按文件入库；
@@ -1865,7 +1866,7 @@ object EngineScanner {
             return Detection(EngineType.MINORI, 95, LAUNCH_TARGET_GAME_DIR, MINORI_MODULE_ALIAS)
         }
         if (isMajiro) {
-            return Detection(EngineType.MAJIRO, 95, LAUNCH_TARGET_GAME_DIR, "internal.majiro")
+            return Detection(EngineType.MAJIRO, 95, LAUNCH_TARGET_GAME_DIR, MAJIRO_MODULE_ALIAS)
         }
         return UNKNOWN_DETECTION
     }

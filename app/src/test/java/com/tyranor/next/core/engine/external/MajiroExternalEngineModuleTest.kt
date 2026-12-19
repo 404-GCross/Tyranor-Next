@@ -27,7 +27,7 @@ class MajiroExternalEngineModuleTest {
     fun registersModuleWithPublishedHostContract() {
         val module = MajiroExternalEngineModule
         assertSame(module, ExternalEngineModuleRegistry.moduleForEngine(EngineType.MAJIRO))
-        assertSame(module, ExternalEngineModuleRegistry.moduleForAlias("internal.majiro"))
+        assertSame(module, ExternalEngineModuleRegistry.moduleForAlias(EngineScanner.MAJIRO_MODULE_ALIAS))
         assertSame(module, ExternalEngineModuleRegistry.moduleForAlias("external.majiro"))
         assertSame(module, ExternalEngineModuleRegistry.moduleForAlias("com.tyranor.next.majiro"))
         assertTrue(ExternalEngineModuleRegistry.isExternalEngine(EngineType.MAJIRO))

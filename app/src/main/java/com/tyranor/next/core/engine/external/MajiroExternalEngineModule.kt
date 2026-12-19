@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.tyranor.next.R
 import com.tyranor.next.core.engine.EngineType
+import com.tyranor.next.core.game.scan.EngineScanner
 import com.tyranor.next.core.i18n.AppLocaleController
 import com.tyranor.next.core.settings.MajiroSettings
 import java.io.File
@@ -18,7 +19,7 @@ object MajiroExternalEngineModule : ExternalEngineModule {
     override val displayNameRes: Int = R.string.external_majiro_module_name
     override val packageName: String = MajiroHostContract.PACKAGE
     override val action: String = MajiroHostContract.ACTION_RUN
-    override val defaultAlias: String = "internal.majiro"
+    override val defaultAlias: String = EngineScanner.MAJIRO_MODULE_ALIAS
     override val supportedAliases: Set<String> = setOf("external.majiro")
 
     override val updateSource = ExternalEngineReleaseSource("SIRENA-Core/Tyranor-Next-Majiro", "v")

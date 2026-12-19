@@ -11,13 +11,22 @@ class EngineScannerMajiroTest {
     val temporaryFolder = TemporaryFolder()
 
     @Test
+    fun cacheKeepsShortAndFullProbesIndependentInBothOrders() {
+        val arc = temporaryFolder.newFile("system.arc").apply { writeBytes(ByteArray(128)) }
+        for (limits in listOf(listOf(15, 128), listOf(128, 15))) {
+            val session = EngineScanner.FileScanSession()
+            for (limit in limits) assertEquals(limit, session.readHead(arc, limit)?.size)
+        }
+    }
+
+    @Test
     fun detectsAllThreeArchiveVersionsWithoutAnExecutable() {
         for (version in 1..3) {
             val root = temporaryFolder.newFolder("game$version")
             root.resolve("part01.ARC").writeBytes("MajiroArcV$version.000".toByteArray() + ByteArray(32))
             val detection = EngineScanner.detectEngine(root)
             assertEquals(EngineType.MAJIRO, detection.engine)
-            assertEquals("internal.majiro", detection.externalModuleAlias)
+            assertEquals(EngineScanner.MAJIRO_MODULE_ALIAS, detection.externalModuleAlias)
             assertEquals(EngineScanner.LAUNCH_TARGET_GAME_DIR, detection.launchTarget)
         }
     }
