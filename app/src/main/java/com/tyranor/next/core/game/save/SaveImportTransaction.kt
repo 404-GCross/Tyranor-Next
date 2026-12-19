@@ -28,19 +28,25 @@ internal class SaveImportTransaction(private val destination: File, private val 
         } finally { temp.delete() }
     }
 
-    /** Read-only identity check while the live directory is temporarily renamed to its backup. */
-    fun hasPendingBackup(): Boolean = try {
+    /** A backup and its sidecar belong to the physical directory, even when opened via another URI. */
+    fun hasPendingBackup(): Boolean {
         val backup = File(destination.parentFile, destination.name + ".import_backup")
-        if (Files.isSymbolicLink(backup.toPath()) || !backup.isDirectory ||
-            Files.isSymbolicLink(record.toPath()) || !record.isFile || record.length() > 4096
-        ) false else {
-            val state = JSONObject(record.readText())
-            state.opt("uri") == gameUri && (state.opt("token") as? String)?.isNotBlank() == true
+        if (Files.notExists(backup.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) ||
+            Files.notExists(record.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        ) return false
+        val valid = try {
+            !Files.isSymbolicLink(backup.toPath()) && backup.isDirectory &&
+                !Files.isSymbolicLink(record.toPath()) && record.isFile && record.length() <= 4096 &&
+                JSONObject(record.readText()).let { state ->
+                    state.opt("uri") == gameUri && (state.opt("token") as? String)?.isNotBlank() == true
+                }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            false
         }
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: Exception) {
-        false
+        if (!valid) throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE)
+        return true
     }
 
     /** Only restore an uncommitted swap into a missing or empty directory under the launch lock. */
@@ -56,7 +62,8 @@ internal class SaveImportTransaction(private val destination: File, private val 
             }
         }
         if (!backup.renameTo(destination)) throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE)
-        clear()
+        // The original is live again. A leftover sidecar without its backup is inert.
+        try { record.delete() } catch (_: SecurityException) { /* best effort */ }
     }
 
     fun committed(): Boolean = committedRecord() != null

@@ -39,7 +39,8 @@ class MajiroSaveLocationTest {
         tx.prepare(staging)
         assertTrue(original.renameTo(backup))
         fun resolve(uri: String) = GameSaveManager.majiroSaveLocation(root, uri) { it }.directory
-        assertEquals(root.resolve("savedata"), resolve("different"))
+        assertEquals(null, resolve("different"))
+        assertTrue(backup.isDirectory)
         assertEquals(original, resolve("game"))
         assertFalse(original.exists())
         tx.restoreMissingForLaunch()
@@ -47,7 +48,7 @@ class MajiroSaveLocationTest {
     }
 
     @Test
-    fun ignoresIncompleteOrCorruptRecordsAndRejectsConflictingDirectories() {
+    fun rejectsAmbiguousOwnershipOnlyWhileRecordAndBackupCoexist() {
         val root = temporaryFolder.newFolder("pending").canonicalFile
         val backup = root.resolve("SaveData.import_backup").apply { mkdir() }
         val record = root.resolve("SaveData.import_transaction")
@@ -55,9 +56,9 @@ class MajiroSaveLocationTest {
         val default = root.resolve("savedata")
         assertEquals(default, resolve())
         record.writeText("{")
-        assertEquals(default, resolve())
+        assertEquals(null, resolve())
         record.writeText("""{"uri":"game","token":""}""")
-        assertEquals(default, resolve())
+        assertEquals(null, resolve())
         record.writeText("""{"uri":"game","token":"pending"}""")
         val live = root.resolve("SAVEDATA").apply { mkdir() }
         assertEquals(null, resolve())

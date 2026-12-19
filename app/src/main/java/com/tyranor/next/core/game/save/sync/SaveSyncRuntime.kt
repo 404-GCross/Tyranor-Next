@@ -219,14 +219,14 @@ object SaveSyncRuntime {
         if (game.engine == EngineType.MAJIRO && expectedActiveKey.startsWith(SAVE_DIRECTORY_KEY_PREFIX)) {
             val destination = File(expectedActiveKey.removePrefix(SAVE_DIRECTORY_KEY_PREFIX))
             val transaction = SaveImportTransaction(destination, game.uri)
-            if (transaction.hasPendingBackup() && !transaction.committed()) {
-                if (isGameRunning(context, game)) throw SaveSyncException(SaveSyncError.GAME_RUNNING)
-                requireSameSaveDirectory(expectedActiveKey, activeKey(context, game))
-                try {
+            try {
+                if (transaction.hasPendingBackup() && !transaction.committed()) {
+                    if (isGameRunning(context, game)) throw SaveSyncException(SaveSyncError.GAME_RUNNING)
+                    requireSameSaveDirectory(expectedActiveKey, activeKey(context, game))
                     transaction.restoreMissingForLaunch()
-                } catch (failure: GameSaveException) {
-                    throw SaveSyncException(SaveSyncError.SAVE_UNAVAILABLE, cause = failure)
                 }
+            } catch (failure: GameSaveException) {
+                throw SaveSyncException(SaveSyncError.SAVE_UNAVAILABLE, cause = failure)
             }
         }
         prepareLaunchLocked(context, game, expectedActiveKey, allowSystemNnnSaveRebind)
