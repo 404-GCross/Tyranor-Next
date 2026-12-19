@@ -905,8 +905,8 @@ object SaveSyncRuntime {
     }
 
     /**
-     * Start hint for every managed launch. Always returns a token, even when optional persistence
-     * fails; the caller must keep the in-memory protection and only clear it on a failed launch.
+     * Majiro and declared runtime saves require a durable marker before dispatch.
+     * For optional persistence, retain the in-memory token until failure or exit.
      */
     internal fun prepareOptionalLaunchGrace(
         context: Context,
@@ -927,8 +927,9 @@ object SaveSyncRuntime {
                             game.uri, token, directoryKey, runtimeModulePackageName, runtimeSaveFingerprint,
                         )
                     }
-                    // Declared third-party saves require evidence that survives this process.
-                    if (runtimeModulePackageName != null) prepare() else updateExternalLaunch(game, prepare)
+                    if (runtimeModulePackageName != null || game.engine == EngineType.MAJIRO) {
+                        prepare()
+                    } else updateExternalLaunch(game, prepare)
                 } catch (cancelled: CancellationException) {
                     externalLaunches.remove(token)
                     try { externalLaunchStore(context).failed(game.uri, token) }
