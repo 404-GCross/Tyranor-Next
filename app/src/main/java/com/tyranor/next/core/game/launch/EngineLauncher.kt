@@ -593,6 +593,7 @@ object EngineLauncher {
                 val intent = built.intent
                 if (built.failure == null && intent != null) {
                     applyPlayerPresentation(context, game, intent)
+                    built.afterPresentation?.invoke(context)
                     adapter.beforeDispatch(context, game, path, settings)
                 }
                 built

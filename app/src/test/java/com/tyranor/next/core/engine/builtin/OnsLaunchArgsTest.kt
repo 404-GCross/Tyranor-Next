@@ -5,12 +5,71 @@ import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class OnsLaunchArgsTest {
     private val saveDir = File("/saves/demo")
     private val path = "/games/demo"
     private val font = "$path/default.ttf"
+
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    @Test
+    fun eachLaunchUsesItsOwnSingleStorageLookupForArgumentsAndDirectoryCreation() {
+        val external = temp.newFolder("external")
+        val internalRoot = temp.newFolder("internal")
+        var lookups = 0
+        val storage = { if (lookups++ % 2 == 0) external else internalRoot }
+        val ons = EngineSettingsStore.Ons(scopedSaveDir = true)
+        val first = OnsLaunch(path, ons, storage)
+        val second = OnsLaunch(path, ons, storage)
+        val firstDir = File(external, "save/demo")
+        val secondDir = File(internalRoot, "save/demo")
+        assertEquals(firstDir.absolutePath, first.args().last())
+        assertEquals(secondDir.absolutePath, second.args().last())
+        assertFalse(firstDir.exists())
+        assertFalse(secondDir.exists())
+
+        assertTrue(second.ensureSaveDir { error("Unexpected SAF fallback") })
+        assertTrue(secondDir.isDirectory)
+        assertFalse(firstDir.exists())
+        assertTrue(first.ensureSaveDir { error("Unexpected SAF fallback") })
+        assertTrue(firstDir.isDirectory)
+        assertEquals(2, lookups)
+    }
+
+    @Test
+    fun laterSettingsChangesCannotRedirectAnExistingRequestToSaf() {
+        val root = temp.newFolder("blocked")
+        File(root, "save").writeText("not a directory")
+        val options = EngineSettingsStore.Ons(scopedSaveDir = true, encoding = "gbk")
+        val launch = OnsLaunch(path, options) { root }
+        options.scopedSaveDir = false
+        options.encoding = "utf8"
+        assertTrue("--enc:gbk" in launch.args())
+        assertFalse(launch.ensureSaveDir { error("Scoped save must not use SAF") })
+    }
+
+    @Test
+    fun onlyGameLocalSavesTrySafWhenDirectoryCreationFails() {
+        val game = temp.newFolder("game")
+        val blocked = File(game, "save").apply { writeText("existing file") }
+        val local = OnsLaunch(game.path, EngineSettingsStore.Ons(scopedSaveDir = false)) {
+            error("Local saves must not query app storage")
+        }
+        val attempted = mutableListOf<String>()
+        assertFalse(local.ensureSaveDir { attempted += it; false })
+        assertEquals(listOf(blocked.absolutePath), attempted)
+        assertEquals(blocked.absolutePath, local.args().last())
+        assertEquals("existing file", blocked.readText())
+
+        val scoped = OnsLaunch(path, EngineSettingsStore.Ons(scopedSaveDir = true)) { game }
+        assertFalse(scoped.ensureSaveDir { error("Scoped saves must not use SAF") })
+        assertEquals(File(blocked, "demo").absolutePath, scoped.args().last())
+    }
 
     @Test
     fun defaultArgsMatchLegacyOrdering() {

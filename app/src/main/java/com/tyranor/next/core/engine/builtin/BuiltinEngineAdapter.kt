@@ -61,6 +61,8 @@ internal data class BuiltinDispatchIntent(
     val failure: LaunchResult.Failure? = null,
     /** 共享参数与最后一次取消检查通过后，紧邻 startActivity 执行。 */
     val beforeStart: ((Context, Intent) -> Unit)? = null,
+    /** 本次请求的展示参数已附加，沿用目录准备时点。不得缓存到适配器。 */
+    val afterPresentation: ((Context) -> Unit)? = null,
 ) {
     init {
         require((intent == null) != (failure == null)) {

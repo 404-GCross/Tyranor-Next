@@ -20,6 +20,7 @@ import com.tyranor.next.core.settings.GraphicsSettings
 import com.yuri.onscripter.ONScripter
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -210,7 +211,7 @@ class BuiltinOnsContractDeviceTest {
     }
 
     @Test
-    fun onsSaveDirResolvesPathsAndIsCreatedOnlyOnBeforeDispatch() {
+    fun onsSaveDirIsCreatedOnlyAfterPresentation() = runBlocking {
         val fixture = dir("ons-save")
         val path = fixture.absolutePath
         val game = game(EngineType.ONS)
@@ -222,20 +223,22 @@ class BuiltinOnsContractDeviceTest {
         val externalContext = contextWithExternal(external, File(root, "ons-unused-files"))
         val expectedScoped = File(File(external, "save"), File(path).name)
         assertFalse(expectedScoped.exists())
-        val scopedIntent = adapter.buildIntent(externalContext, path, game, scopedSettings)
+        val scopedRequest = adapter.buildDispatchIntent(externalContext, game, path, scopedSettings)
+        val scopedIntent = requireNotNull(scopedRequest.intent)
         assertEquals(expectedScoped.absolutePath, saveDirArg(scopedIntent))
         assertFalse("buildIntent must not create the save directory", expectedScoped.exists())
-        adapter.beforeDispatch(externalContext, game, path, scopedSettings)
+        requireNotNull(scopedRequest.afterPresentation).invoke(externalContext)
         assertTrue(expectedScoped.isDirectory)
 
         val files = File(root, "ons-files")
         val fallbackContext = contextWithExternal(null, files)
         val expectedFallback = File(File(files, "save"), File(path).name)
         assertFalse(expectedFallback.exists())
-        val fallbackIntent = adapter.buildIntent(fallbackContext, path, game, scopedSettings)
+        val fallbackRequest = adapter.buildDispatchIntent(fallbackContext, game, path, scopedSettings)
+        val fallbackIntent = requireNotNull(fallbackRequest.intent)
         assertEquals(expectedFallback.absolutePath, saveDirArg(fallbackIntent))
         assertFalse(expectedFallback.exists())
-        adapter.beforeDispatch(fallbackContext, game, path, scopedSettings)
+        requireNotNull(fallbackRequest.afterPresentation).invoke(fallbackContext)
         assertTrue(expectedFallback.isDirectory)
 
         val trailingPath = "$path/"
@@ -251,19 +254,51 @@ class BuiltinOnsContractDeviceTest {
         val gameSettings = base.copy(ons = ons(scopedSaveDir = false))
         val expectedGameSave = File(gameRoot, "save")
         assertFalse(expectedGameSave.exists())
-        val gameIntent = adapter.buildIntent(app, gamePath, game, gameSettings)
+        val gameRequest = adapter.buildDispatchIntent(app, game, gamePath, gameSettings)
+        val gameIntent = requireNotNull(gameRequest.intent)
         assertEquals(expectedGameSave.absolutePath, saveDirArg(gameIntent))
         assertFalse(expectedGameSave.exists())
-        adapter.beforeDispatch(app, game, gamePath, gameSettings)
+        requireNotNull(gameRequest.afterPresentation).invoke(app)
         assertTrue(expectedGameSave.isDirectory)
 
         val blockedRoot = dir("ons-blocked-save")
         val blockedSave = File(blockedRoot, "save").apply { writeText("blocked") }
         val blockedSettings = base.copy(ons = ons(scopedSaveDir = false))
-        val blockedIntent = adapter.buildIntent(app, blockedRoot.absolutePath, game, blockedSettings)
+        val blockedRequest = adapter.buildDispatchIntent(app, game, blockedRoot.absolutePath, blockedSettings)
+        val blockedIntent = requireNotNull(blockedRequest.intent)
         assertEquals(blockedSave.absolutePath, saveDirArg(blockedIntent))
-        adapter.beforeDispatch(app, game, blockedRoot.absolutePath, blockedSettings)
+        requireNotNull(blockedRequest.afterPresentation).invoke(app)
         assertTrue(blockedSave.isFile)
+    }
+
+    @Test
+    fun scopedStorageMayChangeBetweenRequestsButNotWithinOneDispatch() = runBlocking {
+        val game = game(EngineType.ONS)
+        val fixture = dir("ons-changing-storage")
+        val settings = resolveSettings(game, fixture.path).copy(ons = ons(scopedSaveDir = true))
+        val external = File(root, "external")
+        val fallback = File(root, "internal")
+        var lookups = 0
+        val changingContext = object : ContextWrapper(app) {
+            override fun getExternalFilesDir(type: String?): File? = if (lookups++ % 2 == 0) external else null
+            override fun getFilesDir(): File = fallback
+        }
+        val adapter = BuiltinEngineRegistry.migrated.getValue(EngineType.ONS)
+        val first = adapter.buildDispatchIntent(changingContext, game, fixture.path, settings)
+        val second = adapter.buildDispatchIntent(changingContext, game, fixture.path, settings)
+        val firstDir = File(external, "save/${fixture.name}")
+        val secondDir = File(fallback, "save/${fixture.name}")
+        assertEquals(firstDir.absolutePath, saveDirArg(requireNotNull(first.intent)))
+        assertEquals(secondDir.absolutePath, saveDirArg(requireNotNull(second.intent)))
+        assertFalse(firstDir.exists())
+        assertFalse(secondDir.exists())
+
+        requireNotNull(second.afterPresentation).invoke(changingContext)
+        assertTrue(secondDir.isDirectory)
+        assertFalse(firstDir.exists())
+        requireNotNull(first.afterPresentation).invoke(changingContext)
+        assertTrue(firstDir.isDirectory)
+        assertEquals(2, lookups)
     }
 
     private fun ons(
