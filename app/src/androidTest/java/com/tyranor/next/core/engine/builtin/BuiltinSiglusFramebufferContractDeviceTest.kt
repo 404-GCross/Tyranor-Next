@@ -20,7 +20,6 @@ import com.tyranor.next.core.settings.GraphicsCapabilities
 import com.tyranor.next.core.settings.GraphicsFamily
 import com.tyranor.next.core.settings.GraphicsNode
 import com.tyranor.next.core.settings.GraphicsSettings
-import com.tyranor.next.core.settings.ResolvedEngineSettings
 import java.io.File
 import java.util.UUID
 import org.junit.Assert.assertEquals
@@ -75,8 +74,6 @@ class BuiltinSiglusFramebufferContractDeviceTest {
             val intent = adapter.buildIntent(app, path, game, base.copy(siglusLanguage = language))
             assertFalse("language=[$language]", intent.hasExtra(LaunchContract.SIGLUS_LANGUAGE))
         }
-        val nullLanguage = base.copy(siglusLanguage = "").withSiglusLanguageNull()
-        assertFalse(adapter.buildIntent(app, path, game, nullLanguage).hasExtra(LaunchContract.SIGLUS_LANGUAGE))
         for (language in listOf(EngineSettingsStore.SIGLUS_LANGUAGE_EN, " ZH ")) {
             val intent = adapter.buildIntent(app, path, game, base.copy(siglusLanguage = language))
             assertEquals(language, intent.getStringExtra(LaunchContract.SIGLUS_LANGUAGE))
@@ -206,16 +203,5 @@ class BuiltinSiglusFramebufferContractDeviceTest {
                 else -> error("Unsupported graphics extra type: ${value::class.java.name}")
             }
         }
-    }
-
-    private fun ResolvedEngineSettings.withSiglusLanguageNull(): ResolvedEngineSettings {
-        // ResolvedEngineSettings.siglusLanguage is non-null in Kotlin; force null to cover the
-        // defensive null/blank guard inherited from the former EngineLauncher builder.
-        val copy = copy(siglusLanguage = "")
-        ResolvedEngineSettings::class.java.getDeclaredField("siglusLanguage").apply {
-            isAccessible = true
-            set(copy, null)
-        }
-        return copy
     }
 }

@@ -4,6 +4,7 @@ import com.core.engine.LaunchContract
 import com.core.games.FramebufferGameActivity
 import com.core.nativeplugin.NativeRuntimePack
 import com.tyranor.next.core.engine.EngineType
+import com.tyranor.next.core.engine.graphics.putLaunchedGraphicsPolicyExtras
 import com.tyranor.next.core.settings.EngineSettingsStore
 
 /** RealLive / AVG32 / UK2：真实路径 + 引擎 id + 文本编码。 */
@@ -17,7 +18,7 @@ private fun framebufferAdapter(engine: EngineType, id: String) = FixedHostAdapte
 ) { intent, path, game, settings ->
     // RealLive / AVG32 / UK2 与 Siglus 共用同一 libsiglus.so 运行库并走 CPU 帧缓冲 ABI，
     // 滤镜设置与单游戏覆盖键沿用 Siglus，不另立偏好键。
-    intent.putBuiltinLaunchedGraphicsSettings(game.engine, settings)
+    intent.putLaunchedGraphicsPolicyExtras(game.engine, settings.siglusGraphics, settings.onsGraphics)
     intent.putExtra(LaunchContract.PATH, path)
     intent.putExtra(LaunchContract.GAME_PATH, path)
     intent.putExtra(LaunchContract.PROJECT_ROOT, path)

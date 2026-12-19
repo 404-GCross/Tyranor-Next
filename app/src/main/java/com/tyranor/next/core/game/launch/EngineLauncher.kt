@@ -44,11 +44,11 @@ import com.core.xsys4.Xs4Entry
 import com.tyranor.next.core.engine.graphics.GraphicsLaunchPolicy
 import com.tyranor.next.core.engine.graphics.putDisabledGraphicsRequest
 import com.tyranor.next.core.engine.graphics.putGraphicsExtras
+import com.tyranor.next.core.engine.graphics.putGraphicsPolicyExtras
+import com.tyranor.next.core.engine.graphics.putLaunchedGraphicsPolicyExtras
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.engine.builtin.BuiltinEngineRegistry
 import com.tyranor.next.core.engine.builtin.dispatchBuiltinLaunch
-import com.tyranor.next.core.engine.builtin.putBuiltinGraphicsSettings
-import com.tyranor.next.core.engine.builtin.putBuiltinLaunchedGraphicsSettings
 import com.tyranor.next.core.engine.external.ExternalEmulatorLauncher
 import com.tyranor.next.core.engine.external.ExternalEmulatorRegistry
 import com.tyranor.next.core.engine.external.ExternalEngineLaunchRequest
@@ -346,7 +346,7 @@ object EngineLauncher {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     putExtra(LaunchContract.ORIGIN_MODE, true)
                     putExtra(LaunchContract.UI_LANGUAGE_TAG, AppLocaleController.engineUiLanguageTag(app))
-                    putGraphicsSettings(
+                    putGraphicsPolicyExtras(
                         EngineSettingsStore.getGraphicsSettings(app, GraphicsFamily.KR),
                         GraphicsCapabilities.forRuntime(GraphicsFamily.KR, EngineSettingsStore.KERNEL_KIRIKIRI2),
                     )
@@ -675,8 +675,9 @@ object EngineLauncher {
             cmvsToken = cmvsToken,
             onDispatched = onDispatched,
             buildIntent = {
+                val intent = buildIntent(context, game.engine, path, game, patchChoice, krSafMirror, settings)
                 BuiltinEngineRegistry.migrated[game.engine]?.beforeDispatch(context, game, path, settings)
-                buildIntent(context, game.engine, path, game, patchChoice, krSafMirror, settings)
+                intent
             },
             classifyFailure = { error ->
                 if (error is ArtemisSettingsUnavailableException) {
@@ -1345,7 +1346,7 @@ object EngineLauncher {
                     putExtra(LaunchContract.LAUNCH_TARGET, game.launchTarget)
                     putExtra(LaunchContract.LAUNCH_MODE, LaunchContract.LAUNCH_MODE_ONS)
                     putExtra(LaunchContract.IGNORE_CUTOUT, ons.ignoreCutout)
-                    putLaunchedGraphicsSettings(game.engine, settings)
+                    putLaunchedGraphicsPolicyExtras(game.engine, settings.siglusGraphics, settings.onsGraphics)
                 }
             }
 
@@ -1809,7 +1810,7 @@ object EngineLauncher {
             val args = buildKrkrsdl3Args(context, path, pickedLaunchEntry, settings, output)
             // krkrsdl3 内核：gameargs 首项为启动文件绝对路径，后续为 TVP 命令行参数
             return Intent(context, Krkrsdl3Activity::class.java).apply {
-                putGraphicsSettings(settings.krGraphics, GraphicsCapabilities.forRuntime(GraphicsFamily.KR, kernel, settings.krEngineVersion))
+                putGraphicsPolicyExtras(settings.krGraphics, GraphicsCapabilities.forRuntime(GraphicsFamily.KR, kernel, settings.krEngineVersion))
                 putStringArrayListExtra(LaunchContract.GAME_ARGS, args)
                 putExtra(LaunchContract.PATH, path)
                 putExtra(LaunchContract.GAME_PATH, pickedLaunchEntry)
@@ -1907,7 +1908,7 @@ object EngineLauncher {
                         else -> error("krFontLaunchExtras: unexpected extra value type for $key")
                     }
                 }
-            putGraphicsSettings(settings.krGraphics, GraphicsCapabilities.forRuntime(GraphicsFamily.KR, kernel, settings.krEngineVersion))
+            putGraphicsPolicyExtras(settings.krGraphics, GraphicsCapabilities.forRuntime(GraphicsFamily.KR, kernel, settings.krEngineVersion))
             // 渲染/内存偏好 JSON：单游戏覆盖 与 全局 逐键合并；字段映射由 KrRenderPrefs 单一来源提供
             runCatching {
                 putExtra(LaunchContract.KR_ENGINE_PREFS, EngineSettingsStore.buildKrEnginePrefsJson(context) { pref ->
@@ -2149,14 +2150,6 @@ object EngineLauncher {
     private fun Intent.putArtemisGraphicsSettings(settings: ResolvedEngineSettings, version: String = "") {
         putGraphicsExtras(GraphicsLaunchPolicy.artemisExtras(settings.artGraphics,
             GraphicsCapabilities.forRuntime(GraphicsFamily.ARTEMIS, settings.artKernel, version)))
-    }
-
-    private fun Intent.putGraphicsSettings(settings: GraphicsSettings, capability: GraphicsCapabilities) {
-        putBuiltinGraphicsSettings(settings, capability)
-    }
-
-    private fun Intent.putLaunchedGraphicsSettings(engine: EngineType, settings: ResolvedEngineSettings) {
-        putBuiltinLaunchedGraphicsSettings(engine, settings)
     }
 
     private fun fallbackChainStartingWith(version: String): List<String> =

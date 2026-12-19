@@ -17,16 +17,22 @@ internal open class BuiltinEngineAdapter(
 
     val plans = (variants.values + defaultPlan).distinct()
 
-    /** 分发前副作用钩子：运行库包准备成功且真正构建 Intent 之前触发，默认无操作。 */
+    /** 分发前副作用钩子：由启动编排在 Intent 构建成功之后、真正分发之前调用，默认无操作。 */
     open fun beforeDispatch(context: Context, game: ScanGame, path: String, settings: ResolvedEngineSettings) = Unit
 }
 
 /** 固定入口的内置宿主。参数写入只使用本次请求，不保留 Context 或游戏状态。 */
-internal open class FixedHostAdapter(
+internal class FixedHostAdapter(
     engine: EngineType,
     plan: BuiltinLaunchPlan,
+    private val beforeDispatchAction: (Context, ScanGame, String, ResolvedEngineSettings) -> Unit =
+        { _, _, _, _ -> },
     private val write: (Intent, String, ScanGame, ResolvedEngineSettings) -> Intent,
 ) : BuiltinEngineAdapter(engine, plan) {
+    override fun beforeDispatch(context: Context, game: ScanGame, path: String, settings: ResolvedEngineSettings) {
+        beforeDispatchAction(context, game, path, settings)
+    }
+
     fun buildIntent(context: Context, path: String, game: ScanGame, settings: ResolvedEngineSettings): Intent =
         write(Intent(context, resolve().activity), path, game, settings)
 }
