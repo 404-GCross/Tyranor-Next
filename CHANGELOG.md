@@ -2,8 +2,7 @@
 
 ## 未发布
 
-- 内置 FVP 与 SoftPAL 试点使用独立启动适配器与双向参数契约，新增宿主路由、运行库及会话准入回归。真实游戏设备验收待完成。
-
+- 内置 FVP 与 SoftPAL 试点使用独立启动适配器与双向参数契约，新增宿主路由、运行库及会话准入回归。已在 Android 16 arm64 平板完成两类宿主的真实样本设备验收：FVP（冷/热启动、揭层、存档写入与退出）与 SoftPAL（冷/热启动、存读档、失败退出与生命周期）。
 - krkrsdl3 升级到 `native-arm64-fcc72d4-4`（无 SDL3 原生单库 `libkrkrsdl3.so`）：基于 `native-arm64-c297e76-3` 补齐 kirikiroid2-web 的 lzfs/psd/psbfile/motionplayer（Emote 全量替换）、DrawDeviceD3D/D3DEmote、TextRender/AlphaMovie 等插件能力，并修复 wgpu 着色器校验、错误上报与目标上传方向（修复横线伪影）；继续使用 `NativeEngineActivity`/`RendererArgs`/`EngineSurfaceStartupController` 接入 Rust 会话语义、wgpu `EngineOutput` 与 `SoftwareOutput` 回退；最低 Android 10（API 29），API 28 及以下继续回落 Kirikiroid2。旧双库入口、SDL3 Java 胶水和 GLES 图形桥已移除；krkrsdl3 的 GLES 画质滤镜暂不适用（保留已保存链）。
 - 新增[过时 API 与旧写法审计](docs/过时API与旧写法审计.md)，列出引擎 Java 弃用警告、App 与 Web 脚本的兼容分支及迁移建议。
 
