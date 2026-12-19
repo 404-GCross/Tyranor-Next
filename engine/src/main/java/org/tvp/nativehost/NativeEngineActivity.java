@@ -66,7 +66,6 @@ public abstract class NativeEngineActivity extends AppCompatActivity {
     private native void nativeSurface(long gen, int width, int height, boolean destroyed);
     private native void nativeOnUiResult(long gen, long request, int kind, int code, String text);
 
-    @RequiresApi(29)
     protected final boolean startSession(ArrayList<String> gameargs) {
         launchTime = SystemClock.elapsedRealtime();
         skipStartupDialogs = getIntent().getBooleanExtra(KrkrStartupDialogPolicy.EXTRA_ENABLED, false);
@@ -168,10 +167,10 @@ public abstract class NativeEngineActivity extends AppCompatActivity {
     }
 
     private void detachGpu() {
-        if (gpuOutput != null) {
+        if (gpuOutput == null) return;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
             Api29Outputs.detach(surfaceView, gpuOutput);
-            gpuOutput = null;
-        }
+        gpuOutput = null;
     }
 
     private void onOutputSurface(Surface surface) {
