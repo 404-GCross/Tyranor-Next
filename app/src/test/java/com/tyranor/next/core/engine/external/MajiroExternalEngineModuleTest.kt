@@ -24,6 +24,19 @@ class MajiroExternalEngineModuleTest {
     val temporaryFolder = TemporaryFolder()
 
     @Test
+    fun dispatchPreservesLegacyFlagsAndOnlyAddsMissingGraphicsFields() {
+        val graphics = com.tyranor.next.core.engine.graphics.GraphicsLaunchPolicy.disabledExtras()
+        assertEquals(5, graphics.size)
+        for (module in ExternalEngineModuleRegistry.modules) {
+            val standard = module.engine == EngineType.MAJIRO
+            assertEquals(if (standard) 0x10000000 else 0x10000003, ExternalEngineLauncher.dispatchFlags(module))
+            val present = setOf(graphics.keys.first())
+            assertEquals(if (standard) emptyMap() else graphics - present,
+                ExternalEngineLauncher.dispatchGraphics(module, present))
+        }
+    }
+
+    @Test
     fun registersModuleWithPublishedHostContract() {
         val module = MajiroExternalEngineModule
         assertSame(module, ExternalEngineModuleRegistry.moduleForEngine(EngineType.MAJIRO))

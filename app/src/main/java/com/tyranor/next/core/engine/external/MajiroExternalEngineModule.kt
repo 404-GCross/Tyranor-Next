@@ -11,7 +11,7 @@ import com.tyranor.next.core.settings.MajiroSettings
 import java.io.File
 import java.util.Locale
 
-/** 仅发送标准协议。作品身份、入口和语言资源由宿主解析。 */
+/** 仅发送标准协议。Minori 还要兼容旧参数，两者的请求校验与字段演进独立，故不共用启动基类。 */
 object MajiroExternalEngineModule : ExternalEngineModule {
     override val id: String = MajiroHostContract.ENGINE_ID
     override val engine: EngineType = EngineType.MAJIRO
@@ -26,6 +26,8 @@ object MajiroExternalEngineModule : ExternalEngineModule {
     override val installUrl: String = "${updateSource.releasesUrl}/latest/download/Tyranor-Next-Majiro.apk"
     override val minimumVersionCode: Long = MajiroHostContract.MINIMUM_VERSION_CODE
     override val requiresGameDirectoryPath: Boolean = true
+    override val grantsLaunchUriPermissions = false
+    override val acceptsGraphicsExtras = false
 
     override fun prepareForLaunch(
         context: Context,

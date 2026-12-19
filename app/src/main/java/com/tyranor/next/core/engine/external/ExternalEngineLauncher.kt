@@ -8,7 +8,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.util.Log
-import com.tyranor.next.core.engine.graphics.putDisabledGraphicsRequest
+import com.tyranor.next.core.engine.graphics.GraphicsLaunchPolicy
+import com.tyranor.next.core.engine.graphics.putGraphicsExtras
 import kotlinx.coroutines.CancellationException
 
 /** 外置 APK 引擎启动与安装状态检查。 */
@@ -20,13 +21,17 @@ object ExternalEngineLauncher {
         module: ExternalEngineModule,
         request: ExternalEngineLaunchRequest,
     ): Intent = module.buildLaunchIntent(context, request).apply {
-        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        // Majiro 只接收标准协议字段，自行申请共享存储权限。
-        if (module !== MajiroExternalEngineModule) {
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            putDisabledGraphicsRequest(onlyMissing = true)
-        }
+        addFlags(dispatchFlags(module))
+        putGraphicsExtras(dispatchGraphics(module, extras?.keySet().orEmpty()))
     }
+
+    internal fun dispatchFlags(module: ExternalEngineModule): Int =
+        Intent.FLAG_ACTIVITY_NEW_TASK or if (module.grantsLaunchUriPermissions) {
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        } else 0
+
+    internal fun dispatchGraphics(module: ExternalEngineModule, keys: Set<String>): Map<String, Any> =
+        if (module.acceptsGraphicsExtras) GraphicsLaunchPolicy.missingDisabledExtras(keys) else emptyMap()
 
     /** [prepareRequest] 的类型化结果：失败与就绪二选一，消除「请求与失败双可空」的歧义。 */
     internal sealed class PreparedLaunchRequest {

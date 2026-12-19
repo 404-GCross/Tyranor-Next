@@ -22,6 +22,7 @@ import com.tyranor.next.core.game.model.GamePathUtils
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.storage.SystemNnnGameDirectory
 import com.tyranor.next.core.game.save.sync.migratesSavesOnExternalLaunch
+import com.tyranor.next.core.game.save.sync.requiresPhysicalSaveHandoff
 import com.tyranor.next.core.game.save.sync.SaveSyncException
 import com.tyranor.next.core.game.model.Xs35Paths
 import com.tyranor.next.core.game.model.Xs4Paths
@@ -239,7 +240,7 @@ class GameSaveManager(private val context: Context) {
         if (game.engine == EngineType.SHIINARIO) {
             return shiinaRioSaveLocation(resolveGameDirectory(game)?.let(::File), ::checkedSyncDirectory)
         }
-        if (game.engine == EngineType.MAJIRO) {
+        if (requiresPhysicalSaveHandoff(game.engine)) {
             return majiroSaveLocation(resolveGameDirectory(game)?.let(::File), game.uri, ::checkedSyncDirectory)
         }
         // Android 11+ Ren'Py modules write to <game root>/saves, including removable storage.
@@ -517,7 +518,7 @@ class GameSaveManager(private val context: Context) {
         expectedDirectory: File? = null,
     ): List<File> {
         val resolved = location.directory ?: return emptyList()
-        val strictPaths = strict || engine == EngineType.AGE || engine == EngineType.SHIINARIO || engine == EngineType.MAJIRO
+        val strictPaths = strict || migratesSavesOnExternalLaunch(engine)
         val directory = if (strictPaths) checkedSyncDirectory(resolved) else resolved
         if (expectedDirectory != null && directory != checkedSyncDirectory(expectedDirectory)) {
             throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE)
@@ -708,7 +709,7 @@ class GameSaveManager(private val context: Context) {
         val location = resolveSaveLocation(game)
         val resolved = location.directory ?: throw GameSaveException(SaveErrorCode.RESOLVE_SAVE_DIR_FAILED)
         val strictPaths = strict || game.engine == EngineType.RUNTIME_MODULE ||
-            game.engine == EngineType.AGE || game.engine == EngineType.SHIINARIO || game.engine == EngineType.MAJIRO
+            migratesSavesOnExternalLaunch(game.engine)
         val source = if (strictPaths) checkedSyncDirectory(resolved) else resolved
         if (expectedDirectory != null && source != checkedSyncDirectory(expectedDirectory)) {
             throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE)
@@ -843,7 +844,7 @@ class GameSaveManager(private val context: Context) {
 
     private fun recoverImportBackup(game: ScanGame, destination: File, backup: File) {
         checkedSyncDirectory(destination)
-        val transaction = SaveImportTransaction(destination, game.uri, physicalIdentity = game.engine == EngineType.MAJIRO)
+        val transaction = SaveImportTransaction(destination, game.uri, physicalIdentity = requiresPhysicalSaveHandoff(game.engine))
         transaction.recoverBackup(backup,
             restoreCommitted = {
                 if (restoresExcludedFromBackup(game.engine)) restoreExcludedFromBackup(backup, destination, game.engine)
@@ -926,7 +927,7 @@ class GameSaveManager(private val context: Context) {
                 { previous, target -> restoreExcludedFromBackup(previous, target, game.engine) }
             } else null
             return importSaveDirectory(destination, excludeFor(game.engine), restoreExcluded,
-                transaction = SaveImportTransaction(destination, game.uri, physicalIdentity = game.engine == EngineType.MAJIRO),
+                transaction = SaveImportTransaction(destination, game.uri, physicalIdentity = requiresPhysicalSaveHandoff(game.engine)),
                 beforeCommit = { pinnedRuntime?.let { requireRuntimeSaveIdentity(game, it) } },
                 onDirectoryCommitted = onDirectoryCommitted) {
                 val extracted = createZipStaging(appContext.cacheDir).also { temp = it }
@@ -1310,7 +1311,7 @@ class GameSaveManager(private val context: Context) {
 
     private fun resolveGameDirectory(game: ScanGame): String? {
         if (game.engine == EngineType.SYSTEMNNN) return SystemNnnGameDirectory.accessible(appContext, game.uri)?.absolutePath
-        if (game.engine == EngineType.MAJIRO) return GamePathUtils.resolveMajiroDirectory(appContext, game.uri)
+        if (requiresPhysicalSaveHandoff(game.engine)) return GamePathUtils.resolveMajiroDirectory(appContext, game.uri)
         return GamePathUtils.resolveLocalDirectory(appContext, game.uri, allowSafOnly = game.engine == EngineType.KIRIKIRI)
     }
 

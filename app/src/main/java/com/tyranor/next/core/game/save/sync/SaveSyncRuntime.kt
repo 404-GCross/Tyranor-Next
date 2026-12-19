@@ -1,6 +1,5 @@
 package com.tyranor.next.core.game.save.sync
 
-import com.core.xsys4.Xs4AuditActivity
 import android.app.Activity
 import android.app.ActivityManager
 import android.app.Application
@@ -12,34 +11,35 @@ import android.os.Bundle
 import android.os.Process
 import android.os.SystemClock
 import com.core.engine.LaunchContract
+import com.core.xsys4.Xs4AuditActivity
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.engine.runtime.RuntimeModuleBindings
-import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.engine.runtime.RuntimeModuleRegistry
-import com.tyranor.next.core.game.storage.GameLibraryFacade
-import com.tyranor.next.core.game.storage.SystemNnnGameDirectory
+import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.save.GameSaveException
 import com.tyranor.next.core.game.save.GameSaveManager
-import com.tyranor.next.core.game.save.SaveImportTransaction
 import com.tyranor.next.core.game.save.SaveErrorCode
+import com.tyranor.next.core.game.save.SaveImportTransaction
+import com.tyranor.next.core.game.storage.GameLibraryFacade
+import com.tyranor.next.core.game.storage.SystemNnnGameDirectory
 import com.tyranor.runtime.systemnnn.SystemNnnHost
+import java.io.File
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
-import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 
 /** App-side lifecycle adapter. Engine runtimes and their native save writers remain unchanged. */
 object SaveSyncRuntime {
@@ -216,7 +216,7 @@ object SaveSyncRuntime {
         allowSystemNnnSaveRebind: Boolean = false,
     ): LaunchTicket? = SaveSyncLocks.session(SaveContentHash.text(game.uri)) {
         // 在目录门禁内、同步快照和宿主交接前恢复中断的交换，关闭 WebDAV 时也适用。
-        if (game.engine == EngineType.MAJIRO && expectedActiveKey.startsWith(SAVE_DIRECTORY_KEY_PREFIX)) {
+        if (requiresPhysicalSaveHandoff(game.engine) && expectedActiveKey.startsWith(SAVE_DIRECTORY_KEY_PREFIX)) {
             val destination = File(expectedActiveKey.removePrefix(SAVE_DIRECTORY_KEY_PREFIX))
             val transaction = SaveImportTransaction(destination, game.uri, physicalIdentity = true)
             try {
@@ -921,7 +921,8 @@ object SaveSyncRuntime {
 
     /**
      * Majiro and declared runtime saves require a durable marker before dispatch.
-     * For optional persistence, retain the in-memory token until failure or exit.
+     * All other managed launches return a token even when optional persistence fails.
+     * Retain that in-memory token until failure or exit.
      */
     internal fun prepareOptionalLaunchGrace(
         context: Context,
@@ -942,7 +943,7 @@ object SaveSyncRuntime {
                             game.uri, token, directoryKey, runtimeModulePackageName, runtimeSaveFingerprint,
                         )
                     }
-                    if (runtimeModulePackageName != null || game.engine == EngineType.MAJIRO) {
+                    if (requiresDurableLaunch(game.engine, runtimeModulePackageName)) {
                         prepare()
                     } else updateExternalLaunch(game, prepare)
                 } catch (cancelled: CancellationException) {

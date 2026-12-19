@@ -85,6 +85,9 @@ import com.tyranor.next.core.game.save.sync.SaveSyncLocks
 import com.tyranor.next.core.game.save.sync.SaveSyncRuntime
 import com.tyranor.next.core.game.save.sync.SaveSyncException
 import com.tyranor.next.core.game.save.sync.SaveSyncError
+import com.tyranor.next.core.game.save.sync.missingRequiredSaveKey
+import com.tyranor.next.core.game.save.sync.requiresPhysicalSaveHandoff
+import com.tyranor.next.core.game.save.sync.storagePermissionCandidate
 import com.tyranor.next.core.game.save.sync.withSaveSyncLaunchAdmission
 import com.tyranor.next.core.game.scan.EngineScanner
 import com.tyranor.next.core.game.storage.GameLibraryFacade
@@ -510,7 +513,7 @@ object EngineLauncher {
             if (module.requiresGameDirectoryPath) {
                 requestGameStorageAccess(context, game, path)?.let { return it }
                 if (path == null) return LaunchResult.Failure.GameDirUnresolved
-                if (game.engine == EngineType.MAJIRO && expectedSaveDirectoryKey == null) {
+                if (missingRequiredSaveKey(game.engine, expectedSaveDirectoryKey)) {
                     return LaunchResult.Failure.SavePreparationFailed(SaveSyncError.SAVE_UNAVAILABLE)
                 }
             }
@@ -1184,7 +1187,7 @@ object EngineLauncher {
     private fun requestGameStorageAccess(context: Context, game: ScanGame, path: String?): LaunchResult.Failure? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // 权限撤销时 isDirectory 可能失败。此处仅用系统映射请求权限，绝不把回退路径交给宿主。
-            val candidate = path ?: if (game.engine == EngineType.MAJIRO) GamePathUtils.safUriToPath(game.uri) else null
+            val candidate = storagePermissionCandidate(game.engine, path) { GamePathUtils.safUriToPath(game.uri) }
             return candidate?.let { requestAllFilesAccessIfNeeded(context, game, it) }
         }
         if (path == null && game.engine == EngineType.ETHORNELL) return null
@@ -3058,7 +3061,7 @@ object EngineLauncher {
             }
         }
 
-        if (game.engine == EngineType.MAJIRO) return GamePathUtils.resolveMajiroDirectory(context, uriText)
+        if (requiresPhysicalSaveHandoff(game.engine)) return GamePathUtils.resolveMajiroDirectory(context, uriText)
         return GamePathUtils.resolveLocalDirectory(context, uriText, allowSafOnly = game.engine == EngineType.KIRIKIRI)
     }
 }
