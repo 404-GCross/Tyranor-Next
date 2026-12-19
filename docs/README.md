@@ -14,6 +14,7 @@
 
 ## 引擎接入
 
+- [内置引擎宿主接入工程化实施计划](内置引擎宿主接入工程化实施计划.md)
 - [AVG32 / RealLive / UK2 三引擎接入方案（framebuffer 引擎组）](AVG32-RealLive-UK2引擎接入方案.md)
 - [Artemis 自动引擎识别优化计划方案](Artemis自动引擎识别优化计划方案.md)
 - [Artemis「添加基础补丁 / 添加Windows环境补丁」逆向分析](Artemis基础补丁与Windows环境补丁逆向分析.md)
