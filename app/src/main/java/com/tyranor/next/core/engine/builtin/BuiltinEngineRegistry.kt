@@ -21,7 +21,7 @@ import com.tyranor.runtime.systemnnn.PlayerActivity
 
 /** 每个内置类型只能登记一次。迁移时将对应条目从 legacy 移入 migrated。 */
 internal object BuiltinEngineRegistry {
-    val migrated = index(
+    val migrated: Map<EngineType, BuiltinEngineAdapter> = index(
         listOf(
             fvpAdapter,
             senaAdapter,
@@ -32,6 +32,11 @@ internal object BuiltinEngineRegistry {
             uk2Adapter,
             xs35Adapter,
             xs4Adapter,
+            tyranoAdapter,
+            vnAdapter,
+            webOtherAdapter,
+            rpgMvAdapter,
+            rpgMzAdapter,
         ),
     )
 
@@ -49,11 +54,6 @@ internal object BuiltinEngineRegistry {
                     ),
                 ),
                 artemis(),
-                web(EngineType.TYRANO, "Tyrano"),
-                web(EngineType.VN, "VN"),
-                web(EngineType.WEB_OTHER, "WebOther"),
-                web(EngineType.RPG_MV, "RPG", EngineSettingsStore.RPG_MV_V1, EngineSettingsStore.RPG_MV_V2),
-                web(EngineType.RPG_MZ, "RMMZ", EngineSettingsStore.RPG_MZ_V2),
                 fixed(EngineType.ETHORNELL, EthornellActivity::class.java, NativeRuntimePack.PACK_ETHORNELL),
                 fixed(EngineType.CMVS, CmvsActivity::class.java, NativeRuntimePack.PACK_CMVS),
                 fixed(EngineType.SYSTEMNNN, PlayerActivity::class.java, NativeRuntimePack.PACK_SYSTEMNNN),
@@ -108,13 +108,6 @@ internal object BuiltinEngineRegistry {
         }
         return BuiltinEngineAdapter(EngineType.ARTEMIS, variants.getValue(ArtemisVersion.V1.id), variants)
     }
-
-    private fun web(engine: EngineType, type: String, vararg dedicatedVersions: String) =
-        BuiltinEngineAdapter(
-            engine,
-            BuiltinLaunchPlan(TyranoActivity::class.java, discriminator = type),
-            dedicatedVersions.associateWith { BuiltinLaunchPlan(RpgMakerActivity::class.java, discriminator = type) },
-        )
 
     enum class Role { GAME, AUDIT, MANUAL, VIDEO }
 

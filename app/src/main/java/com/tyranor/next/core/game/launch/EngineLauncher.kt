@@ -18,12 +18,8 @@ import com.akira.tyranoemu.remote.ArtemisActivityClean
 import com.akira.tyranoemu.remote.Kirikiroid134
 import com.akira.tyranoemu.remote.Kirikiroid139
 import com.core.cmvs.CmvsActivity
-import com.core.diagnostics.DiagnosticCode
-import com.core.diagnostics.DiagnosticContext
 import com.core.diagnostics.DiagnosticDetails
 import com.core.diagnostics.DiagnosticSeverity
-import com.core.diagnostics.DiagnosticSource
-import com.core.diagnostics.Diagnostics
 import com.core.engine.ArtemisVersion
 import com.core.engine.EngineSessionRegistry
 import com.core.engine.KrkrStartupDialogPolicy
@@ -34,7 +30,6 @@ import com.tyranor.next.core.engine.external.EmulatorTarget as ExternalEmulatorT
 import com.core.krkrsdl3.Krkrsdl3Activity
 import com.core.nativeplugin.NativePluginConstants
 import com.core.nativeplugin.NativeRuntimePack
-import com.core.rpgmaker.RpgMakerActivity
 import com.core.tyrano.TyranoActivity
 import com.core.xsys4.Xs4AuditActivity
 import com.core.xsys4.Xs4Entry
@@ -124,7 +119,6 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object EngineLauncher {
     private const val TAG = "EngineLauncher"
-    private val HOST_REPLACED = DiagnosticCode("APP_HOST_REPLACED", DiagnosticSource.APP, "LAUNCH", "EXIT", DiagnosticSeverity.INFO)
     private const val KR_LEGACY_PATCH_MARKER = "// TYRANOR_NEXT_KRKR_LEGACY_PATCH_V1"
     private const val KR_FBF_STEAM_STUB_MARKER = "// TYRANOR_NEXT_FBF_STEAM_STUB_V1"
 
@@ -664,8 +658,10 @@ object EngineLauncher {
             cmvsToken = cmvsToken,
             onDispatched = onDispatched,
             buildIntent = {
+                val adapter = BuiltinEngineRegistry.migrated[game.engine]
+                adapter?.beforeBuild(context, game, path, settings)
                 val intent = buildIntent(context, game.engine, path, game, patchChoice, krSafMirror, settings)
-                BuiltinEngineRegistry.migrated[game.engine]?.beforeDispatch(context, game, path, settings)
+                adapter?.beforeDispatch(context, game, path, settings)
                 intent
             },
             classifyFailure = { error ->
@@ -1104,7 +1100,7 @@ object EngineLauncher {
         }
     }
 
-    /** 目录等价判定：优先 canonicalPath，失败退回字符串比较（与 stopOppositeRpgHost 同策略）。 */
+    /** 目录等价判定：优先 canonicalPath，失败退回字符串比较。 */
     private fun samePath(a: String, b: String): Boolean = try {
         File(a).canonicalPath == File(b).canonicalPath
     } catch (_: Throwable) {
@@ -1297,14 +1293,13 @@ object EngineLauncher {
             EngineType.KIRIKIRI ->
                 buildKirikiriIntent(context, path, game, krSafMirror, settings)
 
+            EngineType.ARTEMIS -> buildArtemisIntent(context, path, game, patchChoice, settings)
+
             EngineType.TYRANO,
             EngineType.RPG_MV,
             EngineType.RPG_MZ,
             EngineType.VN,
-            EngineType.WEB_OTHER -> buildWebIntent(context, path, game, settings)
-
-            EngineType.ARTEMIS -> buildArtemisIntent(context, path, game, patchChoice, settings)
-
+            EngineType.WEB_OTHER,
             EngineType.SIGLUS,
             EngineType.REALLIVE,
             EngineType.AVG32,
@@ -1968,115 +1963,6 @@ object EngineLauncher {
 
     private fun artemisActivityAndLib(version: String): Pair<Class<*>, String> =
         (ArtemisVersion.requested(version) ?: ArtemisVersion.V1).let { it.activityClass to it.engineLibraryName }
-
-    private fun buildWebIntent(
-        context: Context,
-        path: String,
-        game: ScanGame,
-        settings: ResolvedEngineSettings,
-    ): Intent {
-        // Tyrano 与 RPG Maker Web 共用同一组 WebView 宿主设置。
-        val scoped = settings.webScopedSaveDir
-        val rpgMakerModEnabled = settings.rpgMakerModEnabled
-        val scopedSaveRoot = if (scoped) {
-            context.getExternalFilesDir(null)?.let { external ->
-                File(File(File(external, "save"), "tyrano"), GamePathUtils.safeSaveName(path)).absolutePath
-            }
-        } else {
-            null
-        }
-        // v1/v2 由独立 rpgmaker 运行时（:rpgmaker 进程）承载；v0 与 MZ v1（占位版本）
-        // 沿用原 tyrano 宿主的 v0 链路，不传版本 extras，行为与历史版本完全一致。
-        // 版本/legacy 读取仅在 RPG 会话进行，Tyrano/VN/WebOther 启动路径零新增开销。
-        val rpgSession = game.engine == EngineType.RPG_MV || game.engine == EngineType.RPG_MZ
-        val rpgMakerVersion = when (game.engine) {
-            EngineType.RPG_MV -> settings.rpgMvVersion
-            EngineType.RPG_MZ -> settings.rpgMzVersion
-            else -> null
-        }
-        val rpgLegacyRenderer = if (rpgSession) settings.rpgLegacyRenderer else false
-        val useRpgMakerRuntime = when (game.engine) {
-            EngineType.RPG_MV -> rpgMakerVersion == EngineSettingsStore.RPG_MV_V1 ||
-                rpgMakerVersion == EngineSettingsStore.RPG_MV_V2
-            EngineType.RPG_MZ -> rpgMakerVersion == EngineSettingsStore.RPG_MZ_V2
-            else -> false
-        }
-        if (rpgSession) {
-            // 与宿主侧 resolveGameDir 同型归一：目录（游戏路径为文件时取其父目录）
-            val sessionGameDir = File(path).let { f -> (if (f.isFile) f.parentFile else f)?.absolutePath }
-            stopOppositeRpgHost(context, useRpgMakerRuntime, sessionGameDir)
-        }
-        val target = if (useRpgMakerRuntime) RpgMakerActivity::class.java else TyranoActivity::class.java
-        return Intent(context, target).apply {
-            putExtra(LaunchContract.PATH, path)
-            putExtra(LaunchContract.GAME_PATH, path)
-            putExtra(LaunchContract.PROJECT_ROOT, path)
-            putExtra(LaunchContract.GAME_DIR, path)
-            putExtra(LaunchContract.ROOT_URI, game.uri)
-            putExtra(LaunchContract.LAUNCH_TARGET, game.launchTarget)
-            val webType = when (game.engine) {
-                EngineType.RPG_MV -> "RPG"
-                EngineType.RPG_MZ -> "RMMZ"
-                EngineType.VN -> "VN"
-                EngineType.WEB_OTHER -> "WebOther"
-                else -> "Tyrano"
-            }
-            putExtra(LaunchContract.TYPE, webType)
-            putExtra(LaunchContract.LAUNCH_MODE, "internal.${webType.lowercase()}")
-            // Tyrano / WebOther / VN：固定端口（WebView 存储按 origin 隔离，随机会丢存档）
-            if (game.engine == EngineType.TYRANO || game.engine == EngineType.WEB_OTHER || game.engine == EngineType.VN) {
-                putExtra(LaunchContract.WEB_SHELL_PORT, settings.webShellPort)
-            }
-            putExtra(LaunchContract.SCOPED_SAVE_DIR, scoped)
-            scopedSaveRoot?.let { putExtra(LaunchContract.SCOPED_SAVE_ROOT, it) }
-            putExtra(LaunchContract.WEB_EXTERNAL_NETWORK, settings.webExternalNetwork)
-            putExtra(LaunchContract.RPG_MAKER_MOD_ENABLED, rpgMakerModEnabled)
-            putExtra(LaunchContract.RPG_MAKER_MOD_GAME_ID, game.uri)
-            if (useRpgMakerRuntime) {
-                rpgMakerVersion?.let { putExtra(LaunchContract.RPG_MAKER_VERSION, it) }
-                putExtra(LaunchContract.RPG_LEGACY_RENDERER, rpgLegacyRenderer)
-                // MV v2 与 MZ v2：Steam 客户端兼容（v1 无真 fs 桥、v0 走 TyranoActivity，均不注入）
-                putExtra(LaunchContract.RPG_STEAM_COMPAT, settings.rpgSteamCompat)
-                // MZ 专有：Effekseer 闸门与音频流式解码。MV 会话不下发，宿主按缺省值与
-                // 引擎类型门控（见 RpgMakerActivity 的 RPG_EFFEKSEER_MODE 读取）。
-                if (game.engine == EngineType.RPG_MZ) {
-                    putExtra(LaunchContract.RPG_EFFEKSEER_MODE, settings.rpgEffekseerMode)
-                    putExtra(LaunchContract.RPG_AUDIO_STREAMING, settings.rpgAudioStreaming)
-                }
-            }
-        }
-    }
-
-    /**
-     * 仅当会话登记表显示另一宿主正运行【同一游戏】时才回收对方进程（PR review 意见：
-     * 按进程后缀终止会误杀后台无关的 Tyrano/RPG 会话并可能丢失未存档进度）。
-     * 会话登记由各宿主 onCreate/onDestroy 经 EngineSessionRegistry 维护（跨进程文件，
-     * 主进程读取始终为最新值）；getRunningAppProcesses 仅返回本应用（同 uid）进程。
-     */
-    private fun stopOppositeRpgHost(context: Context, targetIsRpgMaker: Boolean, sessionGameDir: String?) {
-        if (sessionGameDir.isNullOrBlank()) return
-        val oppositeHost = if (targetIsRpgMaker) EngineSessionRegistry.HOST_TYRANO else EngineSessionRegistry.HOST_RPGMAKER
-        val registered = EngineSessionRegistry.currentGame(context, oppositeHost) ?: return
-        val matches = try {
-            File(registered).canonicalPath == File(sessionGameDir).canonicalPath
-        } catch (_: Throwable) {
-            registered == sessionGameDir
-        }
-        if (!matches) return
-        val oppositeSuffix = if (targetIsRpgMaker) ":tyrano" else ":rpgmaker"
-        runCatching {
-            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            am?.runningAppProcesses
-                ?.filter { it.processName.endsWith(oppositeSuffix) }
-                ?.forEach { processInfo ->
-                    runCatching {
-                        Diagnostics.record(HOST_REPLACED, DiagnosticContext(engine = oppositeSuffix.drop(1).uppercase()),
-                            DiagnosticDetails(status = processInfo.pid))
-                        android.os.Process.killProcess(processInfo.pid)
-                    }
-                }
-        }
-    }
 
     /** 单游戏手动补丁结果（UI 层映射本地化文案）。 */
     enum class ArtemisManualPatchResult { SUCCESS, FAILED, GAME_DIR_UNRESOLVED, PERMISSION_REQUIRED }

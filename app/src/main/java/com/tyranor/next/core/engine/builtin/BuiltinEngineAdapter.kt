@@ -27,6 +27,17 @@ internal open class BuiltinEngineAdapter(
         request: BuiltinPrepareRequest = BuiltinPrepareRequest(),
     ): LaunchResult.Failure? = null
 
+    /** 构建 Intent 前的副作用钩子：由启动编排在真正构建之前调用，默认无操作。 */
+    open fun beforeBuild(context: Context, game: ScanGame, path: String, settings: ResolvedEngineSettings) = Unit
+
+    /** 构建本次内置启动 Intent；固定宿主与共享 Web 宿主各自实现。 */
+    open fun buildIntent(
+        context: Context,
+        path: String,
+        game: ScanGame,
+        settings: ResolvedEngineSettings,
+    ): Intent = error("${engine.displayName} does not build built-in launch intents")
+
     /** 分发前副作用钩子：由启动编排在 Intent 构建成功之后、真正分发之前调用，默认无操作。 */
     open fun beforeDispatch(context: Context, game: ScanGame, path: String, settings: ResolvedEngineSettings) = Unit
 }
@@ -64,6 +75,6 @@ internal class FixedHostAdapter(
         beforeDispatchAction(context, game, path, settings)
     }
 
-    fun buildIntent(context: Context, path: String, game: ScanGame, settings: ResolvedEngineSettings): Intent =
+    override fun buildIntent(context: Context, path: String, game: ScanGame, settings: ResolvedEngineSettings): Intent =
         write(context, game, path, settings, Intent(context, resolve().activity))
 }
