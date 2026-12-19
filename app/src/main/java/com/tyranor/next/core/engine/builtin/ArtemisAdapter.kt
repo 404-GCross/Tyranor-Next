@@ -24,7 +24,7 @@ import com.tyranor.next.core.settings.GraphicsFamily
 import com.tyranor.next.core.settings.ResolvedEngineSettings
 import com.tyranor.next.core.unpack.ArtemisPfsUnpacker
 
-private const val TAG = "EngineLauncher" // 沿用旧内联分支日志标签
+private const val TAG = "ArtemisAdapter"
 
 private val ARTEMIS_DEFAULT_FALLBACK_CHAIN = listOf(
     EngineSettingsStore.ART_ENGINE_V2,
@@ -57,13 +57,15 @@ internal class ArtemisAdapter : BuiltinEngineAdapter(
     artemisVariants.getValue(ArtemisVersion.V1.id),
     artemisVariants,
 ) {
+    /** 纯 Intent 构造入口（不执行补丁、Android 设置写入与历史记忆查询）；真实启动走 [buildDispatchIntent]。 */
     override fun buildIntent(
         context: Context,
         path: String,
         game: ScanGame,
         settings: ResolvedEngineSettings,
-    ): Intent = buildArtemisDispatchIntent(context, path, game, settings, patchChoice = null, prepare = false).intent
-        ?: throw ArtemisSettingsUnavailableException()
+    ): Intent = requireNotNull(
+        buildArtemisDispatchIntent(context, path, game, settings, patchChoice = null, prepare = false).intent,
+    ) { "Artemis dispatch intent missing" }
 
     override suspend fun buildDispatchIntent(
         context: Context,
@@ -89,7 +91,7 @@ internal class ArtemisAdapter : BuiltinEngineAdapter(
         if (isArtemisCleanKernel(settings.artKernel)) {
             return BuiltinDispatchIntent(intent = buildArtemisCleanIntent(context, path, game))
         }
-        // 版本/补丁策略的覆盖值已在解析器内走白名单，非法持久化值回退全局（P0-3）
+        // 版本/补丁策略的覆盖值已在解析器内走白名单，非法持久化值回退全局。
         var version = settings.artVersion
         var autoPatch = settings.artAutoPatch
         val androidSettings = ArtemisPfsUnpacker.AndroidSettings(
@@ -116,7 +118,7 @@ internal class ArtemisAdapter : BuiltinEngineAdapter(
         var fallbackVersions = listOf(version)
         var planReason = "manual"
         if (auto) {
-            // 自动识别缓存（迁移方案阶段 5）：优先命中 DB 记忆（含引擎子进程经 prefs 写回的
+            // 自动识别缓存：优先命中 DB 记忆（含引擎子进程经 prefs 写回的
             // 成功版本，consume-and-clear 归一）；指纹变化即失效，重走特征识别。
             val pathHash = Integer.toHexString(path.hashCode())
             val fingerprint = if (prepare) GameDirFingerprint.compute(path) else null
@@ -146,7 +148,7 @@ internal class ArtemisAdapter : BuiltinEngineAdapter(
                 }
             }
         }
-        // 归一/过滤与宿主 ArtemisVersion.find 同一口径：旧库残留的已删除版本 id（3/4/5）或
+        // 归一/过滤与宿主 ArtemisVersion.find 同一口径：历史配置残留的已删除版本 id（3/4/5）或
         // legacy id 先归一到可用版本，候选链按当前可用集合过滤后再定位 index。
         val selection = selectArtemisDispatch(version, fallbackVersions)
         return BuiltinDispatchIntent(
@@ -194,12 +196,6 @@ internal class ArtemisAdapter : BuiltinEngineAdapter(
     }
 }
 
-/**
- * 迁移后的 Artemis 内部异常：同步 [ArtemisAdapter.buildIntent] 无法构造 Intent 时抛出；
- * 启动分发路径返回 [BuiltinDispatchIntent.failure]，由启动编排映射为
- * `LaunchResult.Failure.ArtemisSettingsUnavailable`。
- */
-internal class ArtemisSettingsUnavailableException : Exception()
 
 /** 官方内核携带滤镜请求，不通过增强选项隐式改写版本或回退链。 */
 private fun Intent.putArtemisGraphicsSettings(settings: ResolvedEngineSettings, version: String) {

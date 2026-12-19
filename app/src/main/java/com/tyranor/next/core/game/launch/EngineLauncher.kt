@@ -29,7 +29,6 @@ import com.core.xsys4.Xs4Entry
 import com.tyranor.next.core.engine.graphics.putDisabledGraphicsRequest
 import com.tyranor.next.core.engine.graphics.putGraphicsPolicyExtras
 import com.tyranor.next.core.engine.EngineType
-import com.tyranor.next.core.engine.builtin.ArtemisSettingsUnavailableException
 import com.tyranor.next.core.engine.builtin.BuiltinEngineRegistry
 import com.tyranor.next.core.engine.builtin.BuiltinPrepareRequest
 import com.tyranor.next.core.engine.builtin.BuiltinPrepareResult
@@ -579,7 +578,7 @@ object EngineLauncher {
         }
         // 阻塞准备（镜像/overlay/PFS）完成后进入内置分发：取消检查、运行库准备、Intent 共享附加、
         // 启动前取消检查与 CMVS 回查由 BuiltinLaunchCoordinator 统一按原顺序执行。
-        // Artemis 的补丁/Android 设置/版本选择由 artemisAdapter.buildDispatchIntent 在原构建时点执行。
+        // Artemis 的补丁/Android 设置/版本选择由适配器 buildDispatchIntent 在原构建时点执行。
         return dispatchBuiltinLaunch(
             context = context,
             game = game,
@@ -600,13 +599,7 @@ object EngineLauncher {
                 }
                 built
             },
-            classifyFailure = { error ->
-                if (error is ArtemisSettingsUnavailableException) {
-                    LaunchResult.Failure.ArtemisSettingsUnavailable
-                } else {
-                    LaunchResult.Failure.StartFailed(error.message)
-                }
-            },
+            classifyFailure = { error -> LaunchResult.Failure.StartFailed(error.message) },
             complete = { dispatched -> completeLaunch(context, game, dispatched) },
         )
     }

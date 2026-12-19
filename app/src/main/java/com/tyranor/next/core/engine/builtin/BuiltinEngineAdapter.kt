@@ -62,7 +62,13 @@ internal open class BuiltinEngineAdapter(
 internal data class BuiltinDispatchIntent(
     val intent: Intent? = null,
     val failure: LaunchResult.Failure? = null,
-)
+) {
+    init {
+        require((intent == null) != (failure == null)) {
+            "BuiltinDispatchIntent requires exactly one of intent or failure"
+        }
+    }
+}
 
 /** 分发前置准备结果：可返回中止启动的类型化失败，或本次尝试专用的 CMVS 令牌 / KR SAF 镜像产物。 */
 internal data class BuiltinPrepareResult(
