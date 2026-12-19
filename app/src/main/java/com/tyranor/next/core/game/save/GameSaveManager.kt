@@ -1371,6 +1371,7 @@ class GameSaveManager(private val context: Context) {
             (RpgSaveFormat.isRpgWebEngine(engine) &&
                 (lower == RpgSaveFormat.ORIGINAL_DIR || lower == RpgSaveSync.DELETED_DIR)) ||
             isTransientTmpName(lower) ||
+            isMajiroTemporary(engine, lower) ||
             (engine == EngineType.AGE && isAgeHostEntry(name)) ||
             (engine == EngineType.SHIINARIO && isShiinaRioHostEntry(name)) ||
             (engine == EngineType.ARTEMIS && isArtemisResourceName(name)) ||
@@ -1424,6 +1425,9 @@ class GameSaveManager(private val context: Context) {
     }
 
     companion object {
+        internal fun isMajiroTemporary(engine: EngineType, lower: String): Boolean =
+            engine == EngineType.MAJIRO && lower.startsWith('.') && lower.endsWith(".tmp")
+
         /** Only the admitted active directory may be deleted, never an inactive sibling/root. */
         internal fun appDataCleanupTarget(guardedDirectory: File?, candidate: File, appRoots: List<File>): File? {
             val guarded = guardedDirectory?.canonicalFile ?: return null
@@ -1981,8 +1985,11 @@ class GameSaveManager(private val context: Context) {
          */
         internal fun unwrapOuterDirs(extracted: File, engine: EngineType): File {
             if (engine == EngineType.MAJIRO) {
-                return extracted.listFiles()?.singleOrNull()
-                    ?.takeIf { it.isDirectory && it.name.equals("savedata", ignoreCase = true) } ?: extracted
+                fun onlyDirectory(parent: File): File? = parent.listFiles()?.singleOrNull()
+                    ?.takeIf { !java.nio.file.Files.isSymbolicLink(it.toPath()) && it.isDirectory }
+                val outer = onlyDirectory(extracted) ?: return extracted
+                if (outer.name.equals("savedata", ignoreCase = true)) return outer
+                return onlyDirectory(outer)?.takeIf { it.name.equals("savedata", ignoreCase = true) } ?: extracted
             }
             if (engine == EngineType.SHIINARIO) {
                 // 手工压缩 scn 时可能多一层包装。无方案目录的平铺档不能确定恢复目标。

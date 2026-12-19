@@ -143,6 +143,30 @@ class MajiroSaveLocationTest {
     }
 
     @Test
+    fun excludesOnlyHiddenTemporaryFilesForMajiro() {
+        for (name in listOf(".slot.123.2.tmp", ".tyn-probe-uuid.tmp", ".slot.migrate.uuid.tmp")) {
+            for (engine in EngineType.entries) {
+                assertEquals(engine == EngineType.MAJIRO, GameSaveManager.isMajiroTemporary(engine, name))
+            }
+        }
+        for (name in listOf("slot.tmp", ".slot.sav", ".game.tmp.dat")) {
+            assertFalse(GameSaveManager.isMajiroTemporary(EngineType.MAJIRO, name))
+        }
+    }
+
+    @Test
+    fun acceptsOnlyAnUnambiguousExtraPcDirectory() {
+        val zip = temporaryFolder.newFolder("wrapped")
+        val game = zip.resolve("GameName").apply { mkdir() }
+        val saves = game.resolve("SaveData").apply { mkdir() }
+        saves.resolve("slot.sav").writeText("slot")
+        assertEquals(saves, GameSaveManager.unwrapOuterDirs(zip, EngineType.MAJIRO))
+        assertEquals(zip, GameSaveManager.unwrapOuterDirs(zip, EngineType.AGE))
+        game.resolve("readme.txt").writeText("manual")
+        assertEquals(zip, GameSaveManager.unwrapOuterDirs(zip, EngineType.MAJIRO))
+    }
+
+    @Test
     fun acceptsOnePcWrapperAndKeepsFlatExports() {
         val root = temporaryFolder.newFolder("zip")
         val saves = root.resolve("SaveData").apply { mkdir() }
