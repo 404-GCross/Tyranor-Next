@@ -180,6 +180,7 @@ object EngineLauncher {
         EngineType.SHIINARIO,
         EngineType.AGE,
         EngineType.MINORI,
+        EngineType.MAJIRO,
         // YURIS 走外置宿主；CatSystem2 / PC 仍经外置 Winlator（GAL 分组），引擎页条目点击进入引擎专属弹窗
         EngineType.YURIS,
         EngineType.CATSYSTEM2,
@@ -1463,6 +1464,7 @@ object EngineLauncher {
             EngineType.SHIINARIO,
             EngineType.AGE,
             EngineType.MINORI,
+            EngineType.MAJIRO,
             EngineType.YURIS -> error("${engine.displayName} is handled by external engine launcher")
 
             EngineType.RUNTIME_MODULE -> error("${engine.displayName} is handled by RuntimeModuleLauncher")

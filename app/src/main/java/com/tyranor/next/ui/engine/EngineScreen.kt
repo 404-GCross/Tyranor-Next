@@ -1079,7 +1079,7 @@ private fun engineIconRes(engine: EngineType): Int = when (engine) {
     EngineType.PSP -> R.drawable.ic_engine_card_psp
     EngineType.NINTENDO_SWITCH -> R.drawable.ic_engine_card_switch
     EngineType.GODOT3, EngineType.GODOT4 -> R.drawable.ic_engine_card_godot
-    EngineType.ANDROID_APP, EngineType.RUNTIME_MODULE, EngineType.UNKNOWN -> R.drawable.ic_engine_icon
+    EngineType.MAJIRO, EngineType.ANDROID_APP, EngineType.RUNTIME_MODULE, EngineType.UNKNOWN -> R.drawable.ic_engine_icon
 }
 
 /** 引擎页顶部分页（顺序即展示顺序）：GAL / RPGM / 主机 / 网页。 */
@@ -1152,7 +1152,7 @@ private fun engineTabOf(engine: EngineType): EngineTab = when (engine) {
     EngineType.REALLIVE, EngineType.AVG32, EngineType.XSYS35, EngineType.XSYS4, EngineType.UK2, EngineType.FVP,
     EngineType.ETHORNELL, EngineType.CMVS, EngineType.SYSTEMNNN,
     EngineType.SOFTPAL,
-    EngineType.RENPY, EngineType.YURIS, EngineType.CATSYSTEM2, EngineType.IMPACTO, EngineType.SHIINARIO, EngineType.AGE, EngineType.MINORI -> EngineTab.GAL
+    EngineType.RENPY, EngineType.YURIS, EngineType.CATSYSTEM2, EngineType.IMPACTO, EngineType.SHIINARIO, EngineType.AGE, EngineType.MINORI, EngineType.MAJIRO -> EngineTab.GAL
     // PC（手动添加，经 Winlator 运行）与主机模拟器同属「主机」分类
     EngineType.PSP, EngineType.NINTENDO_SWITCH, EngineType.PC,
     EngineType.GODOT3, EngineType.GODOT4 -> EngineTab.CONSOLE

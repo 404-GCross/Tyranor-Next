@@ -1007,8 +1007,11 @@
     <string name="engine_settings_shiinario_follow_app">跟随应用语言</string>
     <string name="external_age_module_name">AGE</string>
     <string name="external_minori_module_name">Minori</string>
+    <string name="external_majiro_module_name">Majiro</string>
     <string name="engine_settings_minori_title">Minori 引擎设置</string>
+    <string name="engine_settings_majiro_title">Majiro 引擎设置</string>
     <string name="engine_settings_minori_card">Minori 外置模块</string>
+    <string name="engine_settings_majiro_card">Majiro 外置模块</string>
     <string name="engine_settings_minori_runtime">游戏设置</string>
     <string name="engine_settings_minori_follow_game">跟随游戏内设置</string>
     <string name="engine_settings_minori_restore_follow_game">恢复跟随游戏内设置</string>

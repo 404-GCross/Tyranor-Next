@@ -1095,7 +1095,11 @@ object EngineScanner {
             childrenOf = { it.listFiles().asIterable() },
             headOf = { file ->
                 try {
-                    context.contentResolver.openInputStream(file.uri)?.use { EthornellArchiveProbe.readHead(it) }
+                    context.contentResolver.openInputStream(file.uri)?.use {
+                        if (file.name.orEmpty().endsWith(".arc", true)) {
+                            EthornellArchiveProbe.readHead(it, MajiroArcProbe.HEADER_SIZE)
+                        } else EthornellArchiveProbe.readHead(it)
+                    }
                 } catch (cancelled: java.util.concurrent.CancellationException) {
                     throw cancelled
                 } catch (_: java.io.IOException) {
@@ -1154,6 +1158,7 @@ object EngineScanner {
             isDirectory = { it.isDirectory },
             childrenOf = { session.children(it).asIterable() },
             headOf = { session.readHead(it) },
+            arcHeadOf = { session.readHead(it, MajiroArcProbe.HEADER_SIZE) },
             sizeOf = { it.length() },
             seenArchiveKind = { file -> SeenArchiveProbe.detect(file.length(), file::inputStream) },
             shiinaRioCatalog = session.shiinaRioCatalog,
@@ -1182,6 +1187,7 @@ object EngineScanner {
             isDirectory = { it.isDirectory },
             childrenOf = session::children,
             headOf = session::readHead,
+            arcHeadOf = { session.readHead(it, MajiroArcProbe.HEADER_SIZE) },
             sizeOf = { it.size },
             lengthUpTo = session::readableLength,
             seenArchiveKind = session::detectSeenArchive,
@@ -1222,6 +1228,7 @@ object EngineScanner {
         seenArchiveKind: (T) -> EngineType? = { null },
         shiinaRioCatalog: ShiinaRioGameCatalog = ShiinaRioGameCatalog.EMPTY,
         ageCatalog: AgeGameCatalog = AgeGameCatalog.BUILTIN,
+        arcHeadOf: (T) -> ByteArray? = headOf,
     ): Detection {
 
         val xp3Files = mutableListOf<String>()
@@ -1321,6 +1328,8 @@ object EngineScanner {
         val shiinaRioTargetNames = mutableListOf<String>()
         var sys4IniNode: T? = null
         var hasAgeAlf = false
+        var hasMajiroStart = false
+        val majiroArchives = mutableListOf<T>()
         val minoriCorePazNodes = mutableMapOf<String, MutableList<T>>()
         // Impacto 按精确大小写匹配条目名（上游 Android 路径区分大小写），故另存原名：根目录条目名，
         // 以及识别规则里出现的子目录（如 Windows／Steam 版的 `data/`、`USRDIR/`）里的文件，记为 `目录名/文件名`
@@ -1430,6 +1439,8 @@ object EngineScanner {
                 return
             }
             if (rel.isEmpty()) {
+                if (lower == "start.mjo") hasMajiroStart = true
+                if (lower.endsWith(".arc")) majiroArchives.add(entry)
                 if (lower == "rio.ini") hasRioIni = true
                 if (lower.endsWith(".war")) shiinaRioArchives.add(entry)
                 if (ShiinaRioGameCatalog.isLaunchTarget(nameOf(entry))) shiinaRioTargetNames.add(nameOf(entry))
@@ -1748,6 +1759,10 @@ object EngineScanner {
         // Minori：与 AGE 同理，先算出结果作为网页类判定的护栏（汉化版常附带网页说明），最终返回仍排在所有既有引擎之后。
         val isMinori = MinoriPazProbe.isValidMinoriDirectory(minoriCorePazNodes, headOf, sizeOf, lengthUpTo)
         // Flash 包装目录：根目录 index.html/htm + 叶子目录（无子目录）+ 唯一顶层 SWF。
+        // 只在需要消歧网页附件或专用引擎均未命中时读取 ARC，首个匹配即停止。
+        val isMajiro by lazy(LazyThreadSafetyMode.NONE) {
+            hasMajiroStart || majiroArchives.any { MajiroArcProbe.matches(arcHeadOf(it)) }
+        }
         // 必须排在通用 hasIndex -> WEB_OTHER 之前，但不得覆盖 Tyrano/RPGM/VN/Node 等既有判定，
         // 也不得抢走其后才判定的 KRKR/ONS/XSYS4/AGE 或 PSP/Switch ROM：
         // - 无根 index 的散装 SWF 由 romGamesForSaf/romGamesForFile 按文件入库；
@@ -1760,7 +1775,7 @@ object EngineScanner {
             hasRootIndex && !hasChildDirectory && swfCount == 1 && ruffleSwf != null &&
             !hasTyranoDir && !hasRpgMvCore && !hasRpgMzCore && !hasVnData && !hasAppAsar &&
             xp3Files.isEmpty() && !hasStartupTjs && !hasConfigTjs &&
-            !hasOnsScript && !hasOnsArchive && !isSystem4 && ageDetection == null && !isMinori && !hasConsoleRomChild
+            !hasOnsScript && !hasOnsArchive && !isSystem4 && ageDetection == null && !isMinori && !hasConsoleRomChild && !isMajiro
         ) {
             return Detection(EngineType.RUFFLE, 88, ruffleSwf, RUFFLE_MODULE_ALIAS)
         }
@@ -1772,7 +1787,7 @@ object EngineScanner {
             val launchTarget = shiinaRioCatalog.launchTargetFor(shiinaRioTargetNames) ?: LAUNCH_TARGET_GAME_DIR
             return Detection(EngineType.SHIINARIO, 95, launchTarget, SHIINARIO_MODULE_ALIAS)
         }
-        if (hasIndex && !hasSystemNnnEntry && ageDetection == null && !isMinori) {
+        if (hasIndex && !hasSystemNnnEntry && ageDetection == null && !isMinori && !isMajiro) {
             return Detection(EngineType.WEB_OTHER, 70, LAUNCH_TARGET_GAME_DIR)
         }
         if (xp3Files.isNotEmpty() || hasStartupTjs || hasConfigTjs) {
@@ -1851,6 +1866,9 @@ object EngineScanner {
         // 要求根目录含 scr.paz 且至少 2 个伴生核心包与它通过同一种 PAZ（v1+ / v0）头部校验。
         if (isMinori) {
             return Detection(EngineType.MINORI, 95, LAUNCH_TARGET_GAME_DIR, MINORI_MODULE_ALIAS)
+        }
+        if (isMajiro) {
+            return Detection(EngineType.MAJIRO, 95, LAUNCH_TARGET_GAME_DIR, "internal.majiro")
         }
         return UNKNOWN_DETECTION
     }

@@ -35,12 +35,13 @@ internal fun requiresExternalSaveExitConfirmation(
 ): Boolean = engine == EngineType.YURIS ||
     engine == EngineType.EASYRPG ||
     engine == EngineType.AGE ||
+    engine == EngineType.MAJIRO ||
     engine == EngineType.SHIINARIO ||
     (engine == EngineType.RENPY && sdkInt >= Build.VERSION_CODES.R)
 
 /** 首次启动可写入旧存档，关闭 WebDAV 也要按实际目录保护外置交接。 */
 internal fun migratesSavesOnExternalLaunch(engine: EngineType): Boolean =
-    engine == EngineType.AGE || engine == EngineType.SHIINARIO
+    engine == EngineType.AGE || engine == EngineType.SHIINARIO || engine == EngineType.MAJIRO
 
 /** Launch admission and whole-library sync only manage engines with a usable save interface. */
 internal fun supportsManagedSave(engine: EngineType, sdkInt: Int = Build.VERSION.SDK_INT): Boolean =

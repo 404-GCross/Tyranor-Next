@@ -10,6 +10,7 @@ import com.core.nativeplugin.NativeRuntimePack
 import com.tyranor.next.R
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.engine.external.AgeExternalEngineModule
+import com.tyranor.next.core.engine.external.MajiroExternalEngineModule
 import com.tyranor.next.core.engine.external.ShiinaRioExternalEngineModule
 import com.tyranor.next.core.engine.external.ShiinaRioHostContract
 import com.tyranor.next.core.game.launch.CmvsLaunchFiles
@@ -238,6 +239,9 @@ class GameSaveManager(private val context: Context) {
         if (game.engine == EngineType.SHIINARIO) {
             return shiinaRioSaveLocation(resolveGameDirectory(game)?.let(::File), ::checkedSyncDirectory)
         }
+        if (game.engine == EngineType.MAJIRO) {
+            return majiroSaveLocation(resolveGameDirectory(game)?.let(::File), ::checkedSyncDirectory)
+        }
         // Android 11+ Ren'Py modules write to <game root>/saves, including removable storage.
         // Older systems may redirect to the module's private directory, which we do not manage.
         if (game.engine == EngineType.RENPY) {
@@ -346,8 +350,8 @@ class GameSaveManager(private val context: Context) {
                 }
             }
             EngineType.VN, EngineType.WEB_OTHER, EngineType.RPGMAKER,
-            // AGE、ShiinaRio 和 Ren'Py 在前面解析外置宿主的游戏内存档。
-            EngineType.AGE, EngineType.SHIINARIO,
+            // AGE、ShiinaRio、Majiro 和 Ren'Py 在前面解析外置宿主的游戏内存档。
+            EngineType.AGE, EngineType.SHIINARIO, EngineType.MAJIRO,
             EngineType.RENPY,
             // RUFFLE 在函数开头已提前返回（外置模块无 App 可管理的文件存档接口），此分支仅为 when 完备性
             EngineType.RUFFLE, EngineType.GODOT3, EngineType.GODOT4,
@@ -513,7 +517,7 @@ class GameSaveManager(private val context: Context) {
         expectedDirectory: File? = null,
     ): List<File> {
         val resolved = location.directory ?: return emptyList()
-        val strictPaths = strict || engine == EngineType.AGE || engine == EngineType.SHIINARIO
+        val strictPaths = strict || engine == EngineType.AGE || engine == EngineType.SHIINARIO || engine == EngineType.MAJIRO
         val directory = if (strictPaths) checkedSyncDirectory(resolved) else resolved
         if (expectedDirectory != null && directory != checkedSyncDirectory(expectedDirectory)) {
             throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE)
@@ -704,7 +708,7 @@ class GameSaveManager(private val context: Context) {
         val location = resolveSaveLocation(game)
         val resolved = location.directory ?: throw GameSaveException(SaveErrorCode.RESOLVE_SAVE_DIR_FAILED)
         val strictPaths = strict || game.engine == EngineType.RUNTIME_MODULE ||
-            game.engine == EngineType.AGE || game.engine == EngineType.SHIINARIO
+            game.engine == EngineType.AGE || game.engine == EngineType.SHIINARIO || game.engine == EngineType.MAJIRO
         val source = if (strictPaths) checkedSyncDirectory(resolved) else resolved
         if (expectedDirectory != null && source != checkedSyncDirectory(expectedDirectory)) {
             throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE)
@@ -1437,7 +1441,7 @@ class GameSaveManager(private val context: Context) {
             EngineType.KIRIKIRI, EngineType.ONS, EngineType.TYRANO, EngineType.RPG_MV, EngineType.RPG_MZ,
             EngineType.ARTEMIS, EngineType.SIGLUS, EngineType.REALLIVE, EngineType.AVG32, EngineType.UK2,
             EngineType.FVP, EngineType.XSYS35, EngineType.XSYS4, EngineType.YURIS, EngineType.ETHORNELL,
-            EngineType.CMVS, EngineType.SYSTEMNNN, EngineType.EASYRPG, EngineType.AGE, EngineType.SHIINARIO, EngineType.SOFTPAL -> true
+            EngineType.CMVS, EngineType.SYSTEMNNN, EngineType.EASYRPG, EngineType.AGE, EngineType.SHIINARIO, EngineType.MAJIRO, EngineType.SOFTPAL -> true
             else -> false
         }
 
@@ -1452,6 +1456,12 @@ class GameSaveManager(private val context: Context) {
                 gameRoot, ShiinaRioHostContract.SAVE_DIRECTORY, ShiinaRioExternalEngineModule::isValidGameDirectory, checkRoot,
             )
 
+        internal fun majiroSaveLocation(gameRoot: File?, checkRoot: (File) -> File): SaveLocation =
+            externalHostSaveLocation(
+                gameRoot, "savedata", MajiroExternalEngineModule::isValidGameDirectory, checkRoot,
+                matchCaseInsensitively = true,
+            )
+
         internal fun isShiinaRioHostEntry(name: String): Boolean = when (val lower = name.lowercase(Locale.ROOT)) {
             "engine.log", "crash.log", "perf.log" -> true
             else -> lower.startsWith(".migrate-") && lower.endsWith(".tmp")
@@ -1462,13 +1472,20 @@ class GameSaveManager(private val context: Context) {
             relativeDirectory: String,
             validGameDirectory: (String) -> Boolean,
             checkRoot: (File) -> File,
+            matchCaseInsensitively: Boolean = false,
         ): SaveLocation {
             if (gameRoot == null || !validGameDirectory(gameRoot.path)) {
                 return SaveLocation(null, R.string.save_error_resolve_game_dir, false)
             }
             return try {
                 val root = checkRoot(gameRoot)
-                val data = SavePathSafety.requireSafeRoot(File(root, relativeDirectory), root)
+                val name = if (matchCaseInsensitively) {
+                    // 与 Majiro 宿主一样复用已有的 SaveData 等目录，不在扫描或查看时创建目录。
+                    val names = root.list() ?: throw IOException()
+                    if (relativeDirectory in names) relativeDirectory else names
+                        .filter { it.equals(relativeDirectory, ignoreCase = true) }.minOrNull() ?: relativeDirectory
+                } else relativeDirectory
+                val data = SavePathSafety.requireSafeRoot(File(root, name), root)
                 if (!root.isDirectory || !root.canRead() || !root.canExecute() ||
                     (data.exists() && (!data.canRead() || !data.canExecute()))) {
                     SaveLocation(null, R.string.save_error_save_dir_unavailable, false)
@@ -1960,6 +1977,10 @@ class GameSaveManager(private val context: Context) {
          * 可能带语义，剥离会改变文件结构；其余引擎原样返回 [extracted]。
          */
         internal fun unwrapOuterDirs(extracted: File, engine: EngineType): File {
+            if (engine == EngineType.MAJIRO) {
+                return extracted.listFiles()?.singleOrNull()
+                    ?.takeIf { it.isDirectory && it.name.equals("savedata", ignoreCase = true) } ?: extracted
+            }
             if (engine == EngineType.SHIINARIO) {
                 // 手工压缩 scn 时可能多一层包装。无方案目录的平铺档不能确定恢复目标。
                 val root = extracted.listFiles()?.singleOrNull()
