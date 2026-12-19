@@ -14,7 +14,7 @@ internal data class BuiltinLaunchPlan(
     val activity: Class<out Activity>,
     val pack: String? = null,
     val discriminator: String? = null,
-    val packOptional: Boolean = pack == NativeRuntimePack.PACK_IJK,
+    val packOptional: Boolean = false,
 ) {
     val optionalPack: Boolean get() = pack != null && packOptional
 

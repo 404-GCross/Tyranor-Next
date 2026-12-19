@@ -18,6 +18,7 @@ import com.core.xsys4.Xs4AuditActivity
 import com.core.xsys4.Xs4ManualActivity
 import com.ies_net.artemis.VideoViewActivity
 import com.tyranor.next.core.engine.EngineType
+import com.tyranor.next.core.engine.builtin.BuiltinEngineRegistry
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.playtime.GamePlaytimeRuntime
 import com.tyranor.next.core.settings.EngineSettingsResolver
@@ -71,9 +72,6 @@ class BuiltinHostIdentityDeviceTest {
             EngineType.SYSTEMNNN to listOf("systemnnn"),
         )
         assertEquals(19, expected.size)
-        val method = EngineLauncher::class.java.getDeclaredMethod(
-            "engineRuntimePacksFor", EngineType::class.java, ResolvedEngineSettings::class.java,
-        ).apply { isAccessible = true }
         for ((engine, packs) in expected) {
             val game = ScanGame("Fixture", root.toURI().toString(), engine, "fixture")
             val settings = EngineSettingsResolver.resolve(app, game, root.path)
@@ -81,7 +79,8 @@ class BuiltinHostIdentityDeviceTest {
                 val expectedPacks = if (engine == EngineType.KIRIKIRI && kernel == "krkrsdl3") {
                     listOf("krkrsdl3")
                 } else packs
-                val actual = method.invoke(EngineLauncher, engine, settings.copy(krKernel = kernel))
+                val actual = BuiltinEngineRegistry.runtimePacks(engine, settings.copy(krKernel = kernel))
+                    .map { it.id }
                 assertEquals("engine=$engine kernel=$kernel", expectedPacks, actual)
             }
         }

@@ -400,6 +400,59 @@ class BuiltinLaunchAttemptTest {
     }
 
     @Test
+    fun requiredPackFailureNotifiesOnceAndStillStops() = runBlocking {
+        val notified = mutableListOf<String>()
+        var buildCalls = 0
+        val result = runBuiltinLaunchAttempt(
+            runtimePacks = listOf(BuiltinRuntimePack("fvp")),
+            ensurePack = { false },
+            onOptionalPackUnavailable = {},
+            build = {
+                buildCalls++
+                "intent"
+            },
+            attach = {},
+            prepareStart = {},
+            start = {},
+            complete = { LaunchResult.Success },
+            classifyFailure = { LaunchResult.Failure.StartFailed("classified") },
+            onRequiredPackUnavailable = { notified += it },
+        )
+        assertEquals(LaunchResult.Failure.EngineLibraryPackFailed("fvp"), result)
+        assertEquals(listOf("fvp"), notified)
+        assertEquals(0, buildCalls)
+    }
+
+    @Test
+    fun packPreparationExceptionPropagatesWithoutClassification() = runBlocking {
+        val failure = IllegalStateException("ensure failed")
+        var classifyCalls = 0
+        var startCalls = 0
+        val observed = try {
+            runBuiltinLaunchAttempt(
+                runtimePacks = listOf(BuiltinRuntimePack("fvp")),
+                ensurePack = { throw failure },
+                onOptionalPackUnavailable = {},
+                build = { "intent" },
+                attach = {},
+                prepareStart = {},
+                start = { startCalls++ },
+                complete = { LaunchResult.Success },
+                classifyFailure = {
+                    classifyCalls++
+                    LaunchResult.Failure.StartFailed("classified")
+                },
+            )
+            throw AssertionError("Pack preparation exception was swallowed")
+        } catch (caught: IllegalStateException) {
+            caught
+        }
+        assertSame(failure, observed)
+        assertEquals(0, classifyCalls)
+        assertEquals(0, startCalls)
+    }
+
+    @Test
     fun playtimeSessionSkipsInjectedCallsForUnsupportedEngineOrBlankUri() {
         val calls = mutableListOf<String>()
         val now: () -> Long = {

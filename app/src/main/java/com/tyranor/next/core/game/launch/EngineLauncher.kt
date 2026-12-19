@@ -1285,12 +1285,6 @@ object EngineLauncher {
             GamePathUtils.isRemovableStoragePath(normalized)
     }
 
-    /** 引擎 → 随包运行库分片；空表示该引擎的运行库仍直接放在 APK `lib/` 内。 */
-    private fun engineRuntimePacksFor(
-        engine: EngineType,
-        settings: ResolvedEngineSettings,
-    ): List<String> = BuiltinEngineRegistry.runtimePacks(engine, settings).map { it.id }
-
     /** 构建引擎 Intent；path 为真实文件路径。
      *  字体偏好契约：`default_font`（全局作用域下空串=引擎按所有权标记清理残留；
      *  游戏作用域下空串=写空 Item 表示内置字体，仅该游戏回落内置）与

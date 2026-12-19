@@ -7,6 +7,7 @@ import com.core.diagnostics.DiagnosticSeverity
 import com.core.engine.LaunchContract
 import com.core.nativeplugin.NativeRuntimePack
 import com.tyranor.next.core.engine.EngineType
+import com.tyranor.next.core.game.launch.CmvsDiagnosticFailure
 import com.tyranor.next.core.game.launch.EthornellOperationGate
 import com.tyranor.next.core.game.launch.LaunchDiagnostics
 import com.tyranor.next.core.game.launch.LaunchFailureBus
@@ -15,6 +16,7 @@ import com.tyranor.next.core.game.launch.readCmvsDiagnosticFailure
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.playtime.GamePlaytimeRepository
 import com.tyranor.next.core.settings.ResolvedEngineSettings
+import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -135,11 +137,30 @@ internal suspend fun dispatchBuiltinLaunch(
     buildIntent: () -> Intent,
     classifyFailure: (Exception) -> LaunchResult,
     complete: (() -> Unit) -> LaunchResult,
+    ensurePack: (Context, String) -> Boolean = { ctx, packId ->
+        NativeRuntimePack.ensure(ctx.applicationContext, packId)
+    },
+    startActivity: (Context, Intent) -> Unit = { ctx, intent -> ctx.startActivity(intent) },
+    issueEthornellToken: (Context, String) -> String = { ctx, identity ->
+        EthornellOperationGate.issue(ctx, identity)
+    },
+    now: () -> Long = System::currentTimeMillis,
+    nextSessionOrder: (Context, Long) -> Long = { ctx, wallStartedAt ->
+        GamePlaytimeRepository.nextSessionOrder(ctx, wallStartedAt)
+    },
+    newSessionId: () -> String = { UUID.randomUUID().toString() },
+    delayForCmvs: suspend (Long) -> Unit = { delay(it) },
+    readCmvsFailure: (File, String, Long) -> CmvsDiagnosticFailure? = ::readCmvsDiagnosticFailure,
 ): LaunchResult = runBuiltinLaunchAttempt(
     runtimePacks = BuiltinEngineRegistry.runtimePacks(game.engine, settings),
-    ensurePack = { packId -> NativeRuntimePack.ensure(context.applicationContext, packId) },
-    onOptionalPackUnavailable = { _ ->
-        Log.w(TAG, "IJK runtime pack unavailable, launching without video overlay uri=${game.uri}")
+    ensurePack = { packId -> ensurePack(context, packId) },
+    onOptionalPackUnavailable = { packId ->
+        val message = if (packId == NativeRuntimePack.PACK_IJK) {
+            "IJK runtime pack unavailable, launching without video overlay"
+        } else {
+            "optional runtime pack unavailable pack=$packId"
+        }
+        Log.w(TAG, message)
         diagnostics?.record("VIDEO_RUNTIME_UNAVAILABLE", "PREPARE", DiagnosticSeverity.WARN)
     },
     build = buildIntent,
@@ -152,9 +173,9 @@ internal suspend fun dispatchBuiltinLaunch(
             playtime = builtinPlaytimeSession(
                 engine = game.engine,
                 gameUri = game.uri,
-                now = { System.currentTimeMillis() },
-                nextOrder = { wallStartedAt -> GamePlaytimeRepository.nextSessionOrder(context, wallStartedAt) },
-                newSessionId = { UUID.randomUUID().toString() },
+                now = now,
+                nextOrder = { wallStartedAt -> nextSessionOrder(context, wallStartedAt) },
+                newSessionId = newSessionId,
             ),
         )
     },
@@ -163,18 +184,18 @@ internal suspend fun dispatchBuiltinLaunch(
         if (game.engine == EngineType.ETHORNELL) {
             intent.putExtra(
                 LaunchContract.ETHORNELL_DISPATCH_TOKEN,
-                EthornellOperationGate.issue(context, game.uri),
+                issueEthornellToken(context, game.uri),
             )
         }
     },
-    start = { intent -> context.startActivity(intent) },
+    start = { intent -> startActivity(context, intent) },
     afterStart = { _, dispatchedAt ->
         if (cmvsToken == null) {
             null
         } else {
             val error = withContext(NonCancellable) {
-                delay(1800)
-                readCmvsDiagnosticFailure(context.filesDir, cmvsToken, dispatchedAt)
+                delayForCmvs(1800)
+                readCmvsFailure(context.filesDir, cmvsToken, dispatchedAt)
             }
             if (error == null) {
                 null
@@ -188,7 +209,8 @@ internal suspend fun dispatchBuiltinLaunch(
     publishFailure = { failure -> LaunchFailureBus.publish(failure) },
     complete = { complete(onDispatched) },
     classifyFailure = classifyFailure,
+    now = now,
     onRequiredPackUnavailable = { packId ->
-        Log.w(TAG, "engine runtime pack unavailable pack=$packId uri=${game.uri}")
+        Log.w(TAG, "engine runtime pack unavailable pack=$packId")
     },
 )

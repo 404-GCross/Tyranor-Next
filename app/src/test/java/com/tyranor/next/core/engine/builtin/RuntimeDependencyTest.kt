@@ -10,7 +10,7 @@ import org.junit.Test
 class RuntimeDependencyTest {
     private data class ExpectedPack(val id: String, val optional: Boolean)
 
-    private val kernels = listOf("kirikiri2", "krkrsdl3")
+    private val kernels = listOf("kirikiri2", "auto", "krkrsdl3")
     private val krkrsdl3Dependency = listOf(ExpectedPack("krkrsdl3", false))
 
     // 独立字面量表：不从 BuiltinEngineRegistry 或 NativeRuntimePack 常量推导。
