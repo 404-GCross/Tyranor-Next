@@ -98,12 +98,7 @@ class BuiltinIntegrationTest {
             val packIds = List(routePacks.length()) { routePacks.getString(it) }
             assertEquals("$label packs", listOfNotNull(plan.pack), packIds)
             referencedPacks += packIds
-            if (route.has("discriminator") && !route.isNull("discriminator")) {
-                assertEquals("$label discriminator", route.getString("discriminator"), plan.discriminator)
-            }
-            val identity = requireNotNull(BuiltinEngineRegistry.identify(plan.activity, plan.discriminator)) { label }
-            assertEquals("$label role", "GAME", identity.role.name)
-            assertEquals("$label playtime", engine, identity.playtimeEngine)
+            verifyRouteIdentity(route, plan, engine, label)
         }
         assertEquals("covered built-in engines", 19, routeEngines.size)
         assertEquals("referenced runtime packs", libraries.keys, referencedPacks)
@@ -124,6 +119,32 @@ class BuiltinIntegrationTest {
             assertEquals("$name playtime", expectedEngine, identity.playtimeEngine)
         }
         assertEquals(setOf("AUDIT", "MANUAL", "VIDEO"), auxiliaryRoles)
+    }
+
+    private fun verifyRouteIdentity(route: JSONObject, plan: BuiltinLaunchPlan, engine: EngineType, label: String) {
+        val tag = if (route.isNull("discriminator")) null else route.getString("discriminator")
+        assertEquals("$label discriminator", plan.discriminator, tag)
+        val identity = requireNotNull(BuiltinEngineRegistry.identify(plan.activity, tag)) { label }
+        assertEquals("$label role", "GAME", identity.role.name)
+        assertEquals("$label playtime", engine, identity.playtimeEngine)
+    }
+
+    @Test
+    fun missingNullOrIncorrectCatalogTagsCannotUseTheProductionTagAsFallback() {
+        for (engine in listOf(EngineType.REALLIVE, EngineType.TYRANO)) {
+            val plan = requireNotNull(BuiltinEngineRegistry.resolve(engine))
+            for (tag in listOf(null, JSONObject.NULL, " ", "wrong")) {
+                val route = JSONObject()
+                if (tag != null) route.put("discriminator", tag)
+                assertThrows(AssertionError::class.java) {
+                    verifyRouteIdentity(route, plan, engine, engine.name)
+                }
+            }
+        }
+        val fvp = requireNotNull(BuiltinEngineRegistry.resolve(EngineType.FVP))
+        assertThrows(AssertionError::class.java) {
+            verifyRouteIdentity(JSONObject().put("discriminator", "unexpected"), fvp, EngineType.FVP, "FVP")
+        }
     }
 
     @Test

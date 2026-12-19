@@ -112,6 +112,16 @@ public abstract class VerifyEngineIntegration extends DefaultTask {
                 "XSYS4",
                 "SYSTEMNNN");
         private static final Set<String> ENGINE_SET = Set.copyOf(ENGINE_TYPES);
+        // Wire values used by the Web TYPE and Framebuffer GAMES_ENGINE contracts.
+        private static final Map<String, String> SHARED_DISCRIMINATORS = Map.of(
+                "TYRANO", "Tyrano",
+                "VN", "VN",
+                "WEB_OTHER", "WebOther",
+                "RPG_MV", "RPG",
+                "RPG_MZ", "RMMZ",
+                "REALLIVE", "reallive",
+                "AVG32", "avg32",
+                "UK2", "uk2");
         private static final Set<String> ROUTE_FIELDS = Set.of(
                 "engine", "version", "activity", "process", "role", "packs", "discriminator");
         private static final Set<String> AUXILIARY_FIELDS = Set.of(
@@ -344,6 +354,7 @@ public abstract class VerifyEngineIntegration extends DefaultTask {
             Map<String, String> ownership = new LinkedHashMap<>();
             Map<String, String> activityProcesses = new LinkedHashMap<>();
             Map<String, String> activityEngines = new LinkedHashMap<>();
+            Set<String> sharedActivities = new LinkedHashSet<>();
             int routeIndex = 0;
             for (Object item : routeList) {
                 String location = CATALOG_SOURCE + " routes[" + routeIndex + "]";
@@ -436,6 +447,9 @@ public abstract class VerifyEngineIntegration extends DefaultTask {
                 }
                 String knownProcess = activityProcesses.putIfAbsent(activity, process);
                 String knownEngine = activityEngines.putIfAbsent(activity, engine);
+                if (knownEngine != null && !knownEngine.equals(engine)) {
+                    sharedActivities.add(activity);
+                }
                 if (knownProcess != null && !knownProcess.equals(process)) {
                     throw fail(variantName, CATALOG_SOURCE + " activity=" + activity
                             + " declares conflicting processes \"" + knownProcess + "\" (engine=" + knownEngine
@@ -452,6 +466,18 @@ public abstract class VerifyEngineIntegration extends DefaultTask {
 
             Set<String> covered = new LinkedHashSet<>();
             for (Route route : catalog.routes) {
+                // Check all versions, including the first owner encountered before a host was shared.
+                String expected = SHARED_DISCRIMINATORS.get(route.engine);
+                if (route.discriminator == null && sharedActivities.contains(route.activity)) {
+                    throw fail(variantName, CATALOG_SOURCE + " route engine=" + route.engine
+                            + " version=" + route.version + " activity=" + route.activity
+                            + ": shared host requires a discriminator.");
+                }
+                if (expected != null && !expected.equals(route.discriminator)) {
+                    throw fail(variantName, CATALOG_SOURCE + " route engine=" + route.engine
+                            + " version=" + route.version + " activity=" + route.activity
+                            + ": expected discriminator '" + expected + "'.");
+                }
                 covered.add(route.engine);
             }
             List<String> missingEngines = new ArrayList<>();

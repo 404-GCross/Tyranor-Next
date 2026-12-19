@@ -147,6 +147,33 @@ class VerifyEngineIntegrationRegression {
                     ['variant=debug', 'engine=TYRANO', 'duplicate route', 'gradle/engine-integration.json'],
                     ['engine=FVP']) { fixture.verify() }
             },
+            'one Web engine can reuse a discriminator across versions': { Fixture fixture ->
+                assert fixture.route('RPG_MV', 'v1').discriminator == fixture.route('RPG_MV', 'v2').discriminator
+                fixture.verify()
+            },
+            'first shared framebuffer route missing its discriminator is rejected': { Fixture fixture ->
+                fixture.route('REALLIVE').remove('discriminator')
+                expectFailure(['engine=REALLIVE', 'shared host requires a discriminator',
+                               'gradle/engine-integration.json']) { fixture.verify() }
+            },
+            'null discriminator on one shared Web version is rejected': { Fixture fixture ->
+                fixture.route('RPG_MV', 'v2').discriminator = null
+                expectFailure(['engine=RPG_MV', 'version=v2', 'shared host requires a discriminator']) {
+                    fixture.verify()
+                }
+            },
+            'blank discriminator on shared Web host is rejected': { Fixture fixture ->
+                fixture.route('WEB_OTHER').discriminator = '   '
+                expectFailure(['engine=WEB_OTHER', "field 'discriminator'", 'non-empty string']) { fixture.verify() }
+            },
+            'distinct but incorrect framebuffer discriminator is rejected': { Fixture fixture ->
+                fixture.route('AVG32').discriminator = 'AVG32'
+                expectFailure(['engine=AVG32', "expected discriminator 'avg32'"]) { fixture.verify() }
+            },
+            'discriminator collision across framebuffer engines is rejected': { Fixture fixture ->
+                fixture.route('UK2').discriminator = 'reallive'
+                expectFailure(['engine=REALLIVE', 'engine=UK2', 'conflicting host ownership']) { fixture.verify() }
+            },
             'conflicting host ownership is rejected': { Fixture fixture ->
                 fixture.route('VN').discriminator = 'Tyrano'
                 expectFailure(
