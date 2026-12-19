@@ -54,13 +54,14 @@ internal fun builtinPlaytimeSession(
  * 取消检查 → 运行库包准备 → 构建并附加 Intent → 第二次取消检查 → 启动前准备 → 记录分发时刻 → 启动 → 启动后回查 → 完成。
  *
  * 运行库包准备在异常分类之外：必要包失败直接返回，可选包降级后继续；
+ * 构建结果可携带类型化失败，直接返回且不进入附加/启动阶段；
  * 其余阶段抛出的 [CancellationException] 原样传播，其他异常交给 [classifyFailure]。
  */
 internal suspend fun <I> runBuiltinLaunchAttempt(
     runtimePacks: List<BuiltinRuntimePack>,
     ensurePack: (String) -> Boolean,
     onOptionalPackUnavailable: (String) -> Unit,
-    build: () -> I,
+    build: suspend () -> I,
     attach: (I) -> Unit,
     checkActive: suspend () -> Unit = { currentCoroutineContext().ensureActive() },
     prepareStart: (I) -> Unit,
@@ -70,6 +71,7 @@ internal suspend fun <I> runBuiltinLaunchAttempt(
     complete: () -> LaunchResult,
     classifyFailure: (Exception) -> LaunchResult,
     now: () -> Long = System::currentTimeMillis,
+    buildFailure: (I) -> LaunchResult.Failure? = { null },
     onRequiredPackUnavailable: (String) -> Unit = {},
 ): LaunchResult {
     checkActive()
@@ -83,13 +85,14 @@ internal suspend fun <I> runBuiltinLaunchAttempt(
         return LaunchResult.Failure.EngineLibraryPackFailed(packResult.packId)
     }
     return try {
-        val intent = build()
-        attach(intent)
+        val built = build()
+        buildFailure(built)?.let { return it }
+        attach(built)
         checkActive()
-        prepareStart(intent)
+        prepareStart(built)
         val dispatchedAt = now()
-        start(intent)
-        val failure = afterStart(intent, dispatchedAt)
+        start(built)
+        val failure = afterStart(built, dispatchedAt)
         if (failure != null) {
             publishFailure(failure)
             return failure
@@ -134,7 +137,7 @@ internal suspend fun dispatchBuiltinLaunch(
     diagnostics: LaunchDiagnostics?,
     cmvsToken: String?,
     onDispatched: () -> Unit,
-    buildIntent: () -> Intent,
+    buildIntent: suspend () -> BuiltinDispatchIntent,
     classifyFailure: (Exception) -> LaunchResult,
     complete: (() -> Unit) -> LaunchResult,
     ensurePack: (Context, String) -> Boolean = { ctx, packId ->
@@ -164,7 +167,9 @@ internal suspend fun dispatchBuiltinLaunch(
         diagnostics?.record("VIDEO_RUNTIME_UNAVAILABLE", "PREPARE", DiagnosticSeverity.WARN)
     },
     build = buildIntent,
-    attach = { intent ->
+    buildFailure = { it.failure },
+    attach = { dispatched ->
+        val intent = requireNotNull(dispatched.intent) { "dispatch intent missing" }
         attachBuiltinSharedExtras(
             intent = intent,
             game = game,
@@ -179,7 +184,8 @@ internal suspend fun dispatchBuiltinLaunch(
             ),
         )
     },
-    prepareStart = { intent ->
+    prepareStart = { dispatched ->
+        val intent = requireNotNull(dispatched.intent) { "dispatch intent missing" }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (game.engine == EngineType.ETHORNELL) {
             intent.putExtra(
@@ -188,7 +194,9 @@ internal suspend fun dispatchBuiltinLaunch(
             )
         }
     },
-    start = { intent -> startActivity(context, intent) },
+    start = { dispatched ->
+        startActivity(context, requireNotNull(dispatched.intent) { "dispatch intent missing" })
+    },
     afterStart = { _, dispatchedAt ->
         if (cmvsToken == null) {
             null

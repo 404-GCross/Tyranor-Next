@@ -1,10 +1,8 @@
 package com.tyranor.next.core.engine.builtin
 
 import android.app.Activity
-import com.akira.tyranoemu.remote.ArtemisActivityClean
 import com.akira.tyranoemu.remote.Kirikiroid134
 import com.akira.tyranoemu.remote.Kirikiroid139
-import com.core.engine.ArtemisVersion
 import com.core.krkrsdl3.Krkrsdl3Activity
 import com.core.nativeplugin.NativeRuntimePack
 import com.core.rpgmaker.RpgMakerActivity
@@ -32,6 +30,7 @@ internal object BuiltinEngineRegistry {
             cmvsAdapter,
             ethornellAdapter,
             systemNnnAdapter,
+            artemisAdapter,
             tyranoAdapter,
             vnAdapter,
             webOtherAdapter,
@@ -40,7 +39,7 @@ internal object BuiltinEngineRegistry {
         ),
     )
 
-    // 已迁移的启动路径无需解析旧宿主类和 Artemis 版本表。
+    // legacy 仅剩 KIRIKIRI；Artemis 版本表与宿主选择已归入已迁移适配器。
     val legacy by lazy {
         index(
             listOf(
@@ -53,7 +52,6 @@ internal object BuiltinEngineRegistry {
                             BuiltinLaunchPlan(Krkrsdl3Activity::class.java, NativeRuntimePack.PACK_KRKRSDL3),
                     ),
                 ),
-                artemis(),
             ),
         )
     }
@@ -77,26 +75,6 @@ internal object BuiltinEngineRegistry {
     fun runtimePacks(engine: EngineType, settings: ResolvedEngineSettings): List<BuiltinRuntimePack> {
         val version = if (engine == EngineType.KIRIKIRI) settings.krKernel else null
         return listOfNotNull(resolve(engine, version)?.runtimePack)
-    }
-
-    private fun artemis(): BuiltinEngineAdapter {
-        val variants = buildMap<String, BuiltinLaunchPlan> {
-            for (version in ArtemisVersion.values()) {
-                val activity = version.activityClass.asSubclass(Activity::class.java)
-                val plan = BuiltinLaunchPlan(activity, NativeRuntimePack.PACK_IJK, packOptional = true)
-                put(version.id, plan)
-                put(version.legacyId, plan)
-            }
-            put(
-                EngineSettingsStore.ART_KERNEL_CLEAN,
-                BuiltinLaunchPlan(
-                    ArtemisActivityClean::class.java,
-                    NativeRuntimePack.PACK_IJK,
-                    packOptional = true,
-                ),
-            )
-        }
-        return BuiltinEngineAdapter(EngineType.ARTEMIS, variants.getValue(ArtemisVersion.V1.id), variants)
     }
 
     enum class Role { GAME, AUDIT, MANUAL, VIDEO }

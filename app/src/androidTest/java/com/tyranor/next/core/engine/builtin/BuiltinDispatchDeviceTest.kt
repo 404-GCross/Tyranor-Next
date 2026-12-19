@@ -47,7 +47,7 @@ class BuiltinDispatchDeviceTest {
             onDispatched = {},
             buildIntent = {
                 builds++
-                Intent()
+                BuiltinDispatchIntent(intent = Intent())
             },
             classifyFailure = { LaunchResult.Failure.StartFailed("classified") },
             complete = {
@@ -84,9 +84,11 @@ class BuiltinDispatchDeviceTest {
             cmvsToken = null,
             onDispatched = {},
             buildIntent = {
-                Intent()
-                    .putExtra(LaunchContract.PATH, "  raw  ")
-                    .putExtra(LaunchContract.GAME_PATH, "")
+                BuiltinDispatchIntent(
+                    intent = Intent()
+                        .putExtra(LaunchContract.PATH, "  raw  ")
+                        .putExtra(LaunchContract.GAME_PATH, ""),
+                )
             },
             classifyFailure = { LaunchResult.Failure.StartFailed("classified") },
             complete = {
@@ -148,7 +150,7 @@ class BuiltinDispatchDeviceTest {
             diagnostics = null,
             cmvsToken = null,
             onDispatched = {},
-            buildIntent = { Intent() },
+            buildIntent = { BuiltinDispatchIntent(intent = Intent()) },
             classifyFailure = { LaunchResult.Failure.StartFailed("classified") },
             complete = {
                 completes++
@@ -196,7 +198,7 @@ class BuiltinDispatchDeviceTest {
                 diagnostics = diagnostics,
                 cmvsToken = "cmvs-token",
                 onDispatched = {},
-                buildIntent = { Intent() },
+                buildIntent = { BuiltinDispatchIntent(intent = Intent()) },
                 classifyFailure = { LaunchResult.Failure.StartFailed("classified") },
                 complete = {
                     completes++
@@ -261,6 +263,38 @@ class BuiltinDispatchDeviceTest {
         assertEquals(1, classified)
         assertEquals(0, starts)
         assertEquals(0, completes)
+    }
+
+    @Test
+    fun typedBuildFailureReturnsWithoutAttachStartOrCompletion() = runBlocking {
+        val game = fixture(EngineType.ARTEMIS)
+        val failure = LaunchResult.Failure.ArtemisSettingsUnavailable
+        var starts = 0
+        var completes = 0
+        var classifyCalls = 0
+        val result = dispatchBuiltinLaunch(
+            context = app,
+            game = game,
+            settings = settings(game),
+            diagnostics = null,
+            cmvsToken = null,
+            onDispatched = {},
+            buildIntent = { BuiltinDispatchIntent(failure = failure) },
+            classifyFailure = {
+                classifyCalls++
+                LaunchResult.Failure.StartFailed(it.message)
+            },
+            complete = {
+                completes++
+                LaunchResult.Success
+            },
+            ensurePack = { _, _ -> true },
+            startActivity = { _, _ -> starts++ },
+        )
+        assertEquals(failure, result)
+        assertEquals(0, starts)
+        assertEquals(0, completes)
+        assertEquals(0, classifyCalls)
     }
 
     private fun fixture(engine: EngineType) = ScanGame(

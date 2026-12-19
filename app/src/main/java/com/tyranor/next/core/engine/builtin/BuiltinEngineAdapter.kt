@@ -3,6 +3,7 @@ package com.tyranor.next.core.engine.builtin
 import android.content.Context
 import android.content.Intent
 import com.tyranor.next.core.engine.EngineType
+import com.tyranor.next.core.game.launch.EngineLauncher
 import com.tyranor.next.core.game.launch.LaunchResult
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.settings.ResolvedEngineSettings
@@ -38,9 +39,28 @@ internal open class BuiltinEngineAdapter(
         settings: ResolvedEngineSettings,
     ): Intent = error("${engine.displayName} does not build built-in launch intents")
 
+    /**
+     * 在运行库包准备之后、Intent 共享附加与启动之前执行宿主专属准备并构建 Intent。
+     * 默认委托 [buildIntent]；需要基于本次准备结果构建 Intent 或返回类型化失败的宿主覆盖此入口。
+     * 状态只通过返回值传递，不写入适配器字段。
+     */
+    open suspend fun buildDispatchIntent(
+        context: Context,
+        game: ScanGame,
+        path: String,
+        settings: ResolvedEngineSettings,
+        patchChoice: EngineLauncher.ArtemisPatchChoice? = null,
+    ): BuiltinDispatchIntent = BuiltinDispatchIntent(intent = buildIntent(context, path, game, settings))
+
     /** 分发前副作用钩子：由启动编排在 Intent 构建成功之后、真正分发之前调用，默认无操作。 */
     open fun beforeDispatch(context: Context, game: ScanGame, path: String, settings: ResolvedEngineSettings) = Unit
 }
+
+/** 分发 Intent 构建结果：预期失败以类型化原因返回，由启动编排直接返回且不进入附加/启动阶段。 */
+internal data class BuiltinDispatchIntent(
+    val intent: Intent? = null,
+    val failure: LaunchResult.Failure? = null,
+)
 
 /** 分发前置准备结果：可返回中止启动的类型化失败，或本次尝试专用的 CMVS 令牌。 */
 internal data class BuiltinPrepareResult(

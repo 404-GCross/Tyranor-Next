@@ -14,12 +14,10 @@ import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 import bridge.KrSafMirror
 import bridge.PrimaryStorageRoot
-import com.akira.tyranoemu.remote.ArtemisActivityClean
 import com.akira.tyranoemu.remote.Kirikiroid134
 import com.akira.tyranoemu.remote.Kirikiroid139
 import com.core.diagnostics.DiagnosticDetails
 import com.core.diagnostics.DiagnosticSeverity
-import com.core.engine.ArtemisVersion
 import com.core.engine.EngineSessionRegistry
 import com.core.engine.KrkrStartupDialogPolicy
 import com.core.engine.LaunchContract
@@ -27,16 +25,15 @@ import com.tyranor.next.core.i18n.AppLocaleController
 import com.tyranor.next.core.engine.external.EmulatorLaunchStyle
 import com.tyranor.next.core.engine.external.EmulatorTarget as ExternalEmulatorTarget
 import com.core.krkrsdl3.Krkrsdl3Activity
-import com.core.nativeplugin.NativePluginConstants
 import com.core.nativeplugin.NativeRuntimePack
 import com.core.tyrano.TyranoActivity
 import com.core.xsys4.Xs4AuditActivity
 import com.core.xsys4.Xs4Entry
-import com.tyranor.next.core.engine.graphics.GraphicsLaunchPolicy
 import com.tyranor.next.core.engine.graphics.putDisabledGraphicsRequest
-import com.tyranor.next.core.engine.graphics.putGraphicsExtras
 import com.tyranor.next.core.engine.graphics.putGraphicsPolicyExtras
 import com.tyranor.next.core.engine.EngineType
+import com.tyranor.next.core.engine.builtin.ArtemisSettingsUnavailableException
+import com.tyranor.next.core.engine.builtin.BuiltinDispatchIntent
 import com.tyranor.next.core.engine.builtin.BuiltinEngineRegistry
 import com.tyranor.next.core.engine.builtin.BuiltinPrepareRequest
 import com.tyranor.next.core.engine.builtin.BuiltinPrepareResult
@@ -79,8 +76,6 @@ import com.tyranor.next.core.game.save.sync.SaveSyncError
 import com.tyranor.next.core.game.save.sync.withSaveSyncLaunchAdmission
 import com.tyranor.next.core.game.storage.GameLibraryFacade
 import com.tyranor.next.core.game.storage.AllFilesAccess
-import com.tyranor.next.core.game.storage.EngineDetectionRepository
-import com.tyranor.next.core.game.scan.GameDirFingerprint
 import com.tyranor.next.core.game.scan.RenPyVersionDetector
 import com.tyranor.next.core.settings.AppIconSwitcher
 import com.tyranor.next.core.settings.AppSettingsStore
@@ -130,11 +125,6 @@ object EngineLauncher {
     // 前台兜底回写：引擎 finish 后约 500ms 才杀进程，轮询等待其退出的间隔与上限
     private const val SESSION_EXIT_POLL_MS = 400L
     private const val SESSION_EXIT_MAX_ATTEMPTS = 8
-    private val ARTEMIS_DEFAULT_FALLBACK_CHAIN = listOf(
-        EngineSettingsStore.ART_ENGINE_V2,
-        EngineSettingsStore.ART_ENGINE_V1,
-        EngineSettingsStore.ART_ENGINE_V6,
-    )
 
     /** 支持的引擎列表（用于引擎页展示）。按名称长度从大到小排列。 */
     val supportedEngines: List<EngineType> = listOf(
@@ -637,6 +627,7 @@ object EngineLauncher {
         }
         // 阻塞准备（镜像/overlay/PFS）完成后进入内置分发：取消检查、运行库准备、Intent 共享附加、
         // 启动前取消检查与 CMVS 回查由 BuiltinLaunchCoordinator 统一按原顺序执行。
+        // Artemis 的补丁/Android 设置/版本选择由 artemisAdapter.buildDispatchIntent 在原构建时点执行。
         return dispatchBuiltinLaunch(
             context = context,
             game = game,
@@ -646,10 +637,20 @@ object EngineLauncher {
             onDispatched = onDispatched,
             buildIntent = {
                 val adapter = BuiltinEngineRegistry.migrated[game.engine]
-                adapter?.beforeBuild(context, game, path, settings)
-                val intent = buildIntent(context, game.engine, path, game, patchChoice, krSafMirror, settings)
-                adapter?.beforeDispatch(context, game, path, settings)
-                intent
+                if (adapter == null) {
+                    BuiltinDispatchIntent(
+                        intent = buildIntent(context, game.engine, path, game, patchChoice, krSafMirror, settings),
+                    )
+                } else {
+                    adapter.beforeBuild(context, game, path, settings)
+                    val built = adapter.buildDispatchIntent(context, game, path, settings, patchChoice)
+                    val intent = built.intent
+                    if (built.failure == null && intent != null) {
+                        applyPlayerPresentation(context, game, intent)
+                        adapter.beforeDispatch(context, game, path, settings)
+                    }
+                    built
+                }
             },
             classifyFailure = { error ->
                 if (error is ArtemisSettingsUnavailableException) {
@@ -1280,8 +1281,7 @@ object EngineLauncher {
             EngineType.KIRIKIRI ->
                 buildKirikiriIntent(context, path, game, krSafMirror, settings)
 
-            EngineType.ARTEMIS -> buildArtemisIntent(context, path, game, patchChoice, settings)
-
+            EngineType.ARTEMIS,
             EngineType.TYRANO,
             EngineType.RPG_MV,
             EngineType.RPG_MZ,
@@ -1733,141 +1733,6 @@ object EngineLauncher {
         }
     }
 
-    /**
-     * Artemis 启动：手动版本直达；自动版本按历史成功记录与目录/PFS 指纹生成候选链，
-     * 再由 ArtemisLauncherBaseActivity 在早退时跨进程尝试下一候选版本。
-     * 策略为“启动时询问”时由 UI 层先弹窗确认（needsArtemisPatchConfirm）；
-     * [patchChoice] 为弹窗选择，本次/总是按 auto、不再按 off 覆盖生效值（持久化在 launch() 完成）。
-     *
-     * 自研 clean-room 内核（[EngineSettingsStore.ART_KERNEL_CLEAN]）走独立分支：单库无版本、
-     * 不做 PFS/system.ini 补丁、不参与官方回退链（严格自研，失败即退出）。
-     */
-    private class ArtemisSettingsUnavailableException : Exception()
-
-    private fun buildArtemisIntent(
-        context: Context,
-        path: String,
-        game: ScanGame,
-        patchChoice: ArtemisPatchChoice? = null,
-        settings: ResolvedEngineSettings,
-    ): Intent {
-        if (settings.artKernel == EngineSettingsStore.ART_KERNEL_CLEAN) {
-            return buildArtemisCleanIntent(context, path, game)
-        }
-        // 版本/补丁策略的覆盖值已在解析器内走白名单，非法持久化值回退全局（P0-3）
-        var version = settings.artVersion
-        var autoPatch = settings.artAutoPatch
-        val androidSettings = ArtemisPfsUnpacker.AndroidSettings(
-            resolution = settings.artResolution,
-            sideCut = settings.artSideCut,
-            surfaceCacheSize = settings.artSurfaceCacheSize,
-            fontCacheSize = settings.artFontCacheSize,
-            powerSaving = settings.artPowerSaving,
-        )
-        when (patchChoice) {
-            ArtemisPatchChoice.ONCE, ArtemisPatchChoice.ALWAYS -> autoPatch = EngineSettingsStore.AUTO_PATCH_AUTO
-            ArtemisPatchChoice.NEVER -> autoPatch = EngineSettingsStore.AUTO_PATCH_OFF
-            null -> Unit
-        }
-        applyArtemisBasePatchIfNeeded(path, autoPatch)
-        if (!ArtemisPfsUnpacker.applyAndroidSettings(path, androidSettings)) {
-            throw ArtemisSettingsUnavailableException()
-        }
-        // 自动补丁=off 时禁用自动回退；否则 auto 版本启用兼容回退
-        val auto = version == EngineSettingsStore.ART_ENGINE_AUTO &&
-            autoPatch != EngineSettingsStore.AUTO_PATCH_OFF
-        var fallbackVersions = listOf(version)
-        var planReason = "manual"
-        var stage = 0
-        if (auto) {
-            // 自动识别缓存（迁移方案阶段 5）：优先命中 DB 记忆（含引擎子进程经 prefs 写回的
-            // 成功版本，consume-and-clear 归一）；指纹变化即失效，重走特征识别。
-            val pathHash = Integer.toHexString(path.hashCode())
-            val fingerprint = GameDirFingerprint.compute(path)
-            val remembered = EngineDetectionRepository.lookupArtemisBlocking(context, game.uri, pathHash, fingerprint)
-            if (remembered != null) {
-                version = remembered
-                fallbackVersions = fallbackChainStartingWith(remembered)
-                planReason = "history"
-                Log.i(TAG, "Artemis auto history hit path=$path version=$version chain=${fallbackVersions.joinToString(",")} fingerprint=$fingerprint")
-            } else {
-                val plan = ArtemisEngineFingerprintDetector.buildAutoPlan(path)
-                version = plan.initialVersion
-                fallbackVersions = plan.fallbackVersions
-                planReason = plan.reason
-                Log.i(TAG, "Artemis auto fingerprint selected path=$path version=$version chain=${fallbackVersions.joinToString(",")} reason=$planReason")
-            }
-            stage = artemisFallbackStage(version)
-        } else {
-            stage = artemisFallbackStage(version)
-        }
-        // 旧库/旧配置可能残留已删除的版本 id（3/4/5）或 legacy id：先归一到当前可用版本，
-        // 使下发的 activity/库名/stage/候选链/index 与宿主 ArtemisVersion.find 同一口径。
-        version = (ArtemisVersion.requested(version) ?: ArtemisVersion.V1).id
-        // 候选链先按当前 ArtemisVersion 可用集合过滤，再在过滤后的列表上定位 index：
-        // 宿主 ArtemisLauncherBaseActivity 会丢弃不可用版本却沿用原 index，未过滤时过滤后的
-        // 链首（通常是 V2）会被当成「已尝试」而跳过（旧记忆值/缺失版本即触发该问题）。
-        val availableFallbacks = fallbackVersions.mapNotNull { ArtemisVersion.find(it)?.id }.distinct()
-        val dispatchFallbacks = (listOf(version) + availableFallbacks).distinct()
-        val (activity, libName) = artemisActivityAndLib(version)
-        val fallbackIndex = dispatchFallbacks.indexOf(version).coerceAtLeast(0)
-        return Intent(context, activity).apply {
-            putExtra(LaunchContract.PATH, path)
-            putExtra(LaunchContract.GAME_PATH, path)
-            putExtra(LaunchContract.ROOT_URI, game.uri)
-            putExtra(LaunchContract.LAUNCH_TARGET, game.launchTarget)
-            putExtra(LaunchContract.LAUNCH_MODE, LaunchContract.LAUNCH_MODE_ARTEMIS)
-            putExtra(LaunchContract.SCOPED_SAVE_DIR, false)
-            // 按实际首选库设置门禁，保留原始请求供后续候选重新判定。
-            putArtemisGraphicsSettings(settings, version)
-            // artemis_loader 按 "lib<engineLibName>.so" 拼路径，需传库名（不带 lib 前缀）
-            putExtra(LaunchContract.ENGINE_LIB_NAME, libName)
-            putExtra(LaunchContract.ARTEMIS_AUTO_FALLBACK, auto)
-            putExtra(LaunchContract.ARTEMIS_FALLBACK_STAGE, stage)
-            putExtra(LaunchContract.ARTEMIS_CURRENT_VERSION, version)
-            putExtra(LaunchContract.ARTEMIS_FALLBACK_VERSIONS, dispatchFallbacks.joinToString(","))
-            putExtra(LaunchContract.ARTEMIS_FALLBACK_INDEX, fallbackIndex)
-            putExtra(LaunchContract.ARTEMIS_AUTO_PLAN_REASON, planReason)
-        }
-    }
-
-    /**
-     * 自研内核启动 Intent：独立 Activity/进程 + `artemis-clean` 库名。
-     * 不写 PFS 基础补丁与 system.ini（该内核直接从游戏包内读取配置/资源，散装补丁无意义），
-     * 不传回退链（严格自研）。方向由统一出口写入主进程判定的具体单向横屏值。
-     */
-    private fun buildArtemisCleanIntent(
-        context: Context,
-        path: String,
-        game: ScanGame,
-    ): Intent = Intent(context, ArtemisActivityClean::class.java).apply {
-        putExtra(LaunchContract.PATH, path)
-        putExtra(LaunchContract.GAME_PATH, path)
-        putExtra(LaunchContract.ROOT_URI, game.uri)
-        putExtra(LaunchContract.LAUNCH_TARGET, game.launchTarget)
-        putExtra(LaunchContract.LAUNCH_MODE, LaunchContract.LAUNCH_MODE_ARTEMIS)
-        putExtra(LaunchContract.SCOPED_SAVE_DIR, false)
-        // artemis_loader 按 "lib<engineLibName>.so" 拼路径，需传库名（不带 lib 前缀）
-        putExtra(LaunchContract.ENGINE_LIB_NAME, NativePluginConstants.ARTEMIS_CLEAN_ENGINE_LIB_NAME)
-        putExtra(LaunchContract.ARTEMIS_AUTO_FALLBACK, false)
-        putExtra(LaunchContract.ARTEMIS_CURRENT_VERSION, "clean")
-    }
-
-    /** 官方内核携带滤镜请求，不通过增强选项隐式改写版本或回退链。 */
-    private fun Intent.putArtemisGraphicsSettings(settings: ResolvedEngineSettings, version: String = "") {
-        putGraphicsExtras(GraphicsLaunchPolicy.artemisExtras(settings.artGraphics,
-            GraphicsCapabilities.forRuntime(GraphicsFamily.ARTEMIS, settings.artKernel, version)))
-    }
-
-    private fun fallbackChainStartingWith(version: String): List<String> =
-        (listOf(version) + ARTEMIS_DEFAULT_FALLBACK_CHAIN.filterNot { it == version }).distinct()
-
-    private fun artemisFallbackStage(version: String): Int =
-        (ArtemisVersion.requested(version) ?: ArtemisVersion.V1).fallbackStage()
-
-    private fun artemisActivityAndLib(version: String): Pair<Class<*>, String> =
-        (ArtemisVersion.requested(version) ?: ArtemisVersion.V1).let { it.activityClass to it.engineLibraryName }
-
     /** 单游戏手动补丁结果（UI 层映射本地化文案）。 */
     enum class ArtemisManualPatchResult { SUCCESS, FAILED, GAME_DIR_UNRESOLVED, PERMISSION_REQUIRED }
 
@@ -1895,17 +1760,6 @@ object EngineLauncher {
         }
         if (path == null) return@withContext ArtemisManualPatchResult.GAME_DIR_UNRESOLVED
         if (action(path)) ArtemisManualPatchResult.SUCCESS else ArtemisManualPatchResult.FAILED
-    }
-
-    /**
-     * RinneMobile 的 Artemis 启动链路会在启动前补齐部分 PFS 打包游戏所需的基础文件。
-     * “启动时询问”策略已由 UI 层弹窗确认（needsArtemisPatchConfirm），到达这里时
-     * ask 已按弹窗结果改写为 auto/off：auto（含 ask 遗留路径）幂等自动补丁，off 跳过。
-     */
-    private fun applyArtemisBasePatchIfNeeded(path: String, strategy: String) {
-        if (strategy == EngineSettingsStore.AUTO_PATCH_OFF) return
-        if (!ArtemisPfsUnpacker.needsBasePatch(path)) return
-        ArtemisPfsUnpacker.applyBasePatch(path)
     }
 
     /**

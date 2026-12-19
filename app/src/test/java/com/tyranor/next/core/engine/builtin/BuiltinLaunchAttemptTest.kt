@@ -366,6 +366,38 @@ class BuiltinLaunchAttemptTest {
     }
 
     @Test
+    fun typedBuildFailureReturnsBeforeAttachStartOrCompletionWithoutClassification() = runBlocking {
+        val events = mutableListOf<String>()
+        val failure = LaunchResult.Failure.ArtemisSettingsUnavailable
+        val result = runBuiltinLaunchAttempt(
+            runtimePacks = emptyList(),
+            ensurePack = { true },
+            onOptionalPackUnavailable = {},
+            build = {
+                events += "build"
+                "failed"
+            },
+            buildFailure = { candidate ->
+                events += "buildFailure:$candidate"
+                if (candidate == "failed") failure else null
+            },
+            attach = { events += "attach" },
+            prepareStart = { events += "prepareStart" },
+            start = { events += "start" },
+            complete = {
+                events += "complete"
+                LaunchResult.Success
+            },
+            classifyFailure = {
+                events += "classifyFailure"
+                LaunchResult.Failure.StartFailed("classified")
+            },
+        )
+        assertEquals(failure, result)
+        assertEquals(listOf("build", "buildFailure:failed"), events)
+    }
+
+    @Test
     fun completionCancellationPropagatesWithoutClassification() = runBlocking {
         val cancellation = CancellationException("cancelled during completion")
         var startCalls = 0
