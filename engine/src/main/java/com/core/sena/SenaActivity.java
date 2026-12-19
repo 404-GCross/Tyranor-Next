@@ -149,7 +149,7 @@ public final class SenaActivity extends AppCompatActivity implements Choreograph
         String gameId = args.inputProfileId(gameRoot);
         remap = InputRemapController.Companion.install(this, gameContent, gameId,
                 EngineThemeColors.fromIntent(intent), input, false);
-        Log.i(TAG, "create ok root=" + gameRoot + " nls=" + nls + " lang=" + lang
+        Log.i(TAG, "create ok nls=" + nls + " lang=" + lang
                 + " size=" + width + "x" + height);
         resumeEngine();
     }
