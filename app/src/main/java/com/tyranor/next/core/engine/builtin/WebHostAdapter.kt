@@ -55,7 +55,7 @@ internal val rpgMzAdapter = WebHostAdapter(
     ),
 )
 
-/** 宿主替换诊断事件与旧内联实现保持一致。 */
+/** 宿主替换诊断事件。 */
 private val HOST_REPLACED =
     DiagnosticCode("APP_HOST_REPLACED", DiagnosticSource.APP, "LAUNCH", "EXIT", DiagnosticSeverity.INFO)
 
@@ -73,8 +73,12 @@ internal class WebHostAdapter(
     override fun beforeBuild(context: Context, game: ScanGame, path: String, settings: ResolvedEngineSettings) {
         if (!isRpgWebEngine(engine)) return
         // 与宿主侧 resolveGameDir 同型归一：目录（游戏路径为文件时取其父目录）
-        val sessionGameDir = File(path).let { f -> (if (f.isFile) f.parentFile else f)?.absolutePath }
-        val targetIsRpgMaker = resolve(rpgWebVersion(engine, settings)).activity == RpgMakerActivity::class.java
+        val sessionGameDir = webSessionGameDir(path)
+        val targetIsRpgMaker = rpgReplacementTargetIsRpgMaker(
+            engine,
+            settings.rpgMvVersion,
+            settings.rpgMzVersion,
+        )
         stopOppositeRpgHost(context, targetIsRpgMaker, sessionGameDir)
     }
 
@@ -95,7 +99,7 @@ internal class WebHostAdapter(
             null
         }
         // v1/v2 由独立 rpgmaker 运行时（:rpgmaker 进程）承载；v0 与 MZ v1（占位版本）
-        // 沿用原 tyrano 宿主的 v0 链路，不传版本 extras，行为与历史版本完全一致。
+        // 走 Tyrano 宿主且不传版本 extras。
         // 版本/legacy 读取仅在 RPG 会话进行，Tyrano/VN/WebOther 启动路径零新增开销。
         val rpgSession = isRpgWebEngine(engine)
         val rpgMakerVersion = if (rpgSession) rpgWebVersion(engine, settings) else null
@@ -159,9 +163,8 @@ internal class WebHostAdapter(
     }
 }
 
-/** 旧内联分支的 Web 类型值：宿主 TYPE 与 LAUNCH_MODE 后缀的唯一来源。 */
-internal fun webLaunchType(engine: EngineType): String = when (engine) {
-    EngineType.RPG_MV -> "RPG"
+/** Web/RPG Maker 的 Web 类型值：宿主 TYPE 与 LAUNCH_MODE 后缀的唯一来源。 */
+internal fun webLaunchType(engine: EngineType): String = when (engine) {    EngineType.RPG_MV -> "RPG"
     EngineType.RPG_MZ -> "RMMZ"
     EngineType.VN -> "VN"
     EngineType.WEB_OTHER -> "WebOther"
@@ -178,6 +181,21 @@ internal fun webRpgVersion(
     EngineType.RPG_MZ -> rpgMzVersion
     else -> null
 }
+
+/** 分发前替换目标：MV v1/v2 与 MZ v2 由 RpgMaker 宿主承接，其余走 Tyrano。 */
+internal fun rpgReplacementTargetIsRpgMaker(
+    engine: EngineType,
+    rpgMvVersion: String,
+    rpgMzVersion: String,
+): Boolean = when (engine) {
+    EngineType.RPG_MV -> rpgMvVersion == EngineSettingsStore.RPG_MV_V1 || rpgMvVersion == EngineSettingsStore.RPG_MV_V2
+    EngineType.RPG_MZ -> rpgMzVersion == EngineSettingsStore.RPG_MZ_V2
+    else -> false
+}
+
+/** 会话目录归一：路径指向文件时取其父目录，否则保留目录本身。 */
+internal fun webSessionGameDir(path: String, isFile: Boolean = File(path).isFile): String? =
+    (if (isFile) File(path).parentFile else File(path))?.absolutePath
 
 private fun isRpgWebEngine(engine: EngineType): Boolean =
     engine == EngineType.RPG_MV || engine == EngineType.RPG_MZ

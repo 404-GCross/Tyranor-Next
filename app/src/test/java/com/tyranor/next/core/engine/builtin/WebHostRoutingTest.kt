@@ -122,6 +122,34 @@ class WebHostRoutingTest {
     }
 
     @Test
+    fun rpgReplacementTargetFollowsResolvedHostAndSessionDirectoryNormalizesFiles() {
+        val mv = listOf(
+            Triple(EngineType.RPG_MV, "v0", false),
+            Triple(EngineType.RPG_MV, "v1", true),
+            Triple(EngineType.RPG_MV, "v2", true),
+            Triple(EngineType.RPG_MV, "unavailable", false),
+            Triple(EngineType.RPG_MZ, "v0", false),
+            Triple(EngineType.RPG_MZ, "v1", false),
+            Triple(EngineType.RPG_MZ, "v2", true),
+            Triple(EngineType.RPG_MZ, "unavailable", false),
+            Triple(EngineType.TYRANO, "v2", false),
+            Triple(EngineType.VN, "v2", false),
+            Triple(EngineType.WEB_OTHER, "v2", false),
+        )
+        for ((engine, version, expected) in mv) {
+            val mvVersion = if (engine == EngineType.RPG_MV) version else "v0"
+            val mzVersion = if (engine == EngineType.RPG_MZ) version else "v0"
+            assertEquals("$engine $version", expected, rpgReplacementTargetIsRpgMaker(engine, mvVersion, mzVersion))
+        }
+
+        val dir = temporary.newFolder("session-dir")
+        val file = File(dir, "game.exe")
+        assertEquals(dir.absolutePath, webSessionGameDir(dir.absolutePath, isFile = false))
+        assertEquals(dir.absolutePath, webSessionGameDir(file.absolutePath, isFile = true))
+        assertNull(webSessionGameDir("", isFile = true))
+    }
+
+    @Test
     fun oppositeHostAndProcessSuffixFollowSelectedTargetHost() {
         assertEquals("tyrano", oppositeRpgHostName(true))
         assertEquals(":tyrano", oppositeRpgProcessSuffix(true))
