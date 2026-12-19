@@ -41,6 +41,7 @@ import com.tyranor.next.core.engine.builtin.BuiltinEngineRegistry
 import com.tyranor.next.core.engine.builtin.BuiltinPrepareRequest
 import com.tyranor.next.core.engine.builtin.BuiltinPrepareResult
 import com.tyranor.next.core.engine.builtin.dispatchBuiltinLaunch
+import com.tyranor.next.core.engine.builtin.ethornellStorageRoot
 import com.tyranor.next.core.engine.builtin.putXs4LaunchOptions
 import com.tyranor.next.core.engine.external.ExternalEmulatorLauncher
 import com.tyranor.next.core.engine.external.ExternalEmulatorRegistry
@@ -57,7 +58,6 @@ import com.tyranor.next.core.engine.runtime.RuntimeModuleLaunchResult
 import com.tyranor.next.core.engine.runtime.RuntimeModuleRegistry
 import com.tyranor.next.core.game.manual.AndroidAppGames
 import com.tyranor.next.core.game.model.GamePathUtils
-import com.tyranor.next.core.game.model.EthornellPaths
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.storage.SystemNnnCopyStore
 import com.tyranor.next.core.game.storage.SystemNnnGameDirectory
@@ -77,7 +77,6 @@ import com.tyranor.next.core.game.save.sync.SaveSyncRuntime
 import com.tyranor.next.core.game.save.sync.SaveSyncException
 import com.tyranor.next.core.game.save.sync.SaveSyncError
 import com.tyranor.next.core.game.save.sync.withSaveSyncLaunchAdmission
-import com.tyranor.next.core.game.scan.EngineScanner
 import com.tyranor.next.core.game.storage.GameLibraryFacade
 import com.tyranor.next.core.game.storage.AllFilesAccess
 import com.tyranor.next.core.game.storage.EngineDetectionRepository
@@ -520,9 +519,10 @@ object EngineLauncher {
         // SystemNNN already admitted its selected root; an app-private imported copy needs no broad grant.
         if (game.engine != EngineType.SYSTEMNNN) requestGameStorageAccess(context, game, path)?.let { return it }
         if (path == null) return LaunchResult.Failure.GameDirUnresolved
-        if (game.engine == EngineType.ETHORNELL) {
-            prepareEthornell(context, game, path, settings)?.let { return it }
-        }
+        // Ethornell 的资源根/字体/存档准备已迁入 ethornellAdapter，与其他已迁移内置引擎共用
+        // 下方统一 prepareLaunch 位置。原 prepareEthornell 到此之间对 ETHORNELL 均无副作用：
+        // 插件保障对 ETHORNELL 直接返回 null，存档互通仅 RPG Web 系，KR 镜像/存档目录及
+        // XS/CMVS/SoftPAL/Web 输入迁移分支均与 ETHORNELL 互斥，保持原执行顺序等效。
         EnginePluginBootstrap.ensureForLaunch(context, game.engine)?.let {
             return LaunchResult.Failure.PluginBootstrapFailed(it)
         }
@@ -594,8 +594,9 @@ object EngineLauncher {
                 ensureKrSaveDir(context, game, path, settings)?.let { return it }
             }
         }
-        // System35 / System4 / CMVS 宿主专属前置准备（存档目录预创建、预检、旧档导入与 CMVS 配置）
-        // 由已迁移适配器在原时点执行，保持失败类型、日志与取消语义。
+        // System35 / System4 / CMVS / Ethornell 宿主专属前置准备（存档目录预创建、预检、旧档导入、
+        // CMVS 配置与 Ethornell 资源/字体/存档准备）由已迁移适配器在原时点执行，保持失败类型、
+        // 日志与取消语义。
         val prepared = BuiltinEngineRegistry.migrated[game.engine]?.prepareLaunch(
             context = context,
             game = game,
@@ -1295,6 +1296,7 @@ object EngineLauncher {
             EngineType.FVP,
             EngineType.SOFTPAL,
             EngineType.CMVS,
+            EngineType.ETHORNELL,
             EngineType.XSYS35,
             EngineType.XSYS4 ->
                 BuiltinEngineRegistry.migrated.getValue(engine).buildIntent(context, path, game, settings)
@@ -1308,8 +1310,6 @@ object EngineLauncher {
                     putExtra(LaunchContract.RUNTIME_MODULE_SOURCE_IDENTITY_PATH, it)
                 }
             }
-
-            EngineType.ETHORNELL -> buildEthornellIntent(context, path, game, settings)
 
             EngineType.RPGMAKER,
             EngineType.RENPY,
@@ -1469,65 +1469,6 @@ object EngineLauncher {
         } catch (error: Exception) {
             LaunchResult.Failure.StartFailed(error.message)
         }
-    }
-
-    /** Resolve the resource volume before preparing the fixed game-local save directory. */
-    private fun ethornellStorageRoot(path: String): File? {
-        val primaryRoot = PrimaryStorageRoot.get()
-        if (path == primaryRoot || path.startsWith("$primaryRoot/")) return File(primaryRoot)
-        if (path == "/storage/emulated/0" || path.startsWith("/storage/emulated/0/")) return File("/storage/emulated/0")
-        if (!path.startsWith("/storage/")) return null
-        val volume = path.removePrefix("/storage/").substringBefore('/')
-        if (!Regex("[A-Za-z0-9_-]+").matches(volume)) return null
-        return File("/storage/$volume")
-    }
-
-    private fun prepareEthornell(
-        context: Context, game: ScanGame, path: String, settings: ResolvedEngineSettings,
-    ): LaunchResult.Failure? {
-        fun failed(error: EthornellPrepareError) = LaunchResult.Failure.EthornellPrepareFailed(error)
-        var stage = EthornellPrepareError.RESOURCE_ROOT
-        return try {
-            val root = File(path).canonicalFile
-            if (Uri.parse(game.uri).scheme == "content") {
-                val allowed = ethornellStorageRoot(path)?.canonicalFile ?: return failed(EthornellPrepareError.RESOURCE_ROOT)
-                if (!root.toPath().startsWith(allowed.toPath())) return failed(EthornellPrepareError.RESOURCE_ROOT)
-            }
-            if (!root.isDirectory || !root.canRead()) return failed(EthornellPrepareError.RESOURCE_ROOT)
-            if (EngineScanner.detectEngine(root).engine != EngineType.ETHORNELL) return failed(EthornellPrepareError.BOOTSTRAP)
-            stage = EthornellPrepareError.FONT
-            if (EthornellPaths.validatedFont(context.filesDir, settings.ethornellFont) == null) {
-                return failed(EthornellPrepareError.FONT)
-            }
-            stage = EthornellPrepareError.USER_DATA
-            com.tyranor.next.core.game.save.EthornellSaveStore(context.filesDir, game.uri, root).recoverForLaunch()
-            val dir = EthornellPaths.gameUserDataDir(root)
-            EthornellPaths.validateGameUserDataDir(root, dir.absolutePath)
-            if ((!dir.isDirectory && !dir.mkdirs()) || !dir.canWrite()) {
-                return failed(EthornellPrepareError.USER_DATA)
-            }
-            null
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: java.io.IOException) {
-            failed(stage)
-        } catch (_: SecurityException) {
-            failed(stage)
-        }
-    }
-
-    private fun buildEthornellIntent(
-        context: Context, path: String, game: ScanGame, settings: ResolvedEngineSettings,
-    ): Intent = Intent().setClassName(context, "com.core.ethornell.EthornellActivity").apply {
-        putExtra(LaunchContract.PATH, File(path).canonicalPath)
-        putExtra(LaunchContract.GAME_PATH, File(path).canonicalPath)
-        putExtra(LaunchContract.ROOT_URI, game.uri)
-        putExtra(LaunchContract.LAUNCH_MODE, LaunchContract.LAUNCH_MODE_ETHORNELL)
-        putExtra(LaunchContract.ETHORNELL_NLS, settings.ethornellNls)
-        putExtra(LaunchContract.ETHORNELL_TEXT_HIDPI, settings.ethornellTextHidpi)
-        putExtra(LaunchContract.ETHORNELL_FONT_PATH, EthornellPaths.validatedFont(context.filesDir, settings.ethornellFont))
-        putExtra(LaunchContract.ETHORNELL_USER_DATA_DIR, EthornellPaths.gameUserDataDir(File(path)).absolutePath)
-        putExtra(LaunchContract.UI_LANGUAGE_TAG, com.tyranor.next.core.i18n.AppLocaleController.wrap(context).resources.configuration.locales[0].toLanguageTag())
     }
 
     internal suspend fun auditXs4(context: Context, game: ScanGame): LaunchResult = withLaunchDiagnostics(EngineType.XSYS4, "AIN_AUDIT") { diagnostics ->
@@ -2491,7 +2432,7 @@ object EngineLauncher {
                 // requestGameStorageAccess, so an unreadable directory can reach the grant UI.
                 if (!file.isAbsolute) return null
                 // Provider/path validation is lexical until the storage permission gate. Canonical
-                // containment and actual readability are checked in prepareEthornell afterwards.
+                // containment and actual readability are checked in the migrated Ethornell preparation.
                 if (uri.scheme == "content") {
                     val allowed = ethornellStorageRoot(mapped) ?: return null
                     if (!file.toPath().normalize().startsWith(allowed.toPath())) return null

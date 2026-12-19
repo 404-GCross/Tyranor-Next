@@ -5,7 +5,6 @@ import com.akira.tyranoemu.remote.ArtemisActivityClean
 import com.akira.tyranoemu.remote.Kirikiroid134
 import com.akira.tyranoemu.remote.Kirikiroid139
 import com.core.engine.ArtemisVersion
-import com.core.ethornell.EthornellActivity
 import com.core.krkrsdl3.Krkrsdl3Activity
 import com.core.nativeplugin.NativeRuntimePack
 import com.core.rpgmaker.RpgMakerActivity
@@ -32,6 +31,7 @@ internal object BuiltinEngineRegistry {
             xs35Adapter,
             xs4Adapter,
             cmvsAdapter,
+            ethornellAdapter,
             tyranoAdapter,
             vnAdapter,
             webOtherAdapter,
@@ -54,7 +54,6 @@ internal object BuiltinEngineRegistry {
                     ),
                 ),
                 artemis(),
-                fixed(EngineType.ETHORNELL, EthornellActivity::class.java, NativeRuntimePack.PACK_ETHORNELL),
                 fixed(EngineType.SYSTEMNNN, PlayerActivity::class.java, NativeRuntimePack.PACK_SYSTEMNNN),
             ),
         )
