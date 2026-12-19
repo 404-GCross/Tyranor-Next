@@ -73,6 +73,7 @@ internal suspend fun <I> runBuiltinLaunchAttempt(
     now: () -> Long = System::currentTimeMillis,
     buildFailure: (I) -> LaunchResult.Failure? = { null },
     onRequiredPackUnavailable: (String) -> Unit = {},
+    onPostDispatchError: (Exception) -> Unit = {},
 ): LaunchResult {
     checkActive()
     val packResult = ensureBuiltinRuntimePacks(
@@ -92,12 +93,26 @@ internal suspend fun <I> runBuiltinLaunchAttempt(
         prepareStart(built)
         val dispatchedAt = now()
         start(built)
-        val failure = afterStart(built, dispatchedAt)
+        val failure = try {
+            afterStart(built, dispatchedAt)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            onPostDispatchError(error)
+            null
+        }
         if (failure != null) {
             publishFailure(failure)
             return failure
         }
-        complete()
+        return try {
+            complete()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            onPostDispatchError(error)
+            LaunchResult.Success
+        }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
@@ -220,5 +235,8 @@ internal suspend fun dispatchBuiltinLaunch(
     now = now,
     onRequiredPackUnavailable = { packId ->
         Log.w(TAG, "engine runtime pack unavailable pack=$packId")
+    },
+    onPostDispatchError = { error ->
+        Log.w(TAG, "built-in post-dispatch bookkeeping failed type=${error.javaClass.simpleName}")
     },
 )

@@ -432,6 +432,63 @@ class BuiltinLaunchAttemptTest {
     }
 
     @Test
+    fun postDispatchBookkeepingExceptionDoesNotBecomeLaunchFailureAndStillCompletes() = runBlocking {
+        val afterStartError = IllegalStateException("cmvs probe failed")
+        val reported = mutableListOf<Exception>()
+        var completeCalls = 0
+        var classifyCalls = 0
+        val result = runBuiltinLaunchAttempt(
+            runtimePacks = emptyList(),
+            ensurePack = { true },
+            onOptionalPackUnavailable = {},
+            build = { "intent" },
+            attach = {},
+            prepareStart = {},
+            start = {},
+            afterStart = { _, _ -> throw afterStartError },
+            publishFailure = { error("publishFailure must not run") },
+            complete = {
+                completeCalls++
+                LaunchResult.Success
+            },
+            classifyFailure = {
+                classifyCalls++
+                LaunchResult.Failure.StartFailed("classified")
+            },
+            onPostDispatchError = { reported += it },
+        )
+        assertEquals(LaunchResult.Success, result)
+        assertEquals(listOf<Exception>(afterStartError), reported)
+        assertEquals(1, completeCalls)
+        assertEquals(0, classifyCalls)
+    }
+
+    @Test
+    fun completionExceptionAfterDispatchReturnsSuccessWithoutClassification() = runBlocking {
+        val bookkeepingError = IllegalStateException("completion bookkeeping failed")
+        val reported = mutableListOf<Exception>()
+        var classifyCalls = 0
+        val result = runBuiltinLaunchAttempt(
+            runtimePacks = emptyList(),
+            ensurePack = { true },
+            onOptionalPackUnavailable = {},
+            build = { "intent" },
+            attach = {},
+            prepareStart = {},
+            start = {},
+            complete = { throw bookkeepingError },
+            classifyFailure = {
+                classifyCalls++
+                LaunchResult.Failure.StartFailed("classified")
+            },
+            onPostDispatchError = { reported += it },
+        )
+        assertEquals(LaunchResult.Success, result)
+        assertEquals(listOf<Exception>(bookkeepingError), reported)
+        assertEquals(0, classifyCalls)
+    }
+
+    @Test
     fun requiredPackFailureNotifiesOnceAndStillStops() = runBlocking {
         val notified = mutableListOf<String>()
         var buildCalls = 0

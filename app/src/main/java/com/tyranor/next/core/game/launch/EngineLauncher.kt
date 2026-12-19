@@ -576,7 +576,7 @@ object EngineLauncher {
             }
         }
         // 阻塞准备（镜像/overlay/PFS）完成后进入内置分发：取消检查、运行库准备、Intent 共享附加、
-        // 启动前取消检查与 CMVS 回查由 BuiltinLaunchCoordinator 统一按原顺序执行。
+        // 启动前取消检查与 CMVS 回查由 BuiltinLaunchCoordinator.kt 统一按原顺序执行。
         // Artemis 的补丁/Android 设置/版本选择由适配器 buildDispatchIntent 在原构建时点执行。
         return dispatchBuiltinLaunch(
             context = context,
