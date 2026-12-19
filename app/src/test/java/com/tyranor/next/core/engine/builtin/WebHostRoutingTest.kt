@@ -3,6 +3,7 @@ package com.tyranor.next.core.engine.builtin
 import com.core.rpgmaker.RpgMakerActivity
 import com.core.tyrano.TyranoActivity
 import com.tyranor.next.core.engine.EngineType
+import java.io.File
 import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
