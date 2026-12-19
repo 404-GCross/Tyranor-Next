@@ -10,7 +10,7 @@ import java.nio.file.StandardCopyOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.util.HexFormat;
-import java.util.List;
+import java.util.Set;
 import java.util.Properties;
 import org.gradle.api.DefaultTask;
 import org.gradle.api.GradleException;
@@ -25,7 +25,7 @@ import org.gradle.api.tasks.PathSensitivity;
 import org.gradle.api.tasks.TaskAction;
 import org.gradle.work.DisableCachingByDefault;
 
-@DisableCachingByDefault(because = "Verify local binaries against the pinned digests on every build")
+@DisableCachingByDefault(because = "Verify the local library against its pinned digest on every build")
 public abstract class FetchKrkrsdl3Runtime extends DefaultTask {
     private static final String RELEASES =
             "https://github.com/SIRENA-Core/krsdl3-android/releases/download/";
@@ -43,35 +43,53 @@ public abstract class FetchKrkrsdl3Runtime extends DefaultTask {
         try (InputStream in = Files.newInputStream(getLockFile().get().getAsFile().toPath())) {
             pins.load(in);
         }
+        String name = "libkrkrsdl3.so";
+        String release = pins.getProperty("release", "");
+        String expected = pins.getProperty(name, "");
+        if (!pins.stringPropertyNames().equals(Set.of("release", name))
+                || !release.matches("native-arm64-[0-9a-f]{7}-[0-9]+")
+                || !expected.matches("[0-9a-f]{64}")) {
+            throw new GradleException("Expected a native krkrsdl3 release and one SHA-256 pin");
+        }
         Path dir = getJniDirectory().get().getAsFile().toPath().resolve("arm64-v8a");
         Files.createDirectories(dir);
-        for (String name : List.of("libkrkrsdl3.so", "libSDL3.so")) {
-            String expected = pins.getProperty(name);
-            Path target = dir.resolve(name);
-            if (Files.isRegularFile(target) && digest(target).equals(expected)) continue;
-            String url = RELEASES + pins.getProperty("release") + "/" + name;
-            if (getOffline().get()) {
-                throw new GradleException("Missing or invalid " + target + ". Run fetchKrkrsdl3Runtime without --offline.");
+        // Drop obsolete generated dependencies even on an offline cache hit.
+        Files.deleteIfExists(dir.resolve("libSDL3.so"));
+        Files.deleteIfExists(dir.resolve("libkrkrsdl3_graphics_bridge.so"));
+        try (var entries = Files.list(dir)) {
+            entries.filter(path -> path.getFileName().toString().endsWith(".tmp"))
+                    .forEach(path -> {
+                        try {
+                            Files.deleteIfExists(path);
+                        } catch (IOException ignored) {
+                            // A concurrent download may own this temporary file.
+                        }
+                    });
+        }
+        Path target = dir.resolve(name);
+        if (Files.isRegularFile(target) && digest(target).equals(expected)) return;
+        String url = RELEASES + release + "/" + name;
+        if (getOffline().get()) {
+            throw new GradleException("Missing or invalid " + target + ". Run fetchKrkrsdl3Runtime without --offline.");
+        }
+        getLogger().lifecycle("Downloading {}", url);
+        Path temp = Files.createTempFile(dir, name, ".tmp");
+        try {
+            var connection = URI.create(url).toURL().openConnection();
+            connection.setConnectTimeout(30000);
+            connection.setReadTimeout(90000);
+            try (InputStream in = connection.getInputStream()) {
+                Files.copy(in, temp, StandardCopyOption.REPLACE_EXISTING);
             }
-            getLogger().lifecycle("Downloading {}", url);
-            Path temp = Files.createTempFile(dir, name, ".tmp");
-            try {
-                var connection = URI.create(url).toURL().openConnection();
-                connection.setConnectTimeout(30000);
-                connection.setReadTimeout(90000);
-                try (InputStream in = connection.getInputStream()) {
-                    Files.copy(in, temp, StandardCopyOption.REPLACE_EXISTING);
-                }
-                String actual = digest(temp);
-                if (!actual.equals(expected)) {
-                    throw new GradleException(name + " SHA-256 mismatch: expected " + expected + ", got " + actual);
-                }
-                Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
-            } catch (IOException e) {
-                throw new GradleException("Cannot fetch " + url + " to " + target, e);
-            } finally {
-                Files.deleteIfExists(temp);
+            String actual = digest(temp);
+            if (!actual.equals(expected)) {
+                throw new GradleException(name + " SHA-256 mismatch: expected " + expected + ", got " + actual);
             }
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException e) {
+            throw new GradleException("Cannot fetch " + url + " to " + target, e);
+        } finally {
+            Files.deleteIfExists(temp);
         }
     }
 

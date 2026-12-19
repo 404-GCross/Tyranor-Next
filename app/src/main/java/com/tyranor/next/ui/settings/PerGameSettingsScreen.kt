@@ -810,9 +810,11 @@ private fun PerGameSettingsView(
     val auto = stringResource(R.string.common_auto)
     val perGameSettingsSavedMessage = stringResource(R.string.engine_settings_per_game_saved)
 
+    val krRemovableStorage =
+        GamePathUtils.safUriToPath(game.uri)?.let(GamePathUtils::isRemovableStoragePath) == true
     val effectiveKrKernel = EffectiveEngineSettings.resolveKrKernel(
-        krKernel, globalKrKernel,
-        GamePathUtils.safUriToPath(game.uri)?.let(GamePathUtils::isRemovableStoragePath) == true,
+        krKernel, globalKrKernel, krRemovableStorage,
+        sdkInt = android.os.Build.VERSION.SDK_INT,
     )
     val isSdl3 = effectiveKrKernel == EngineSettingsStore.KERNEL_KRKRSDL3
     val krRendererMap = if (isSdl3) krSdl3RendererOptions().toMap() else krRendererOptionsMap()
@@ -1276,8 +1278,9 @@ private fun PerGameSettingsView(
                                 OverrideChoice(
                                     stringResource(R.string.engine_settings_engine_kernel),
                                     krKernelMap,
-                                    globalKrKernel,
-                                    krKernel,
+                                    deviceKrKernel(globalKrKernel, krRemovableStorage),
+                                    krKernel?.trim()?.takeIf { it in EngineSettingsStore.KR_KERNELS }
+                                        ?.let { deviceKrKernel(it, krRemovableStorage) },
                                     enabled = saveLocationReady && !krMirrorForced,
                                 ) { krKernel = it }
                                 ExpandVisibility(!isSdl3) {
@@ -2421,7 +2424,9 @@ private fun PerGameSettingsView(
                     }
                 }
 
-                if (graphicsFamily != null && globalGraphics != null) item(key = if (motionEnhanced) "graphics" else null) {
+                if (graphicsFamily != null && globalGraphics != null &&
+                    !(graphicsFamily == GraphicsFamily.KR && isSdl3)
+                ) item(key = if (motionEnhanced) "graphics" else null) {
                     // 上方条件卡片出现 / 消失、分组展开收起时，本卡片弹簧让位而不是跳位
                     // （外包 Box 只承载列表项动画，尺寸贴合内容）
                     Box(listItemMotion(enabled = motionEnhanced)) {

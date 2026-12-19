@@ -21,14 +21,24 @@ krkrsdl3 的窗口纹理使用不透明句柄，当前库没有完整舞台的�
 
 ## 二进制身份
 
-当前随包版本 [tyn-arm64-d81a2b9-5](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-d81a2b9-5)（源提交 `d81a2b9`）只向宿主提供 wgpu（默认）与 software 渲染入口，不再开放 GLES 舞台或 SDL_GPU Vulkan 路径，因此本版本的 krkrsdl3 画质滤镜标记为不支持（保留已保存链）。该内核仍导出 `krkrsdl3_register_stage` 与 `Java_org_tvp_wgpu_EngineOutput_{offer,withdraw}`，但宿主契约不提供 GLES 路径，`krkrsdl3_graphics.cpp` 不为该发布库启用舞台适配（`supportedPair` 仅保留历史/内部实验构建）；宿主侧由 `org.tvp.wgpu.{EngineOutput,OutputLayer}` 在 Android 10 及以上绑定独立输出子图层。两库必须成对匹配。
+当前随包版本 [native-arm64-8b08627-2](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/native-arm64-8b08627-2)（源提交 `8b08627`）是无 SDL3 的原生单库，只向宿主提供 wgpu（默认）与 software 渲染入口，不再开放 GLES 舞台或 SDL_GPU Vulkan 路径，因此 krkrsdl3 画质滤镜标记为不支持（保留已保存链）。TYN 使用 `org.tvp.nativehost.NativeEngineActivity` JNI 桥、`org.tvp.wgpu.{EngineOutput,OutputLayer,SoftwareOutput}` 与 `RendererArgs`；GLES 图形桥和 `krkrsdl3_graphics.cpp` 已从构建中移除，`krkrsdl3_stage.h` 仅作为历史实验接口保留。最低要求 Android 10（API 29），更低版本应使用 Kirikiroid2。
+
+| 文件 | GNU Build ID | SHA-256 |
+| --- | --- | --- |
+| libkrkrsdl3.so | aa81b7c36d1e9725539579519eed59a95c50e2c7 | 31fe145ac34f309db3886dd89f6c0f426815c1e3205ef35d6b37736d463c01df |
+
+内核侧同源验证（读档黑屏修复、Emote/Live2D GPU 渲染提速、EngineOutput 绑定与软件回退）见 krsdl3-android 的 Rust 调度与 wgpu 实施记录；TYN 已完成单库 Debug/Release 构建与 JNI/资源布局检查，未完成真机游戏回归。
+
+### 旧版对照（tyn-arm64-d81a2b9-5，双库）
+
+此前版本 [tyn-arm64-d81a2b9-5](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-d81a2b9-5)（源提交 `d81a2b9`）为 SDL3 双库，需同时加载 `libkrkrsdl3.so` 与 `libSDL3.so`；其 wgpu/software 宿主契约见历史记录。
 
 | 文件 | GNU Build ID | SHA-256 |
 | --- | --- | --- |
 | libkrkrsdl3.so | 390000029ad99f34c5791998b80f86429cf949e2 | b96b882d732914b2d39c52d97697ed55fc7aafebdfe96b398dc06ca058fcabf7 |
 | libSDL3.so | 3f0062013f070ff5d549ad874657ccdc654d4f72 | 32347132db053d2191236877c5a7d229c64dd43ce19597e982a7b595f17254e7 |
 
-内核侧同源验证（读档黑屏修复、Emote/Live2D GPU 渲染提速、EngineOutput 绑定与软件回退）见 krsdl3-android 的 Rust 调度与 wgpu 实施记录；TYN 尚未完成对应发布库的真机游戏验收。该组库引用 Android 9 的 libc 符号，不能通过应用 minSdk 推断 Android 8.x 可用。
+该双库版本引用 Android 9 的 libc 符号，不能通过应用 minSdk 推断 Android 8.x 可用；新单库版本统一要求 API 29。
 
 ### 旧版对照（tyn-arm64-a649668-4）
 
@@ -62,21 +72,21 @@ krkrsdl3 的窗口纹理使用不透明句柄，当前库没有完整舞台的�
 
 旧版的 `libkrkrsdl3.so` 与 `libSDL3.so` 均使用现有打包文件（上表 `libgame126.so` 为已移除 1.2.6 内核的历史条目，仅保留供核对历史二进制身份，当前安装包不再随包）。新的宿主桥随项目构建，未重编译或替换引擎库。未知 Build ID、缺失接口或不可信尺寸应安全回退，不能将屏幕尺寸冒充原始帧尺寸。
 
-## 候选内核验证
+## 候选内核验证（历史实验，当前构建不接受）
 
-下列实验记录使用旧版对照表中的 SDL3，仅 CMake Debug 接受这两组实验产物。当前发布库的身份见上文。
+下列实验记录使用旧版双库对照表中的 SDL3；相关 `krkrsdl3_graphics.cpp` 与 CMake Debug 图形桥已从当前工作树删除，仅作为历史记录保留。当前发布库的身份见上文。
 
 ### GLES 舞台接口 V1
 
 实验内核 Build ID 为 `bea27df1fc36ed03655bd95ca05d27c089148c00`，SHA-256 为 `91409f6cc515fddd177fe757d6345f9913fa5fe7255b596c7c2005120f5dcdb6`。头文件从内核 `cpp/core/render/krkrsdl3_stage.h` 同步到 [Engine](../engine/src/main/cpp/krkrsdl3_stage.h)。验证时用 `cmp` 检查两份内容一致。
 
-图形桥检查导出入口 `krkrsdl3_register_stage` 所属镜像和双库身份。注册时传入版本、表大小、GLES 3 后端和 RGBA8 能力。新通路不解析 C++ 虚表或改写 PLT。协商失败直接退出适配，不再尝试安装旧桥。空主图、资源不足或帧缓冲不完整时内核直接显示。已接受的帧在滤镜失败时显示整个未处理画布。关闭时先停用回调再注销。
+历史实验图形桥曾检查导出入口 `krkrsdl3_register_stage` 所属镜像和双库身份。注册时传入版本、表大小、GLES 3 后端和 RGBA8 能力。新通路不解析 C++ 虚表或改写 PLT。协商失败直接退出适配，不再尝试安装旧桥。空主图、资源不足或帧缓冲不完整时内核直接显示。已接受的帧在滤镜失败时显示整个未处理画布。关闭时先停用回调再注销。
 
 联想 TB375FC（Android 16，Mali-G615 MC5）实测。隔离包开启 CAS，自建场景前后台恢复后 10 秒呈现 305 帧。游戏用例 G1 的标题菜单显示 1280×720 → CAS → 2944×1656，切后台再返回后进程与滤镜状态保持。前后各采样 10 秒，分别为 510 和 512 帧，P95 为 33.38 和 33.41 ms，均无超过 100 ms 的间隔。点击菜单退出并确认后返回桌面。同 APK 加载原发布库仍能开启 CAS，未知身份的测试库保持直出。未验证滤镜像素精度、其他 GPU 或全部插件。
 
-### 旧图形桥对照
+### 旧图形桥对照（已删除，仅历史）
 
-仅 CMake Debug 配置的 `krkrsdl3_graphics_bridge` 额外接受 krsdl3-android 本地提交 `01ccf94` 对应的 arm64 产物。Build ID 为 `43f9561b511dba3d22f122ba60ba25bb768b1197`，SHA-256 为 `6d3180544fea886db1409bf4872b00a2e34b1a191371c51578bc67c35dcce15f`。两种内核均须配对上表的 SDL3。运行时由 `supportedPair` 校验 Build ID，后续仍核对 304 字节的 OpenGL 虚表、帧入口和五处 PLT 重定位。重新编译若改变身份，需重新核对，不能直接套用本记录。
+历史实验分支中仅 CMake Debug 配置的 `krkrsdl3_graphics_bridge` 额外接受 krsdl3-android 本地提交 `01ccf94` 对应的 arm64 产物。Build ID 为 `43f9561b511dba3d22f122ba60ba25bb768b1197`，SHA-256 为 `6d3180544fea886db1409bf4872b00a2e34b1a191371c51578bc67c35dcce15f`。两种内核均须配对上表的 SDL3。运行时由 `supportedPair` 校验 Build ID，后续仍核对 304 字节的 OpenGL 虚表、帧入口和五处 PLT 重定位。重新编译若改变身份，需重新核对，不能直接套用本记录。
 
 2026-12-15，联想 TB375FC，Android 16，Mali-G615 MC5。按内核仓库 `tests/render/README.md` 构建隔离宿主，在测试包私有目录替换内核，启动时传 `--ez cas true`。发布库和候选库的 640×360 场景均显示 CAS 及输出尺寸，回到桌面再返回后进程未变，浮层恢复，10 秒内呈现 306 帧。使用另一份未列入名单的故障注入库时场景能显示，浮层只有占位值。未做像素级锐化精度比较。
 
@@ -108,7 +118,7 @@ krkrsdl3 的窗口纹理使用不透明句柄，当前库没有完整舞台的�
 
 ### 设置与层次
 
-全局、单游戏预览与实际启动共用能力判断；当前发布 krkrsdl3 内核只提供 wgpu/software 输出，krkrsdl3 的滤镜能力恒为不支持且不下发滤镜请求（已保存链保留）；`krkrsdl3_graphics.cpp` 仍为历史与内部实验 OpenGL 构建保留原桥身份校验，不借用 Kirikiroid2 的版本选项。Artemis 自动版本的原有运行时能力判断保留。引擎适配不依赖 App UI 或 Compose，设置页沿用现有 Miuix 组件，本轮没有新增布局或取色实现。
+全局、单游戏预览与实际启动共用能力判断；当前发布 krkrsdl3 内核只提供 wgpu/software 输出，krkrsdl3 的滤镜能力恒为不支持且不下发滤镜请求（已保存链保留）；`krkrsdl3_graphics.cpp` 已随原生单库迁移删除；以下 GLES/Stage 记录仅描述历史实验分支，不借用 Kirikiroid2 的版本选项。Artemis 自动版本的原有运行时能力判断保留。引擎适配不依赖 App UI 或 Compose，设置页沿用现有 Miuix 组件，本轮没有新增布局或取色实现。
 
 ## 源分支静态审查记录（2026-10-16）
 

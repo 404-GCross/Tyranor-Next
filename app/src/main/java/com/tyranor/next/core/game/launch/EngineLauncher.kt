@@ -1994,7 +1994,6 @@ object EngineLauncher {
         if (kernel == EngineSettingsStore.KERNEL_KRKRSDL3) {
             val output = KrSdl3Output.resolve(settings.krRenderer)
             val args = buildKrkrsdl3Args(context, path, pickedLaunchEntry, settings, output)
-            Log.i(TAG, "krkrsdl3 launch root=$path entry=$pickedLaunchEntry args=$args")
             // krkrsdl3 内核：gameargs 首项为启动文件绝对路径，后续为 TVP 命令行参数
             return Intent(context, Krkrsdl3Activity::class.java).apply {
                 putGraphicsSettings(settings.krGraphics, GraphicsCapabilities.forRuntime(GraphicsFamily.KR, kernel, settings.krEngineVersion))

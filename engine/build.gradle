@@ -2,6 +2,16 @@ plugins {
     alias(libs.plugins.android.library)
 }
 
+def krkrPinFile = rootProject.layout.projectDirectory.file('gradle/krkrsdl3.properties')
+// Resolve through a provider so Gradle configuration cache invalidates when the pin changes.
+def krkrSha = providers.fileContents(krkrPinFile).asText.map { text ->
+    def pins = new Properties()
+    pins.load(new StringReader(text))
+    def value = pins.getProperty('libkrkrsdl3.so', '')
+    if (!(value ==~ /[0-9a-f]{64}/)) throw new GradleException('Invalid krkrsdl3 digest')
+    return value
+}.get()
+
 android {
     namespace 'com.core.engine'
     compileSdk {
@@ -14,6 +24,7 @@ android {
 
     defaultConfig {
         minSdk 26
+        buildConfigField 'String', 'KRKR_RUNTIME_SHA256', "\"${krkrSha}\""
         consumerProguardFiles "consumer-rules.pro"
         externalNativeBuild {
             cmake {
@@ -42,6 +53,7 @@ android {
     }
 
     buildFeatures {
+        buildConfig true
         viewBinding false
     }
 
@@ -58,32 +70,6 @@ android {
             useLegacyPackaging true
         }
     }
-}
-
-// Only SDL3 is installed in lib/. The app packages the engine separately as a runtime pack.
-abstract class StageSdl3 extends DefaultTask {
-    @InputFile
-    @PathSensitive(PathSensitivity.NONE)
-    abstract RegularFileProperty getLibraryFile()
-
-    @OutputDirectory
-    abstract DirectoryProperty getJniOutput()
-
-    @TaskAction
-    void stage() {
-        def output = jniOutput.file('arm64-v8a/libSDL3.so').get().asFile.toPath()
-        java.nio.file.Files.createDirectories(output.parent)
-        java.nio.file.Files.copy(libraryFile.get().asFile.toPath(), output,
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-    }
-}
-
-def runtime = rootProject.tasks.named('fetchKrkrsdl3Runtime')
-androidComponents.onVariants(androidComponents.selector().all()) { variant ->
-    def stage = tasks.register("stage${variant.name.capitalize()}Sdl3", StageSdl3) {
-        libraryFile.set(runtime.flatMap { it.jniDirectory.file('arm64-v8a/libSDL3.so') })
-    }
-    variant.sources.jniLibs.addGeneratedSourceDirectory(stage, { it.jniOutput })
 }
 
 dependencies {

@@ -103,6 +103,7 @@ import com.tyranor.next.core.engine.external.ExternalEngineUpdate
 import com.tyranor.next.core.engine.external.ExternalEngineUpdateChecker
 import com.tyranor.next.core.game.launch.EngineLauncher
 import com.tyranor.next.core.settings.AppSettingsStore
+import com.tyranor.next.core.settings.EffectiveEngineSettings
 import com.tyranor.next.core.settings.EngineSettingsStore
 import com.tyranor.next.theme.AppComponentCornerRadius
 import com.tyranor.next.theme.AppThemeColors
@@ -1226,10 +1227,12 @@ private val builtinDialogEntries: Map<EngineType, List<EngineDialogEntry>> = map
     EngineType.SOFTPAL to listOf(
         builtinEntry("sena-rs", "sena-rs / SoftPAL"),
     ),
-    EngineType.KIRIKIRI to listOf(
+    EngineType.KIRIKIRI to listOfNotNull(
         builtinEntry("krkr-139", "Kirikiroid2-1.3.9"),
         builtinEntry("krkr-134", "Kirikiroid2-1.3.4"),
-        builtinEntry("krkr-sdl3", "Krkrsdl3-tyn"),
+        if (EffectiveEngineSettings.supportsKrNativeHost(android.os.Build.VERSION.SDK_INT)) {
+            builtinEntry("krkr-sdl3", "Krkrsdl3-tyn")
+        } else null,
     ),
 )
 

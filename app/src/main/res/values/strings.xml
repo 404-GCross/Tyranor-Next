@@ -702,8 +702,8 @@
     <string name="save_export_format_tyranor">Tyranor 模式</string>
     <string name="save_export_format_tyranor_summary">Tyranor 原生存档格式</string>
     <string name="save_error_resolve_game_dir">无法解析游戏本地目录</string>
-    <string name="save_error_krkr_sdl3_external_unavailable">KRKR SDL3 应用独立存储目录不可用</string>
-    <string name="save_location_krkr_sdl3_scoped">KRKR SDL3 独立存档目录</string>
+    <string name="save_error_krkr_sdl3_external_unavailable">KRKR krkrsdl3 应用独立存储目录不可用</string>
+    <string name="save_location_krkr_sdl3_scoped">KRKR krkrsdl3 独立存档目录</string>
     <string name="save_error_app_internal_unavailable">应用内部存储目录不可用</string>
     <string name="save_location_krkr_scoped">KRKR 独立存档目录</string>
     <string name="save_location_krkr_game_dir">KRKR 游戏目录存档</string>

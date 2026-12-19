@@ -23,11 +23,10 @@
 # ---- Native/JNI bridge and engine runtimes ----
 -keep class bridge.** { *; }
 -keep class org.tvp.kirikiri2.** { *; }
--keep class org.tvp.krkrsdl3.** { *; }
+-keep class org.tvp.nativehost.NativeEngineActivity { *; }
 -keep class org.tvp.wgpu.** { *; }
 -keep class org.cocos2dx.** { *; }
 -keep class org.libsdl.** { *; }
--keep class org.libsdl3.** { *; }
 -keep class com.ies_net.artemis.** { *; }
 -keep class moe.artemis.** { *; }
 -keep class tv.danmaku.ijk.** { *; }

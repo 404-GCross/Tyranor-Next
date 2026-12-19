@@ -894,7 +894,7 @@ public final class CnnPipeline {
                 mBypassReason = BYPASS_GL_LIMIT;
                 return 0;
             }
-            // Match Krkrsdl3Graphics.exactCrop integer reconstruction while checking physical
+            // Match the historical exactCrop integer reconstruction while checking physical
             // source dimensions against GL_MAX_TEXTURE_SIZE (not GL_MAX_VIEWPORT_DIMS, which can be
             // smaller than POT/atlas read textures).
             long roundedAllocW = Math.round(width / (double) (u1 - u0));

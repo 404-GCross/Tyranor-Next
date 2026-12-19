@@ -3,8 +3,10 @@ package com.core.nativeplugin
 import android.content.Context
 import android.os.StatFs
 import android.util.Log
+import com.core.engine.BuildConfig
 import java.io.File
 import java.io.IOException
+import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 import org.tukaani.xz.XZInputStream
 
@@ -21,7 +23,7 @@ import org.tukaani.xz.XZInputStream
  * 后续也可以平滑演进为单独下载的运行库包。
  *
  * 更新检测使用 APK 的 `lastUpdateTime` + `versionName`：应用升级后 stamp 不匹配即重新解压，
- * 不需要手工维护版本号；PackageManager 查询失败时写入空 stamp，避免每次启动都重复解压。
+ * KiriKiri 另附运行库 SHA-256，避免同版本安装时沿用旧内核。
  */
 object NativeRuntimePack {
 
@@ -48,7 +50,7 @@ object NativeRuntimePack {
     /** `libethornell.so`：Ethornell / BGI 引擎（JNI 表由 bridge 注册）。 */
     const val PACK_ETHORNELL = "ethornell"
 
-    /** `libkrkrsdl3.so`：KiriKiri 的 SDL3 内核（`libSDL3.so` 仍随 `lib/`）。 */
+    /** `libkrkrsdl3.so`：KiriKiri 原生宿主单库，不依赖 SDL。 */
     const val PACK_KRKRSDL3 = "krkrsdl3"
 
     /** `libxsystem35.so` / `libxsystem4.so` / `libSDL2x.so`：System3.x 与 System4 共用 SDL2x。 */
@@ -79,8 +81,8 @@ object NativeRuntimePack {
         // 解压中途被杀会留下同级的 *.staging-* / *.backup-*（24–41 MB），入口先清掉。
         runCatching { cleanupResidue(root.parentFile) }
             .onFailure { Log.w(TAG, "clean $packId runtime pack residue failed", it) }
-        val stamp = expectedStamp(app)
-        if (isCurrent(root, stamp)) return true
+        val stamp = expectedStamp(app, packId)
+        if (isCurrent(root, stamp) && (packId != PACK_KRKRSDL3 || validKrkr(root))) return true
         if (!hasFreeSpace(app, packId)) return false
         return try {
             install(app, packId, root, stamp)
@@ -102,7 +104,7 @@ object NativeRuntimePack {
     fun libraryPath(context: Context, packId: String, libraryName: String): String? {
         val app = context.applicationContext
         val root = rootDir(app, packId)
-        if (!isCurrent(root, expectedStamp(app))) return null
+        if (!isCurrent(root, expectedStamp(app, packId))) return null
         val file = File(root, libraryName)
         return if (file.isFile) file.absolutePath else null
     }
@@ -113,8 +115,28 @@ object NativeRuntimePack {
     private fun isCurrent(root: File, stamp: String): Boolean = runCatching {
         val stampFile = File(root, STAMP_NAME)
         stampFile.isFile && stampFile.readText() == stamp &&
-            root.listFiles()?.any { it.name.endsWith(".so") } == true
+            if (root.name == PACK_KRKRSDL3) {
+                File(root, "libkrkrsdl3.so").isFile
+            } else {
+                root.listFiles()?.any { it.name.endsWith(".so") } == true
+            }
     }.getOrDefault(false)
+
+    // Only hash during launch preparation, never on the host Activity UI thread.
+    private fun validKrkr(root: File): Boolean = try {
+        val digest = MessageDigest.getInstance("SHA-256")
+        File(root, "libkrkrsdl3.so").inputStream().use { source ->
+            val buffer = ByteArray(BUFFER_SIZE)
+            while (true) {
+                val count = source.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        digest.digest().joinToString("") { "%02x".format(it) } == BuildConfig.KRKR_RUNTIME_SHA256
+    } catch (_: IOException) {
+        false
+    }
 
     private fun cleanupResidue(parent: File?) {
         if (parent == null) return
@@ -157,11 +179,15 @@ object NativeRuntimePack {
     }.getOrNull()
 
     /**
-     * 当前 APK 对应的 stamp。查询失败时退化为空串：解压仍会落盘一个空 stamp，
+     * 当前 APK 对应的 stamp。查询失败时安装信息部分退化为空串，
      * 后续启动据此判定为「已就绪」，避免 PackageManager 异常时每次启动都全量重解压；
      * 查询恢复后 stamp 不匹配，再补一次正常解压即可。
      */
-    private fun expectedStamp(app: Context): String = installStamp(app) ?: ""
+    private fun expectedStamp(app: Context, packId: String): String {
+        val stamp = installStamp(app).orEmpty()
+        // 升级或整包回退时，即使安装时间和版本相同也不能复用同名的旧 SDL 内核。
+        return if (packId == PACK_KRKRSDL3) "$stamp:${BuildConfig.KRKR_RUNTIME_SHA256}" else stamp
+    }
 
     private fun install(app: Context, packId: String, root: File, stamp: String) {
         val parent = root.parentFile ?: throw IOException("runtime pack has no parent: $root")
@@ -175,6 +201,9 @@ object NativeRuntimePack {
                 ZipInputStream(XZInputStream(asset.buffered())).use { zip ->
                     extractSafely(zip, staging)
                 }
+            }
+            if (packId == PACK_KRKRSDL3 && !validKrkr(staging)) {
+                throw IOException("Invalid krkrsdl3 runtime digest")
             }
             File(staging, STAMP_NAME).writeText(stamp)
             // Android 10+ 只允许从应用数据目录加载不可写的 .so；目录保持可写以便升级时替换。

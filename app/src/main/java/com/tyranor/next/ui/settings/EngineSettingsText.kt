@@ -5,6 +5,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import com.tyranor.next.R
 import com.tyranor.next.core.engine.external.WinlatorContract
+import com.tyranor.next.core.settings.EffectiveEngineSettings
 import com.tyranor.next.core.settings.EngineSettingsStore
 import com.tyranor.next.core.settings.GraphicsFilterCatalog
 import com.tyranor.next.core.settings.GraphicsFilterCategory
@@ -19,12 +20,19 @@ internal fun krSelectOptions(): List<Pair<String, String>> = listOf(
     EngineSettingsStore.KR_134 to "1.3.4",
 )
 
+// Display the actual fallback without rewriting a restored preference on save.
+internal fun deviceKrKernel(value: String, removableStorage: Boolean = false): String =
+    EffectiveEngineSettings.resolveKrKernel(
+        null, value, removableStorage = removableStorage,
+        sdkInt = android.os.Build.VERSION.SDK_INT,
+    )
+
 @Composable
 internal fun krKernelOptions(): List<Pair<String, String>> = listOf(
     EngineSettingsStore.KR_AUTO to stringResource(R.string.common_auto),
     EngineSettingsStore.KERNEL_KIRIKIRI2 to stringResource(R.string.engine_option_kirikiri2),
     EngineSettingsStore.KERNEL_KRKRSDL3 to "krkrsdl3",
-)
+).filter { (kernel, _) -> deviceKrKernel(kernel) == kernel }
 
 @Composable
 internal fun krPatchOverlayOptions(): List<Pair<String, String>> = listOf(

@@ -162,8 +162,14 @@ jobs:
       - name: Assemble debug APK
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Verify packaged krkrsdl3 and SDL3 runtimes
+      - name: Verify packaged native krkrsdl3 runtime
         run: python3 tools/check-krkrsdl3-runtime.py app/build/outputs/apk/debug/*.apk
+
+      - name: Assemble release APK for JNI and resource checks
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Verify packaged native krkrsdl3 runtime after R8
+        run: python3 tools/check-krkrsdl3-runtime.py app/build/outputs/apk/release/*.apk
 
       - name: Verify packaged Siglus runtime
         run: python3 tools/siglus/build_runtime.py verify-apks app/build/outputs/apk/debug/*.apk

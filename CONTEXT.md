@@ -19,7 +19,7 @@ _Avoid_: 游戏类型、格式
 _Avoid_: 预制引擎、捆绑引擎
 
 **引擎运行库包（Runtime Pack）**:
-`NativeRuntimePack` 按引擎家族把大体积预编译库（`libsiglus` / `librfvp` / `libethornell` / `libkrkrsdl3` / IJK 三件套 / System35/4 / `libcmvs_android` / `libsystemnnn` / `libsena`）打成 `assets/engine-runtime/<pack>.zip.xz`，首次启动对应引擎时解压到 `files/engine_runtime/<pack>/` 供宿主按绝对路径 dlopen 的分发单位；`libSDL3.so` 与 `libSDL2_mixer_xs35.so` 不属于运行库包，仍随 APK `lib/`。
+`NativeRuntimePack` 按引擎家族把大体积预编译库（`libsiglus` / `librfvp` / `libethornell` / `libkrkrsdl3` / IJK 三件套 / System35/4 / `libcmvs_android` / `libsystemnnn` / `libsena`）打成 `assets/engine-runtime/<pack>.zip.xz`，首次启动对应引擎时解压到 `files/engine_runtime/<pack>/` 供宿主按绝对路径 dlopen 的分发单位；`libSDL2_mixer_xs35.so` 不属于运行库包，仍随 APK `lib/`；krkrsdl3 为无 SDL 的单库。
 _Avoid_: 运行时模块、内置引擎、原生插件
 
 **Ethornell / BGI（ETHORNELL）**:

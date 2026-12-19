@@ -10,17 +10,15 @@
 
 ## krkrsdl3 运行库
 
-本地、Android CI 和 Beta 发版共用 `fetchKrkrsdl3Runtime`。构建需要运行库时，Gradle 从 [krsdl3-android Release](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/tyn-arm64-d81a2b9-5) 匿名下载 arm64-v8a 的 `libkrkrsdl3.so` 与 `libSDL3.so`。[内核工作流](https://github.com/SIRENA-Core/krsdl3-android/actions/runs/50064097634)从[源码 d81a2b9](https://github.com/SIRENA-Core/krsdl3-android/tree/d81a2b961187ff310e50ee24c8ab3865ad9de246)以 NDK 28.0.13004108、CMake 3.31.1 和原生 API 28 构建，发布包附 SHA256SUMS。许可见[引擎](https://github.com/SIRENA-Core/krsdl3-android/blob/d81a2b9/LICENSE)、[Cubism Core](https://github.com/SIRENA-Core/krsdl3-android/blob/d81a2b9/third_party/CubismCore/LICENSE.md) 和 [SDL3](https://github.com/libsdl-org/SDL/blob/release-3.4.12/LICENSE.txt)。
+本地、Android CI 和 Beta 发版共用 `fetchKrkrsdl3Runtime`。Gradle 从 [krsdl3-android Release](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/native-arm64-8b08627-2) 匿名下载 arm64-v8a 的 `libkrkrsdl3.so`。[内核工作流](https://github.com/SIRENA-Core/krsdl3-android/actions/runs/50447274475)从[源码 8b08627](https://github.com/SIRENA-Core/krsdl3-android/tree/8b086279c1e46e2627aa39cc6e56924de35d7c91)以 NDK 28.0.13004108、CMake 3.31.1 和构建平台 API 28 构建 C 组单库（运行最低 API 29）。许可见[引擎](https://github.com/SIRENA-Core/krsdl3-android/blob/8b08627/LICENSE)和 [Cubism Core](https://github.com/SIRENA-Core/krsdl3-android/blob/8b08627/third_party/CubismCore/LICENSE.md)。
 
-运行 `./gradlew fetchKrkrsdl3Runtime` 可提前准备两份库。每次执行都按 [gradle/krkrsdl3.properties](../../gradle/krkrsdl3.properties) 校验 `build/krkrsdl3-runtime/arm64-v8a/`，命中时无需联网。缺失或损坏时重新下载，校验通过后替换。使用 `--offline` 时缺失或损坏会直接失败。删除根目录下的 `build/krkrsdl3-runtime/` 后需要重新联网准备。游戏启动无需下载。
+运行 `./gradlew fetchKrkrsdl3Runtime` 可提前准备内核。每次执行都按 [gradle/krkrsdl3.properties](../../gradle/krkrsdl3.properties) 校验 `build/krkrsdl3-runtime/arm64-v8a/`，命中时无需联网。缺失或损坏时重新下载，校验通过后替换；`--offline` 时直接失败。APK 的 `assets/engine-runtime/krkrsdl3.zip.xz` 仅包含内核单库。启动准备时按同一 SHA-256 复核解压缓存，切换运行库后重建。游戏启动无需下载。
 
-升级时新建 Release，更新锁文件的版本与两个哈希，同时复核 `engine/src/main/cpp/krkrsdl3_graphics.cpp` 的双库 Build ID、符号和滤镜行为。当前宿主契约内核必须保留 `Java_org_tvp_wgpu_EngineOutput_offer`/`withdraw`，宿主侧 `org.tvp.wgpu.{EngineOutput,OutputLayer}` 与两者名称一致。运行 `python3 tools/check-krkrsdl3-runtime.py app/build/outputs/apk/debug/*.apk` 校验成品中运行库包与 SDL3 的位置和字节。Android CI 与 Beta 发版分别对 Debug、Release 执行此检查。
+升级时核实 Release 的 `runtime.md` 与 `SHA256SUMS`，同步更新锁文件的标签及哈希，并复核 JNI、资源和混淆保留规则。运行 `python3 tools/check-krkrsdl3-runtime.py app/build/outputs/apk/debug/*.apk` 检查成品的分片位置、库字节和 JNI 名称，拒绝混入 SDL3、旧图形桥或额外内核。Android CI 与 Beta 发版分别对 Debug、Release 执行此检查。跨双库与单库版本回退时必须整包切换，不能只替换同名内核。
 
 ### krkrsdl3 渲染器
 
-Debug 和 Release 共用上述锁定版本，包含 SDL3 Android 生命周期补丁。宿主渲染入口只有 `wgpu`（默认）与 `software`（`sw` 别名）：arm64 wgpu 构建未传 `-render` 默认 `wgpu`，旧值 `opengl`/`vulkan` 与未知值只记警告并落到默认；内核不再向宿主开放 GLES 或 SDL_GPU Vulkan 入口（`KR_ENABLE_VULKAN` 仅保留为内部实验构建）。
-
-Android 10（API 29）及以上由 `KRKRActivity` 在请求 wgpu 时调用 `EngineOutput.bind(mSurface)`，通过独立 SurfaceControl 子图层向内核提供输出 Surface，并保留 SDL SurfaceView 作为输入与软件回退承载；低于 API 29 或缺少绑定符号时不绑定，内核启动失败后回退 `software`。验证 wgpu 时检查 `Render backend initialized: wgpu` 与 `KR wgpu ready: Vulkan`，回退时检查 `wgpu unavailable before startup, falling back to software`，并确认画面、触摸与前后台恢复。`KrSdl3Output` 只归一化 `wgpu`/`software`。GLES 路径的 ANGLE 驱动偏好与此独立。
+Debug 和 Release 共用锁定版本。原生宿主要求 Android 10（API 29）及以上，默认使用 `wgpu`，通过 `EngineOutput` 在 SurfaceControl 子图层呈现；`SoftwareOutput` 支持显式 `software` 或 wgpu 初始化失败时的软件输出。内核 JNI 绑定 `org.tvp.nativehost.NativeEngineActivity` 和 `org.tvp.wgpu.*`，无需 SDL3 或旧的 GLES 图形桥。验证 wgpu 时检查 `Render backend initialized: wgpu` 与 `KR wgpu ready: Vulkan`，回退时检查 `wgpu unavailable before startup, falling back to software` 与 `KR software ready: native`，并确认画面、触摸和前后台恢复。
 
 ## OAuth 配置
 

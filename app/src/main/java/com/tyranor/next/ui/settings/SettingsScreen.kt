@@ -944,7 +944,8 @@ internal fun EngineSettingsDetailScreen(kind: EngineSettingsKind) {
     val engineSettingsSavedMessage = stringResource(R.string.engine_settings_saved)
 
     var krVersion by remember { mutableStateOf(EngineSettingsStore.getKrEngineVersion(ctx)) }
-    var krKernel by remember { mutableStateOf(EngineSettingsStore.getKrKernel(ctx)) }
+    var storedKrKernel by remember { mutableStateOf(EngineSettingsStore.getKrKernel(ctx)) }
+    val krKernel = deviceKrKernel(storedKrKernel)
     var krScoped by remember { mutableStateOf(EngineSettingsStore.isKrScopedSaveDir(ctx)) }
     var krSkipStartupDialogs by remember { mutableStateOf(EngineSettingsStore.isKrSkipStartupDialogs(ctx)) }
     var krPatchOverlayMode by remember { mutableStateOf(EngineSettingsStore.getKrPatchOverlayMode(ctx)) }
@@ -1079,7 +1080,7 @@ internal fun EngineSettingsDetailScreen(kind: EngineSettingsKind) {
         when (kind) {
             EngineSettingsKind.KRKR -> {
                 EngineSettingsStore.setKrEngineVersion(ctx, krVersion)
-                EngineSettingsStore.setKrKernel(ctx, krKernel)
+                EngineSettingsStore.setKrKernel(ctx, storedKrKernel)
                 EngineSettingsStore.setKrScopedSaveDir(ctx, krScoped)
                 EngineSettingsStore.setKrSkipStartupDialogs(ctx, krSkipStartupDialogs)
                 EngineSettingsStore.setKrPatchOverlayMode(ctx, krPatchOverlayMode)
@@ -1214,7 +1215,7 @@ internal fun EngineSettingsDetailScreen(kind: EngineSettingsKind) {
                     }
                 },
                 onKrVersion = { krVersion = it },
-                onKrKernel = { krKernel = it },
+                onKrKernel = { storedKrKernel = it },
                 onKrScoped = { krScoped = it },
                 onKrSkipStartupDialogs = { krSkipStartupDialogs = it },
                 onKrPatchOverlayMode = { krPatchOverlayMode = it },
@@ -1892,7 +1893,9 @@ private fun LazyListPlaceholder(
             WinlatorGlobalSettingsCard(winlator = winlator, onWinlator = onWinlator)
         }
 
-        if (kind.graphicsFamily() != null) cardItem { graphicsContent() }
+        if (kind.graphicsFamily() != null && !(kind == EngineSettingsKind.KRKR && isSdl3)) {
+            cardItem { graphicsContent() }
+        }
         item { BottomInsetSpacer() }
     }
 

@@ -70,6 +70,7 @@ object EngineSettingsResolver {
             str(PerGameSettingsStore.F_ENGINE_KERNEL),
             EngineSettingsStore.getKrKernel(app),
             removableStorage,
+            sdkInt = android.os.Build.VERSION.SDK_INT,
         )
 
         return ResolvedEngineSettings(

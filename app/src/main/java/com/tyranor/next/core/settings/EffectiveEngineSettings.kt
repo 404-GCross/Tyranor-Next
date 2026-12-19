@@ -48,15 +48,22 @@ object EffectiveEngineSettings {
         EngineSettingsStore.ETHORNELL_NLS_SJIS,
     )
 
-    /**
-     * KR 内核三级合并：可移动存储不支持 krkrsdl3，命中时强制回退 kirikiri2
-     * （与 EngineLauncher/GameSaveManager 原行为一致）。
-     */
-    fun resolveKrKernel(override: String?, global: String, removableStorage: Boolean): String {
+    /** The distributed single library requires API 29, including its software path. */
+    fun supportsKrNativeHost(sdkInt: Int): Boolean = sdkInt >= 29
+
+    /** Resolve before choosing the runtime pack, renderer, and save location. */
+    fun resolveKrKernel(
+        override: String?,
+        global: String,
+        removableStorage: Boolean,
+        sdkInt: Int,
+    ): String {
         val requested = resolveAllowed(
             override, global, EngineSettingsStore.KR_KERNELS, EngineSettingsStore.KR_AUTO,
         )
-        return if (removableStorage && requested == EngineSettingsStore.KERNEL_KRKRSDL3) {
+        return if (requested == EngineSettingsStore.KERNEL_KRKRSDL3 &&
+            (removableStorage || !supportsKrNativeHost(sdkInt))
+        ) {
             EngineSettingsStore.KERNEL_KIRIKIRI2
         } else {
             requested
