@@ -45,7 +45,7 @@ internal val ethornellAdapter = FixedHostAdapter(
     intent
 }
 
-/** Resolve the resource volume before preparing the fixed game-local save directory. */
+/** 解析内容 URI 允许的资源卷根；启动路径词法校验与 Ethornell 存档准备共用。 */
 internal fun ethornellStorageRoot(path: String): File? {
     val primaryRoot = PrimaryStorageRoot.get()
     if (path == primaryRoot || path.startsWith("$primaryRoot/")) return File(primaryRoot)
@@ -56,7 +56,7 @@ internal fun ethornellStorageRoot(path: String): File? {
     return File("/storage/$volume")
 }
 
-/** 精确保持旧 prepareEthornell 的阶段、异常映射与 catch 顺序；取消原样传播。 */
+/** 按资源根→引擎特征→字体→用户数据目录顺序准备；阶段与异常映射保持类型化，取消原样传播。 */
 private fun prepareEthornellLaunch(
     context: Context,
     game: ScanGame,

@@ -392,7 +392,7 @@ class BuiltinXs35Xs4ContractDeviceTest {
         settings: ResolvedEngineSettings,
     ): LaunchResult.Failure? {
         val prepared = runBlocking { adapter.prepareLaunch(context, game, path, settings) }
-        assertNull("prepareLaunch must not issue a CMVS token for ${adapter.engine}", prepared.cmvsToken)
+        assertNull("prepareLaunch must not issue a CMVS token for ${adapter.engine}", prepared.dispatchToken)
         return prepared.failure
     }
 

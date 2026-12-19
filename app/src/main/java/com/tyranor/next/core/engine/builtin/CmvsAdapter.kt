@@ -53,5 +53,5 @@ private fun prepareCmvsLaunch(
     if (!CmvsLaunchFiles.write(context, game, File(path), cmvsFont, cmvsFace, settings.cmvsProfile, token)) {
         return BuiltinPrepareResult(failure = LaunchResult.Failure.CmvsLaunchConfigUnavailable)
     }
-    return BuiltinPrepareResult(cmvsToken = token)
+    return BuiltinPrepareResult(dispatchToken = token)
 }

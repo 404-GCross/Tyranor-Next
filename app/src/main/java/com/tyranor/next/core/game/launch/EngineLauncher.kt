@@ -519,10 +519,9 @@ object EngineLauncher {
         // SystemNNN already admitted its selected root; an app-private imported copy needs no broad grant.
         if (game.engine != EngineType.SYSTEMNNN) requestGameStorageAccess(context, game, path)?.let { return it }
         if (path == null) return LaunchResult.Failure.GameDirUnresolved
-        // Ethornell 的资源根/字体/存档准备已迁入 ethornellAdapter，与其他已迁移内置引擎共用
-        // 下方统一 prepareLaunch 位置。原 prepareEthornell 到此之间对 ETHORNELL 均无副作用：
-        // 插件保障对 ETHORNELL 直接返回 null，存档互通仅 RPG Web 系，KR 镜像/存档目录及
-        // XS/CMVS/SoftPAL/Web 输入迁移分支均与 ETHORNELL 互斥，保持原执行顺序等效。
+        // Ethornell 的资源根/字体/存档准备由 ethornellAdapter 在下方统一 prepareLaunch 执行；
+        // 此前的插件保障对 ETHORNELL 直接返回 null，存档互通仅 RPG Web 系，KR 镜像/存档目录及
+        // XS/CMVS/SoftPAL/Web 输入迁移分支均与 ETHORNELL 互斥，执行顺序等效。
         EnginePluginBootstrap.ensureForLaunch(context, game.engine)?.let {
             return LaunchResult.Failure.PluginBootstrapFailed(it)
         }
@@ -608,7 +607,7 @@ object EngineLauncher {
             ),
         ) ?: BuiltinPrepareResult()
         prepared.failure?.let { return it }
-        val cmvsToken = prepared.cmvsToken
+        val cmvsToken = prepared.dispatchToken
         // SoftPAL（sena-rs）固定写 <游戏根>/save，与存档管理共用可用性判断。
         if (game.engine == EngineType.SOFTPAL && !GameSaveManager.softpalSaveLocation(File(path)).available) {
             return LaunchResult.Failure.SenaSaveLocationUnavailable
@@ -2432,7 +2431,7 @@ object EngineLauncher {
                 // requestGameStorageAccess, so an unreadable directory can reach the grant UI.
                 if (!file.isAbsolute) return null
                 // Provider/path validation is lexical until the storage permission gate. Canonical
-                // containment and actual readability are checked in the migrated Ethornell preparation.
+                // containment and actual readability are checked during Ethornell launch preparation.
                 if (uri.scheme == "content") {
                     val allowed = ethornellStorageRoot(mapped) ?: return null
                     if (!file.toPath().normalize().startsWith(allowed.toPath())) return null

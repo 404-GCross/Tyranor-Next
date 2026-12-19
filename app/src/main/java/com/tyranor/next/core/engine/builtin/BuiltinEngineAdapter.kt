@@ -45,7 +45,7 @@ internal open class BuiltinEngineAdapter(
 /** 分发前置准备结果：可返回中止启动的类型化失败，或本次尝试专用的 CMVS 令牌。 */
 internal data class BuiltinPrepareResult(
     val failure: LaunchResult.Failure? = null,
-    val cmvsToken: String? = null,
+    val dispatchToken: String? = null,
 )
 
 /** 本次启动请求里与存档准备相关的可选项；不同宿主只读取自己需要的字段。 */

@@ -103,7 +103,7 @@ class BuiltinCmvsContractDeviceTest {
             resolveSettings(layoutInvalidGame, emptyDir.absolutePath).copy(cmvsFont = ""),
         )
         assertEquals(LaunchResult.Failure.CmvsGameLayoutInvalid, layoutInvalid.failure)
-        assertNull(layoutInvalid.cmvsToken)
+        assertNull(layoutInvalid.dispatchToken)
 
         val layoutDir = layoutFixture("cmvs-missing-font")
         val fontGame = game(EngineType.CMVS)
@@ -113,7 +113,7 @@ class BuiltinCmvsContractDeviceTest {
         )
         val missingFont = adapter.prepareLaunch(context, fontGame, layoutDir.absolutePath, fontSettings)
         assertEquals(LaunchResult.Failure.CmvsFontUnavailable, missingFont.failure)
-        assertNull(missingFont.cmvsToken)
+        assertNull(missingFont.dispatchToken)
         assertFalse(File(context.filesDir, "launch.cfg").exists())
     }
 
@@ -134,14 +134,14 @@ class BuiltinCmvsContractDeviceTest {
         if (!app.packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL)) {
             val unavailable = adapter.prepareLaunch(context, game, gameDir.absolutePath, settings)
             assertEquals(LaunchResult.Failure.CmvsVulkanUnavailable, unavailable.failure)
-            assertNull(unavailable.cmvsToken)
+            assertNull(unavailable.dispatchToken)
             assertFalse(File(filesDir, "launch.cfg").exists())
             return@runBlocking
         }
 
         val first = adapter.prepareLaunch(context, game, gameDir.absolutePath, settings)
         assertNull(first.failure)
-        val firstToken = requireNotNull(first.cmvsToken)
+        val firstToken = requireNotNull(first.dispatchToken)
         assertTrue(firstToken.isNotBlank())
         val config = File(filesDir, "launch.cfg")
         assertTrue(config.isFile)
@@ -160,7 +160,7 @@ class BuiltinCmvsContractDeviceTest {
 
         val second = adapter.prepareLaunch(context, game, gameDir.absolutePath, settings)
         assertNull(second.failure)
-        val secondToken = requireNotNull(second.cmvsToken)
+        val secondToken = requireNotNull(second.dispatchToken)
         assertTrue(secondToken.isNotBlank())
         assertTrue("each attempt must generate a fresh token", secondToken != firstToken)
         val secondConfig = config.readText()
@@ -174,7 +174,7 @@ class BuiltinCmvsContractDeviceTest {
             settings.copy(cmvsProfile = "invalid profile!"),
         )
         assertEquals(LaunchResult.Failure.CmvsLaunchConfigUnavailable, rejectedProfile.failure)
-        assertNull(rejectedProfile.cmvsToken)
+        assertNull(rejectedProfile.dispatchToken)
         assertTrue(config.readText().contains("token=$secondToken\n"))
     }
 

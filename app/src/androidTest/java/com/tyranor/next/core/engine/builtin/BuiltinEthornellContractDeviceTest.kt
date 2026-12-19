@@ -193,7 +193,7 @@ class BuiltinEthornellContractDeviceTest {
         val emptyDir = dir("ethornell-empty")
         val bootstrap = adapter.prepareLaunch(context, fileGame(emptyDir), emptyDir.absolutePath, settings)
         assertEquals(LaunchResult.Failure.EthornellPrepareFailed(EthornellPrepareError.BOOTSTRAP), bootstrap.failure)
-        assertNull(bootstrap.cmvsToken)
+        assertNull(bootstrap.dispatchToken)
         assertFalse(File(emptyDir, "savedata").exists())
 
         val missing = File(root, "ethornell-missing-${UUID.randomUUID()}")
@@ -202,7 +202,7 @@ class BuiltinEthornellContractDeviceTest {
             LaunchResult.Failure.EthornellPrepareFailed(EthornellPrepareError.RESOURCE_ROOT),
             missingResult.failure,
         )
-        assertNull(missingResult.cmvsToken)
+        assertNull(missingResult.dispatchToken)
 
         val regularFile = File(root, "ethornell-file-${UUID.randomUUID()}").apply { writeText("not a directory") }
         val fileResult = adapter.prepareLaunch(context, fileGame(regularFile), regularFile.absolutePath, settings)
@@ -210,7 +210,7 @@ class BuiltinEthornellContractDeviceTest {
             LaunchResult.Failure.EthornellPrepareFailed(EthornellPrepareError.RESOURCE_ROOT),
             fileResult.failure,
         )
-        assertNull(fileResult.cmvsToken)
+        assertNull(fileResult.dispatchToken)
 
         val validFixture = ethornellFixture("ethornell-content-outside")
         val contentGame = ScanGame(
@@ -224,7 +224,7 @@ class BuiltinEthornellContractDeviceTest {
             LaunchResult.Failure.EthornellPrepareFailed(EthornellPrepareError.RESOURCE_ROOT),
             outsideStorage.failure,
         )
-        assertNull(outsideStorage.cmvsToken)
+        assertNull(outsideStorage.dispatchToken)
         assertFalse(File(validFixture, "savedata").exists())
 
         val unreadable = dir("ethornell-unreadable")
@@ -237,7 +237,7 @@ class BuiltinEthornellContractDeviceTest {
                 LaunchResult.Failure.EthornellPrepareFailed(EthornellPrepareError.RESOURCE_ROOT),
                 result.failure,
             )
-            assertNull(result.cmvsToken)
+            assertNull(result.dispatchToken)
         } finally {
             unreadable.setReadable(true, true)
         }
@@ -265,7 +265,7 @@ class BuiltinEthornellContractDeviceTest {
                 base.copy(ethornellFont = File(fontsDir, "missing.ttf").absolutePath),
             )
             assertEquals(LaunchResult.Failure.EthornellPrepareFailed(EthornellPrepareError.FONT), missingFont.failure)
-            assertNull(missingFont.cmvsToken)
+            assertNull(missingFont.dispatchToken)
             assertFalse(File(fontFixture, "savedata").exists())
 
             val successFixture = ethornellFixture("ethornell-valid")
@@ -277,7 +277,7 @@ class BuiltinEthornellContractDeviceTest {
                 resolveSettings(successGame, successFixture.absolutePath).copy(ethornellFont = font.absolutePath),
             )
             assertNull(success.failure)
-            assertNull(success.cmvsToken)
+            assertNull(success.dispatchToken)
             assertTrue(File(successFixture, "savedata").isDirectory)
 
             val emptyFontFixture = ethornellFixture("ethornell-empty-font")
@@ -289,7 +289,7 @@ class BuiltinEthornellContractDeviceTest {
                 resolveSettings(emptyFontGame, emptyFontFixture.absolutePath).copy(ethornellFont = ""),
             )
             assertNull(emptyFont.failure)
-            assertNull(emptyFont.cmvsToken)
+            assertNull(emptyFont.dispatchToken)
             assertTrue(File(emptyFontFixture, "savedata").isDirectory)
 
             val blockedFixture = ethornellFixture("ethornell-blocked-savedata")
@@ -302,7 +302,7 @@ class BuiltinEthornellContractDeviceTest {
                 resolveSettings(blockedGame, blockedFixture.absolutePath).copy(ethornellFont = ""),
             )
             assertEquals(LaunchResult.Failure.EthornellPrepareFailed(EthornellPrepareError.USER_DATA), blocked.failure)
-            assertNull(blocked.cmvsToken)
+            assertNull(blocked.dispatchToken)
         } finally {
             font.delete()
             fontsDir.deleteRecursively()
