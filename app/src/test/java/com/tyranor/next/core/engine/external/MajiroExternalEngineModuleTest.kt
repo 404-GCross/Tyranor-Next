@@ -37,6 +37,15 @@ class MajiroExternalEngineModuleTest {
     }
 
     @Test
+    fun blocksOnlyMajiroBeforeAndroid11() {
+        for (module in ExternalEngineModuleRegistry.modules) {
+            for (sdk in 26..30) {
+                assertEquals(module.engine == EngineType.MAJIRO && sdk < 30, module.unsupportedSystemMessage(sdk) != null)
+            }
+        }
+    }
+
+    @Test
     fun registersModuleWithPublishedHostContract() {
         val module = MajiroExternalEngineModule
         assertSame(module, ExternalEngineModuleRegistry.moduleForEngine(EngineType.MAJIRO))

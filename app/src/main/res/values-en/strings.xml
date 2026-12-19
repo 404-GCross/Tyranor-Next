@@ -1007,6 +1007,7 @@
     <string name="engine_settings_shiinario_follow_app">Follow app language</string>
     <string name="external_age_module_name">AGE</string>
     <string name="external_minori_module_name">Minori</string>
+    <string name="external_majiro_requires_android_11">The Majiro module requires Android 11 or later.</string>
     <string name="external_majiro_module_name">Majiro</string>
     <string name="engine_settings_minori_title">Minori engine settings</string>
     <string name="engine_settings_majiro_title">Majiro engine settings</string>

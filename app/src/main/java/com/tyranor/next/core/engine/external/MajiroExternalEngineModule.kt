@@ -26,6 +26,9 @@ object MajiroExternalEngineModule : ExternalEngineModule {
     override val installUrl: String = "${updateSource.releasesUrl}/latest/download/Tyranor-Next-Majiro.apk"
     override val minimumVersionCode: Long = MajiroHostContract.MINIMUM_VERSION_CODE
     override val requiresGameDirectoryPath: Boolean = true
+    override fun unsupportedSystemMessage(sdk: Int): Int? =
+        if (sdk < android.os.Build.VERSION_CODES.R) R.string.external_majiro_requires_android_11 else null
+
     override val grantsLaunchUriPermissions = false
     override val acceptsGraphicsExtras = false
 

@@ -106,8 +106,13 @@ internal fun ExternalHostSettingsPage(
                 item {
                     Box(Modifier.staggeredEntrance(0)) {
                         EngineCard(stringResource(cardTitle)) {
-                            ExternalHostStatusRow(installed = moduleReady, update = moduleUpdate)
-                            ExpandVisibility(!moduleReady || moduleUpdate != null) {
+                            val incompatibility = module.unsupportedSystemMessage()
+                            if (incompatibility != null) {
+                                Text(stringResource(incompatibility), modifier = Modifier.padding(16.dp))
+                            } else {
+                                ExternalHostStatusRow(installed = moduleReady, update = moduleUpdate)
+                            }
+                            ExpandVisibility(incompatibility == null && (!moduleReady || moduleUpdate != null)) {
                                 val actionLabel = if (moduleUpdate != null) {
                                     R.string.engine_module_download_latest
                                 } else {

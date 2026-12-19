@@ -64,8 +64,11 @@ object ExternalEngineLauncher {
         context: Context,
         module: ExternalEngineModule,
         launchTarget: String? = null,
-    ): ExternalEngineLaunchResult? =
-        try {
+    ): ExternalEngineLaunchResult? {
+        module.unsupportedSystemMessage()?.let {
+            return ExternalEngineLaunchResult.failure(ExternalEngineErrorCode.PREPARE_FAILED, messageRes = it)
+        }
+        return try {
             val packageInfo = packageInfo(context, module)
             val installedVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 packageInfo.longVersionCode
@@ -94,6 +97,7 @@ object ExternalEngineLauncher {
                 installUrl = module.installUrl,
             )
         }
+    }
 
     internal fun isVersionCodeSupported(installed: Long, minimum: Long): Boolean =
         minimum <= 0L || installed >= minimum
@@ -231,7 +235,7 @@ object ExternalEngineLauncher {
         }
 
     fun openInstallPage(context: Context, module: ExternalEngineModule): Boolean =
-        module.installUrl?.let { openInstallPage(context, it) } ?: false
+        module.unsupportedSystemMessage() == null && module.installUrl?.let { openInstallPage(context, it) } == true
 
     fun openInstallPage(context: Context, url: String): Boolean {
         if (url.isBlank()) return false
