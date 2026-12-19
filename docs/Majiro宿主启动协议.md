@@ -42,10 +42,10 @@
 
 ## 4. 校验与失败处理
 
-只识别游戏目录顶层的 `start.mjo` 或带 `MajiroArcV1.000`、`MajiroArcV2.000`、`MajiroArcV3.000` 魔数的 `.arc` 文件。识别成功不保证作品能运行。安装缺失、版本过低与路径无效分别走外置模块的 `PACKAGE_NOT_INSTALLED`、`PACKAGE_OUTDATED`、`INVALID_GAME_PATH`。启动目录规范化后须在 `/storage/` 下，排除 `Android/data` 和 `Android/obb`。SAF 可用于扫描，但仅有文档 URI、无法解析真实目录时不能启动。TYN 不授予 URI 读写权限。宿主自行引导授予所有文件访问权限，并提示协议、游戏资源和存档目录错误。
+只识别游戏目录顶层的 `start.mjo` 或带 `MajiroArcV1.000`、`MajiroArcV2.000`、`MajiroArcV3.000` 魔数的 `.arc` 文件。识别成功不保证作品能运行。安装缺失、版本过低与路径无效分别走外置模块的 `PACKAGE_NOT_INSTALLED`、`PACKAGE_OUTDATED`、`INVALID_GAME_PATH`。启动目录规范化后须在 `/storage/` 下，排除 `Android/data` 和 `Android/obb`。SAF 可用于扫描。启动和存档只接受能映射为所选树内真实目录的系统外部存储或下载文档，不采用第三方提供方的 `_data`。TYN 不授予 URI 读写权限。宿主自行引导授予所有文件访问权限，并提示协议、游戏资源和存档目录错误。
 
 ## 5. 存档边界
 
 仅管理游戏根目录的 `savedata/`，优先精确同名，否则按名称排序复用首个大小写不同的同名目录。查看时不创建目录。编号档、快速档、`majiro_last.sav`、`majiro_external.sav`、`majiro_system.mss`、`majiro_readmark.mss` 和 `<bin_name>_config.dat` 按 PC 格式原样保留。
 
-旧档迁移由宿主负责。启动前必须持久化运行标记，失败时不交给宿主。主 App 无法观察外置进程退出，导入、删除或同步前应退出游戏并按提示确认。备份不包含宿主私有的中文存档文本还原信息，跨设备恢复后部分字符可能有差异。
+旧档迁移由宿主负责。TYN 导入中断且原目录已移到备份时，在目录门禁内按匹配的事务记录恢复原目录，恢复失败时停止启动。启动前必须持久化运行标记，失败时不交给宿主。主 App 无法观察外置进程退出，导入、删除或同步前应退出游戏并按提示确认。备份不包含宿主私有的中文存档文本还原信息，跨设备恢复后部分字符可能有差异。

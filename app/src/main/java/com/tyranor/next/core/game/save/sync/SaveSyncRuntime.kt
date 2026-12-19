@@ -20,6 +20,7 @@ import com.tyranor.next.core.game.storage.GameLibraryFacade
 import com.tyranor.next.core.game.storage.SystemNnnGameDirectory
 import com.tyranor.next.core.game.save.GameSaveException
 import com.tyranor.next.core.game.save.GameSaveManager
+import com.tyranor.next.core.game.save.SaveImportTransaction
 import com.tyranor.next.core.game.save.SaveErrorCode
 import com.tyranor.runtime.systemnnn.SystemNnnHost
 import kotlinx.coroutines.CancellationException
@@ -214,6 +215,19 @@ object SaveSyncRuntime {
         expectedActiveKey: String = activeKey(context, game),
         allowSystemNnnSaveRebind: Boolean = false,
     ): LaunchTicket? = SaveSyncLocks.session(SaveContentHash.text(game.uri)) {
+        // 在目录门禁内、同步快照和宿主交接前恢复中断的交换，关闭 WebDAV 时也适用。
+        if (game.engine == EngineType.MAJIRO && expectedActiveKey.startsWith(SAVE_DIRECTORY_KEY_PREFIX)) {
+            val destination = File(expectedActiveKey.removePrefix(SAVE_DIRECTORY_KEY_PREFIX))
+            if (!destination.exists() && SaveImportTransaction(destination, game.uri).hasPendingBackup()) {
+                if (isGameRunning(context, game)) throw SaveSyncException(SaveSyncError.GAME_RUNNING)
+                try {
+                    GameSaveManager(context).completePendingVersionImport(game, destination)
+                    if (!destination.isDirectory) throw SaveSyncException(SaveSyncError.SAVE_UNAVAILABLE)
+                } catch (failure: GameSaveException) {
+                    throw SaveSyncException(SaveSyncError.SAVE_UNAVAILABLE, cause = failure)
+                }
+            }
+        }
         prepareLaunchLocked(context, game, expectedActiveKey, allowSystemNnnSaveRebind)
     }
 

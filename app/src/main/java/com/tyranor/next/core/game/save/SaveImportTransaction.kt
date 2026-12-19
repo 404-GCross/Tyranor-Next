@@ -29,7 +29,7 @@ internal class SaveImportTransaction(private val destination: File, private val 
     }
 
     /** Read-only identity check while the live directory is temporarily renamed to its backup. */
-    private fun hasPendingBackup(): Boolean = try {
+    fun hasPendingBackup(): Boolean = try {
         val backup = File(destination.parentFile, destination.name + ".import_backup")
         if (Files.isSymbolicLink(backup.toPath()) || !backup.isDirectory ||
             Files.isSymbolicLink(record.toPath()) || !record.isFile || record.length() > 4096
