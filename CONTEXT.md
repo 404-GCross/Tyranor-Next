@@ -77,6 +77,10 @@ _Avoid_: 把 OpenShiina 当作引擎名
 Eushully（エウシュリー）的 System4 / AGE 引擎系列（根目录含 `SYS4INI.BIN` `S4IC` 目录与 `.ALF` 封包）；由独立外置宿主 APK `com.tyranor.next.age`（`SIRENA-Core/Tyranor-Next-AGE` 承载 `OpenMaidEngine`）运行，并与内置 AliceSoft 的 `System4`（`EngineType.XSYS4`）完全独立。
 _Avoid_: 与 AliceSoft System4（`XSYS4`）混淆、把 OpenMaidEngine 直接当作终端显示名
 
+**Majiro 引擎（EngineType.MAJIRO）**:
+以 Majiro ARC 归档或松散入口脚本识别的视觉小说引擎。游戏由[独立宿主](docs/Majiro宿主启动协议.md)运行，游戏目录中的 PC 格式存档由主 App 统一管理。
+_Avoid_: 按作品名判断兼容性、把宿主私有的中文还原信息当作游戏存档
+
 **Minori 引擎（EngineType.MINORI）**:
 minori（Musica / PAZ）视觉小说引擎，扫描层按根目录 `scr.paz` + 至少 2 个伴生核心 `.paz` 封包与 PAZ（v1+ / v0）头部结构通用识别；由独立外置宿主 APK `com.tyranor.next.minori`（`SIRENA-Core/Tyranor-Next-Minori` 承载 ReMinori）运行，主 App 不维护作品清单，按[启动协议](docs/Minori宿主启动协议.md)启动，能否运行由宿主判定。
 _Avoid_: 把 ReMinori 直接当作终端显示名、在主 App 按作品名单限制启动
