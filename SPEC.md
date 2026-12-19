@@ -38,6 +38,7 @@
 - SoftPAL 挂载共用加载界面后，在首轮绘制之后开始初始化。首张有效 RGBA 位图进入 `SenaFrameView.onDraw` 后请求揭层，黑帧有效。初始化失败、加载层仍可见时收到原生终止错误，或前台有焦点且无原生消息框时累计 120 秒仍无首帧，均显示可返回的失败态。停止计算游玩时长，保留宿主的双返回退出协议。前后台切换沿用首次加载状态。
 - Web 在初次主框架提交可见，或视觉状态回调确认当前 DOM 可绘制后退出；初次主框架网络 / HTTP 错误转失败，子资源错误与游戏后导航不重新启动首次遮罩。首次主框架导航被宿主消费而无法继续时转为可返回的失败态，不等待可能永远缺席的帧回调；renderer 退出会移除并销毁失效 WebView，再提供可退出失败态。SystemNNN 的授权 / 目录选择 / 前置错误不被遮挡，游戏自有 logo、opening、title 或有效 frame 开始呈现时退出；重试按启动代际隔离迟到回调。
 - 覆盖从宿主可绘制后开始；不覆盖 App 侧存档同步、补丁、SAF 准备、运行库解压，以及父类同步 native 初始化之前的不可绘制空窗。外置模块 / 模拟器 / 安卓游戏的对方窗口不在控制范围。实现及设备验收名单分别记录，不以合成夹具代替所有真实游戏兼容性结论。
+- 内置宿主的启动目标、版本变体、运行库依赖与准备/参数构造由 `core/engine/builtin` 适配器声明，19 类内置引擎的常规游戏分发统一经 `BuiltinLaunchCoordinator.kt` 的 `dispatchBuiltinLaunch` / `runBuiltinLaunchAttempt` 执行（kirikiroid 原生界面与 System4 审计/手册等专用入口独立启动）；构建期 `verifyEngineIntegration` 校验合并清单、辅助角色、`gradle/engine-integration.json`、Gradle 运行库映射与 `NativeRuntimePack` 声明。外置模块、模拟器和第三方运行时模块不进入该注册表。
 
 ### 内置播放器弹窗
 
