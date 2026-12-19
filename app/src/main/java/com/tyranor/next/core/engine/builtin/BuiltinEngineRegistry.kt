@@ -15,7 +15,6 @@ import com.ies_net.artemis.VideoViewActivity
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.settings.EngineSettingsStore
 import com.tyranor.next.core.settings.ResolvedEngineSettings
-import com.tyranor.runtime.systemnnn.PlayerActivity
 
 /** 每个内置类型只能登记一次。迁移时将对应条目从 legacy 移入 migrated。 */
 internal object BuiltinEngineRegistry {
@@ -32,6 +31,7 @@ internal object BuiltinEngineRegistry {
             xs4Adapter,
             cmvsAdapter,
             ethornellAdapter,
+            systemNnnAdapter,
             tyranoAdapter,
             vnAdapter,
             webOtherAdapter,
@@ -54,7 +54,6 @@ internal object BuiltinEngineRegistry {
                     ),
                 ),
                 artemis(),
-                fixed(EngineType.SYSTEMNNN, PlayerActivity::class.java, NativeRuntimePack.PACK_SYSTEMNNN),
             ),
         )
     }
@@ -79,13 +78,6 @@ internal object BuiltinEngineRegistry {
         val version = if (engine == EngineType.KIRIKIRI) settings.krKernel else null
         return listOfNotNull(resolve(engine, version)?.runtimePack)
     }
-
-    private fun fixed(
-        engine: EngineType,
-        activity: Class<out Activity>,
-        pack: String,
-        optionalPack: Boolean = false,
-    ) = BuiltinEngineAdapter(engine, BuiltinLaunchPlan(activity, pack, packOptional = optionalPack))
 
     private fun artemis(): BuiltinEngineAdapter {
         val variants = buildMap<String, BuiltinLaunchPlan> {

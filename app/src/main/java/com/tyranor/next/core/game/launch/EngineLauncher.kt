@@ -1296,19 +1296,10 @@ object EngineLauncher {
             EngineType.SOFTPAL,
             EngineType.CMVS,
             EngineType.ETHORNELL,
+            EngineType.SYSTEMNNN,
             EngineType.XSYS35,
             EngineType.XSYS4 ->
                 BuiltinEngineRegistry.migrated.getValue(engine).buildIntent(context, path, game, settings)
-
-            EngineType.SYSTEMNNN -> SystemNnnHost.createLaunchIntent(
-                context, File(path), game.title, game.uri, settings.systemNnnFullscreen, settings.systemNnnReadingSize,
-                settings.systemNnnExeAnalysis, settings.systemNnnDebugMode,
-            ).apply {
-                // The engine keeps no copy identity; pass the original directory as the legacy key.
-                SystemNnnGameDirectory.resolve(game.uri)?.absolutePath?.let {
-                    putExtra(LaunchContract.RUNTIME_MODULE_SOURCE_IDENTITY_PATH, it)
-                }
-            }
 
             EngineType.RPGMAKER,
             EngineType.RENPY,
