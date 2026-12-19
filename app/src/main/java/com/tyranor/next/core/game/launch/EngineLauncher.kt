@@ -48,6 +48,7 @@ import com.tyranor.next.core.engine.graphics.putDisabledGraphicsRequest
 import com.tyranor.next.core.engine.graphics.putGraphicsExtras
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.engine.builtin.BuiltinEngineRegistry
+import com.tyranor.next.core.engine.builtin.dispatchBuiltinLaunch
 import com.tyranor.next.core.engine.external.ExternalEmulatorLauncher
 import com.tyranor.next.core.engine.external.ExternalEmulatorRegistry
 import com.tyranor.next.core.engine.external.ExternalEngineLaunchRequest
@@ -65,7 +66,6 @@ import com.tyranor.next.core.game.manual.AndroidAppGames
 import com.tyranor.next.core.game.model.GamePathUtils
 import com.tyranor.next.core.game.model.EthornellPaths
 import com.tyranor.next.core.game.model.ScanGame
-import com.tyranor.next.core.game.playtime.GamePlaytimeRepository
 import com.tyranor.next.core.game.storage.SystemNnnCopyStore
 import com.tyranor.next.core.game.storage.SystemNnnGameDirectory
 import com.tyranor.runtime.systemnnn.SystemNnnHost
@@ -109,7 +109,6 @@ import com.tyranor.next.core.unpack.ArtemisPfsUnpacker
 import com.yuri.onscripter.ONScripter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -666,67 +665,25 @@ object EngineLauncher {
                 diagnostics?.record("INPUT_MIGRATION_FAILED", "PREPARE", DiagnosticSeverity.WARN, DiagnosticDetails.fromException(t))
             }
         }
-        // 阻塞准备（镜像/overlay/PFS）完成后统一检查取消：已取消则不执行任何启动副作用
-        currentCoroutineContext().ensureActive()
-        // 大体积引擎运行库（siglus / fvp / ethornell / krkrsdl3 / ijk / xsystem）首启从 assets 解压到应用私有目录；
-        // IJK 只服务视频覆盖层（OnsIjkVideoView / VideoViewActivity 自带「视频失败不影响游戏本体」的
-        // 降级路径），解压失败只记日志继续启动；其余分片是引擎本体依赖，失败即类型化返回。
-        // 复用 launch() 的 IO 调度，宿主进程只按绝对路径加载已解压的 .so。
-        val runtimePackResult = com.tyranor.next.core.engine.builtin.ensureBuiltinRuntimePacks(
-            dependencies = BuiltinEngineRegistry.runtimePacks(game.engine, settings),
-            ensure = { packId -> NativeRuntimePack.ensure(context.applicationContext, packId) },
-            onOptionalUnavailable = { _ ->
-                Log.w(TAG, "IJK runtime pack unavailable, launching without video overlay uri=${game.uri}")
-                diagnostics?.record("VIDEO_RUNTIME_UNAVAILABLE", "PREPARE", DiagnosticSeverity.WARN)
+        // 阻塞准备（镜像/overlay/PFS）完成后进入内置分发：取消检查、运行库准备、Intent 共享附加、
+        // 启动前取消检查与 CMVS 回查由 BuiltinLaunchCoordinator 统一按原顺序执行。
+        return dispatchBuiltinLaunch(
+            context = context,
+            game = game,
+            settings = settings,
+            diagnostics = diagnostics,
+            cmvsToken = cmvsToken,
+            onDispatched = onDispatched,
+            buildIntent = { buildIntent(context, game.engine, path, game, patchChoice, krSafMirror, settings) },
+            classifyFailure = { error ->
+                if (error is ArtemisSettingsUnavailableException) {
+                    LaunchResult.Failure.ArtemisSettingsUnavailable
+                } else {
+                    LaunchResult.Failure.StartFailed(error.message)
+                }
             },
+            complete = { dispatched -> completeLaunch(context, game, dispatched) },
         )
-        if (runtimePackResult is com.tyranor.next.core.engine.builtin.BuiltinRuntimePackResult.MissingRequired) {
-            Log.w(TAG, "engine runtime pack unavailable pack=${runtimePackResult.packId} uri=${game.uri}")
-            return LaunchResult.Failure.EngineLibraryPackFailed(runtimePackResult.packId)
-        }
-        return try {
-            val intent = buildIntent(context, game.engine, path, game, patchChoice, krSafMirror, settings).apply {
-                putExtra(LaunchContract.ROOT_URI, game.uri)
-                diagnostics?.attach(this)
-                cmvsToken?.let { putExtra(LaunchContract.CMVS_LAUNCH_TOKEN, it) }
-                if (GamePlaytimeRepository.supports(game.engine) && game.uri.isNotBlank()) {
-                    val wallStartedAt = System.currentTimeMillis()
-                    val sessionOrder = GamePlaytimeRepository.nextSessionOrder(context, wallStartedAt)
-                    putExtra(LaunchContract.PLAYTIME_SESSION_ID, java.util.UUID.randomUUID().toString())
-                    putExtra(LaunchContract.PLAYTIME_SESSION_STARTED_AT, sessionOrder)
-                    putExtra(LaunchContract.PLAYTIME_SESSION_WALL_STARTED_AT, wallStartedAt)
-                }
-            }
-            // Intent 组装后、真正拉起引擎前最后一次确认，取消后不 startActivity
-            currentCoroutineContext().ensureActive()
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (game.engine == EngineType.ETHORNELL) {
-                intent.putExtra(LaunchContract.ETHORNELL_DISPATCH_TOKEN, EthornellOperationGate.issue(context, game.uri))
-            }
-            val dispatchedAt = System.currentTimeMillis()
-            context.startActivity(intent)
-            if (cmvsToken != null) {
-                // 宿主进程与 App 解耦；即使用户离开本页/启动协程被取消，也要把失败送到常驻 UI。
-                val error = kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                    kotlinx.coroutines.delay(1800)
-                    readCmvsDiagnosticFailure(context.filesDir, cmvsToken, dispatchedAt)
-                }
-                if (error != null) {
-                    diagnostics?.cmvsErrorReportedByHost = error.reported
-                    diagnostics?.cmvsErrorUnassociated = !error.associated
-                    val failure = LaunchResult.Failure.CmvsInitFailed(error.code)
-                    LaunchFailureBus.publish(failure)
-                    return failure
-                }
-            }
-            completeLaunch(context, game, onDispatched)
-        } catch (ce: CancellationException) {
-            throw ce // 取消不是启动失败，原样传播给调用方
-        } catch (_: ArtemisSettingsUnavailableException) {
-            LaunchResult.Failure.ArtemisSettingsUnavailable
-        } catch (e: Exception) {
-            LaunchResult.Failure.StartFailed(e.message)
-        }
     }
 
     /**
