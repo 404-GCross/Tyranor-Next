@@ -42,12 +42,12 @@ class MajiroSaveLocationTest {
         assertEquals(root.resolve("savedata"), resolve("different"))
         assertEquals(original, resolve("game"))
         assertFalse(original.exists())
-        tx.recoverBackup(backup, {}, {})
+        tx.restoreMissingForLaunch()
         assertEquals("previous", original.resolve("majiro_last.sav").readText())
     }
 
     @Test
-    fun ignoresIncompleteOrCorruptRecoveryRecordsAndPrefersLiveDirectory() {
+    fun ignoresIncompleteOrCorruptRecordsAndRejectsConflictingDirectories() {
         val root = temporaryFolder.newFolder("pending").canonicalFile
         val backup = root.resolve("SaveData.import_backup").apply { mkdir() }
         val record = root.resolve("SaveData.import_transaction")
@@ -60,10 +60,48 @@ class MajiroSaveLocationTest {
         assertEquals(default, resolve())
         record.writeText("""{"uri":"game","token":"pending"}""")
         val live = root.resolve("SAVEDATA").apply { mkdir() }
-        assertEquals(live, resolve())
+        assertEquals(null, resolve())
         assertTrue(live.delete())
         assertTrue(backup.delete())
         assertEquals(default, resolve())
+    }
+
+    @Test
+    fun pendingExactNameOutranksOtherSpellingsAndRestoresOverEmptyReplacement() {
+        val root = temporaryFolder.newFolder("priority").canonicalFile
+        val original = root.resolve("savedata")
+        val backup = root.resolve("savedata.import_backup").apply { mkdir() }
+        backup.resolve("slot.sav").writeText("old")
+        val tx = SaveImportTransaction(original, "game")
+        tx.prepare(root.resolve("staging").apply { mkdir() })
+        val other = root.resolve("SaveData").apply { mkdir() }
+        if (original.exists()) assertTrue(other.delete()) // Case-insensitive filesystem.
+        val selected = GameSaveManager.majiroSaveLocation(root, "game") { it }.directory
+        assertEquals(original, selected)
+        assertTrue(original.mkdir())
+        tx.restoreMissingForLaunch()
+        assertEquals("old", original.resolve("slot.sav").readText())
+        assertFalse(backup.exists())
+    }
+
+    @Test
+    fun protectsNonEmptyReplacementAndCommittedImport() {
+        val root = temporaryFolder.newFolder("replacement").canonicalFile
+        val original = root.resolve("savedata").apply { mkdir() }
+        val backup = root.resolve("savedata.import_backup").apply { mkdir() }
+        val staging = root.resolve("staging").apply { mkdir() }
+        val tx = SaveImportTransaction(original, "game")
+        tx.prepare(staging)
+        val slot = original.resolve("slot.sav").apply { writeText("new") }
+        assertTrue(runCatching { tx.restoreMissingForLaunch() }.exceptionOrNull() is GameSaveException)
+        assertEquals("new", slot.readText())
+        assertTrue(backup.exists())
+        assertTrue(slot.delete())
+        assertTrue(original.delete())
+        assertTrue(staging.renameTo(original))
+        tx.restoreMissingForLaunch()
+        assertTrue(tx.committed())
+        assertTrue(backup.exists())
     }
 
     @Test

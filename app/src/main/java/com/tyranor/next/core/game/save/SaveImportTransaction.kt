@@ -43,6 +43,22 @@ internal class SaveImportTransaction(private val destination: File, private val 
         false
     }
 
+    /** Only restore an uncommitted swap into a missing or empty directory under the launch lock. */
+    fun restoreMissingForLaunch() {
+        if (!hasPendingBackup() || committed()) return
+        val backup = File(destination.parentFile, destination.name + ".import_backup")
+        SavePathSafety.requirePlainDirectoryEntry(backup)
+        SavePathSafety.requirePlainDirectoryEntry(destination)
+        if (destination.exists()) {
+            // Never merge into or remove a non-empty replacement.
+            if (destination.list()?.isEmpty() != true || !destination.delete()) {
+                throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE)
+            }
+        }
+        if (!backup.renameTo(destination)) throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE)
+        clear()
+    }
+
     fun committed(): Boolean = committedRecord() != null
 
     private fun committedRecord(): JSONObject? = try {
@@ -162,13 +178,16 @@ internal class SaveImportTransaction(private val destination: File, private val 
     companion object {
         private const val RECORD_SUFFIX = ".import_transaction"
 
-        fun pendingDirectoryName(root: File, names: Array<String>, name: String, gameUri: String): String? =
-            names.asSequence()
+        fun pendingDirectoryName(root: File, names: Array<String>, name: String, gameUri: String): String? {
+            val pending = names.asSequence()
                 .filter { it.endsWith(RECORD_SUFFIX) }
                 .map { it.removeSuffix(RECORD_SUFFIX) }
                 .filter { it.equals(name, ignoreCase = true) }
                 .filter { SaveImportTransaction(File(root, it), gameUri).hasPendingBackup() }
-                .minOrNull()
+                .take(2).toList()
+            if (pending.size > 1) throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE)
+            return pending.singleOrNull()
+        }
 
         const val MARKER = ".tyranor_import_commit"
         internal const val MAX_RECOVERY_COPIES = 3

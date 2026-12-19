@@ -1462,10 +1462,12 @@ class GameSaveManager(private val context: Context) {
                 gameRoot, "savedata", MajiroExternalEngineModule::isValidGameDirectory, checkRoot,
             ) { root, name ->
                 val names = root.list() ?: throw IOException()
-                // 精确同名优先，其次按宿主的排序复用现有目录。交换中断时保留事务里的原始大小写。
-                if (name in names) name else names.filter { it.equals(name, ignoreCase = true) }.minOrNull()
-                    ?: SaveImportTransaction.pendingDirectoryName(root, names, name, gameUri)
-                    ?: name
+                // 先把交换中的原目录纳入宿主的排序，避免次选目录在备份期间抢占。
+                val pending = SaveImportTransaction.pendingDirectoryName(root, names, name, gameUri)
+                val candidates = names.filter { it.equals(name, ignoreCase = true) } + listOfNotNull(pending)
+                val selected = if (name in candidates) name else candidates.minOrNull() ?: name
+                if (pending != null && pending != selected) throw IOException()
+                selected
             }
 
         internal fun isShiinaRioHostEntry(name: String): Boolean = when (val lower = name.lowercase(Locale.ROOT)) {
