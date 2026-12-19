@@ -30,17 +30,14 @@ import com.core.engine.EnginePlayerOrientation;
 import com.core.engine.EngineUiText;
 import com.core.engine.EngineStartupOverlay;
 import com.core.engine.EngineSurfaceReadyProbe;
-import com.core.engine.LaunchContract;
 import com.core.engine.R;
-
-import java.io.File;
 
 /**
  * FVPEngine（rfvp）宿主 Activity。
  *
  * <p>宿主模型与上游一致：Java 持有 SurfaceView 生命周期与 Choreographer 主循环，Rust 引擎
  * 经 {@code rfvp_android_*} C ABI 被逐步驱动。差异点：游戏路径/编码/字体设置取自
- * {@link LaunchContract} extras；引擎进程隔离在 {@code :fvp}。
+ * {@link FvpLaunchContract} extras；引擎进程隔离在 {@code :fvp}。
  */
 public final class FvpActivity extends AppCompatActivity implements
         SurfaceHolder.Callback,
@@ -102,19 +99,16 @@ public final class FvpActivity extends AppCompatActivity implements
             }
         });
 
-        gameRoot = firstNonEmpty(
-                getIntent().getStringExtra(LaunchContract.PATH),
-                getIntent().getStringExtra(LaunchContract.GAME_PATH),
-                getIntent().getStringExtra(LaunchContract.PROJECT_ROOT),
-                getIntent().getStringExtra(LaunchContract.GAME_DIR));
-        if (gameRoot == null || gameRoot.trim().isEmpty()) {
+        FvpLaunchContract.Startup startup = FvpLaunchContract.readStartup(getIntent());
+        if (startup == null) {
             EngineHostDiagnostic.ENGINE_GAME_DIRECTORY_INVALID.record(this);
             Toast.makeText(this, uiString(R.string.engine_fvp_missing_game_dir),
                     Toast.LENGTH_LONG).show();
             finish();
             return;
         }
-        nls = getIntent().getStringExtra(LaunchContract.FVP_NLS);
+        gameRoot = startup.getGameRoot();
+        nls = startup.getNls();
 
         // 运行库已由启动编排解压到应用私有目录；缺失说明安装包不完整或解压失败。
         if (!NativeRfvp.prepareEngineLibrary(this)) {
@@ -296,8 +290,9 @@ public final class FvpActivity extends AppCompatActivity implements
         surfaceReady = true;
         updateStartupProbe();
 
-        boolean textHidpi = getIntent().getBooleanExtra(LaunchContract.FVP_TEXT_HIDPI, true);
-        boolean systemFont = getIntent().getBooleanExtra(LaunchContract.FVP_SYSTEM_FONT, true);
+        FvpLaunchContract.TextOptions text = FvpLaunchContract.readTextOptions(getIntent());
+        boolean textHidpi = text.getTextHidpi();
+        boolean systemFont = text.getSystemFont();
         NativeRfvp.setTextHidpi(handle, textHidpi);
         NativeRfvp.setSystemFont(handle, systemFont);
         applyCustomFont();
@@ -310,16 +305,16 @@ public final class FvpActivity extends AppCompatActivity implements
         if (handle == 0L) {
             return;
         }
-        String fontPath = getIntent().getStringExtra(LaunchContract.FVP_FONT_PATH);
-        if (fontPath == null || fontPath.trim().isEmpty()) {
+        String fontPath = FvpLaunchContract.readFontPath(getIntent());
+        if (fontPath == null) {
             return;
         }
-        int fontId = NativeRfvp.addFont(handle, fontPath.trim());
+        int fontId = NativeRfvp.addFont(handle, fontPath);
         if (fontId >= 0) {
             NativeRfvp.setForcedFont(handle, fontId);
-            Log.i(TAG, "forced font enabled: id=" + fontId + " path=" + fontPath);
+            Log.i(TAG, "forced font enabled: id=" + fontId);
         } else {
-            Log.w(TAG, "custom font load failed, fall back to game default: " + fontPath);
+            Log.w(TAG, "custom font load failed, fall back to game default");
         }
     }
 
@@ -420,14 +415,5 @@ public final class FvpActivity extends AppCompatActivity implements
 
     private String uiString(int resourceId) {
         return EngineUiText.get(this, resourceId);
-    }
-
-    private static String firstNonEmpty(String... values) {
-        for (String value : values) {
-            if (value != null && !value.trim().isEmpty()) {
-                return value;
-            }
-        }
-        return null;
     }
 }

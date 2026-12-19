@@ -32,7 +32,6 @@ import com.core.engine.LaunchContract
 import com.tyranor.next.core.i18n.AppLocaleController
 import com.tyranor.next.core.engine.external.EmulatorLaunchStyle
 import com.tyranor.next.core.engine.external.EmulatorTarget as ExternalEmulatorTarget
-import com.core.fvp.FvpActivity
 import com.core.games.FramebufferGameActivity
 import com.core.krkrsdl3.Krkrsdl3Activity
 import com.core.nativeplugin.NativePluginConstants
@@ -48,6 +47,7 @@ import com.tyranor.next.core.engine.graphics.GraphicsLaunchPolicy
 import com.tyranor.next.core.engine.graphics.putDisabledGraphicsRequest
 import com.tyranor.next.core.engine.graphics.putGraphicsExtras
 import com.tyranor.next.core.engine.EngineType
+import com.tyranor.next.core.engine.builtin.BuiltinEngineRegistry
 import com.tyranor.next.core.engine.external.ExternalEmulatorLauncher
 import com.tyranor.next.core.engine.external.ExternalEmulatorRegistry
 import com.tyranor.next.core.engine.external.ExternalEngineLaunchRequest
@@ -1337,7 +1337,7 @@ object EngineLauncher {
             EngineType.AVG32,
             EngineType.UK2 -> add(NativeRuntimePack.PACK_SIGLUS)
 
-            EngineType.FVP -> add(NativeRuntimePack.PACK_FVP)
+            EngineType.FVP -> add(requireNotNull(BuiltinEngineRegistry.migrated.getValue(engine).resolve().pack))
 
             EngineType.ETHORNELL -> add(NativeRuntimePack.PACK_ETHORNELL)
 
@@ -1448,7 +1448,8 @@ object EngineLauncher {
                 }
             }
 
-            EngineType.FVP -> buildFvpIntent(context, path, game, settings)
+            EngineType.FVP ->
+                BuiltinEngineRegistry.migrated.getValue(engine).buildIntent(context, path, game, settings)
             EngineType.ETHORNELL -> buildEthornellIntent(context, path, game, settings)
             EngineType.CMVS -> buildCmvsIntent(context, path, game)
             EngineType.SOFTPAL -> buildSenaIntent(context, path, game, settings)
@@ -1753,28 +1754,6 @@ object EngineLauncher {
         putExtra(LaunchContract.ETHORNELL_FONT_PATH, EthornellPaths.validatedFont(context.filesDir, settings.ethornellFont))
         putExtra(LaunchContract.ETHORNELL_USER_DATA_DIR, EthornellPaths.gameUserDataDir(File(path)).absolutePath)
         putExtra(LaunchContract.UI_LANGUAGE_TAG, com.tyranor.next.core.i18n.AppLocaleController.wrap(context).resources.configuration.locales[0].toLanguageTag())
-    }
-
-    /** FVP uses its own fixed `<resource root>/save` protocol. */
-    private fun buildFvpIntent(
-        context: Context,
-        path: String,
-        game: ScanGame,
-        settings: ResolvedEngineSettings,
-    ): Intent = Intent(context, FvpActivity::class.java).apply {
-        putExtra(LaunchContract.PATH, path)
-        putExtra(LaunchContract.GAME_PATH, path)
-        putExtra(LaunchContract.PROJECT_ROOT, path)
-        putExtra(LaunchContract.GAME_DIR, path)
-        putExtra(LaunchContract.ROOT_URI, game.uri)
-        putExtra(LaunchContract.LAUNCH_TARGET, game.launchTarget)
-        putExtra(LaunchContract.LAUNCH_MODE, LaunchContract.LAUNCH_MODE_FVP)
-        putExtra(LaunchContract.FVP_NLS, settings.fvpNls)
-        putExtra(LaunchContract.FVP_SYSTEM_FONT, settings.fvpSystemFont)
-        putExtra(LaunchContract.FVP_TEXT_HIDPI, settings.fvpTextHidpi)
-        if (settings.fvpFont.isNotBlank()) {
-            putExtra(LaunchContract.FVP_FONT_PATH, settings.fvpFont)
-        }
     }
 
     /**

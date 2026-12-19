@@ -25,6 +25,7 @@ import com.tyranor.next.core.settings.ResolvedEngineSettings
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -140,6 +141,15 @@ class BuiltinHostIdentityDeviceTest {
         assertFalse(fvp.hasExtra(LaunchContract.FVP_FONT_PATH))
         assertFalse(fvp.getBooleanExtra(LaunchContract.FVP_SYSTEM_FONT, true))
         assertFalse(fvp.getBooleanExtra(LaunchContract.FVP_TEXT_HIDPI, true))
+        val custom = build(EngineType.FVP) {
+            copy(fvpNls = "gbk", fvpFont = "fixture.ttf", fvpSystemFont = false, fvpTextHidpi = true)
+        }
+        assertEquals("fixture.ttf", custom.getStringExtra(LaunchContract.FVP_FONT_PATH))
+        assertEquals("gbk", custom.getStringExtra(LaunchContract.FVP_NLS))
+        assertFalse(custom.getBooleanExtra(LaunchContract.FVP_SYSTEM_FONT, true))
+        assertTrue(custom.getBooleanExtra(LaunchContract.FVP_TEXT_HIDPI, false))
+        assertEquals(root.toURI().toString(), custom.getStringExtra(LaunchContract.ROOT_URI))
+        assertEquals("fixture", custom.getStringExtra(LaunchContract.LAUNCH_TARGET))
         val sena = build(EngineType.SOFTPAL)
         assertHost(sena, SenaActivity::class.java, ":sena", EngineType.SOFTPAL)
         assertEquals(LaunchContract.LAUNCH_MODE_SOFTPAL, sena.getStringExtra(LaunchContract.LAUNCH_MODE))
