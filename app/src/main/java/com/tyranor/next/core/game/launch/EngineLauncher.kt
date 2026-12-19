@@ -42,7 +42,6 @@ import com.tyranor.next.core.engine.graphics.GraphicsLaunchPolicy
 import com.tyranor.next.core.engine.graphics.putDisabledGraphicsRequest
 import com.tyranor.next.core.engine.graphics.putGraphicsExtras
 import com.tyranor.next.core.engine.graphics.putGraphicsPolicyExtras
-import com.tyranor.next.core.engine.graphics.putLaunchedGraphicsPolicyExtras
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.engine.builtin.BuiltinEngineRegistry
 import com.tyranor.next.core.engine.builtin.BuiltinPrepareRequest
@@ -103,7 +102,6 @@ import com.tyranor.next.core.settings.ResolvedEngineSettings
 import com.tyranor.next.core.theme.ThemeColorPayload
 import com.tyranor.next.core.theme.ThemeColorPayloadStore
 import com.tyranor.next.core.unpack.ArtemisPfsUnpacker
-import com.yuri.onscripter.ONScripter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -1299,48 +1297,6 @@ object EngineLauncher {
             EngineType.KIRIKIRI ->
                 buildKirikiriIntent(context, path, game, krSafMirror, settings)
 
-            EngineType.ONS -> {
-                val ons = settings.ons
-                val args = ArrayList<String>()
-                args.add("--root")
-                args.add(path)
-                args.add("--font")
-                args.add(if (path.endsWith("/")) "${path}default.ttf" else "$path/default.ttf")
-                args.add(if (ons.stretchFull) "--fullscreen2" else "--fullscreen")
-                if (ons.disableVideo) args.add("--no-video")
-                args.add("--enc:" + EngineSettingsStore.normalizeEncoding(ons.encoding))
-                val saveDir = if (ons.scopedSaveDir) {
-                    val external = context.getExternalFilesDir(null) ?: context.filesDir
-                    File(File(external, "save"), File(path).name)
-                } else {
-                    File(path, "save")
-                }
-                val saveDirReady = saveDir.isDirectory ||
-                    saveDir.mkdirs() ||
-                    (!ons.scopedSaveDir && createSafDirectoryForStoragePath(context, saveDir.absolutePath))
-                if (!saveDirReady) {
-                    Log.w(TAG, "ONS save dir not created before launch, still passing --save-dir=${saveDir.absolutePath}")
-                }
-                args.add("--save-dir")
-                args.add(saveDir.absolutePath)
-                Log.i(TAG, "ONS launch scopedSaveDir=${ons.scopedSaveDir} saveDir=${saveDir.absolutePath} ready=$saveDirReady")
-                if (ons.sharpness) {
-                    args.add("--sharpness")
-                    args.add(safeSharpnessValue(ons.sharpnessValue))
-                }
-                Intent(context, ONScripter::class.java).apply {
-                    putStringArrayListExtra(LaunchContract.GAME_ARGS, args)
-                    putExtra(LaunchContract.GAME_URI, Uri.fromFile(java.io.File(path)).toString())
-                    putExtra(LaunchContract.PATH, path)
-                    putExtra(LaunchContract.GAME_PATH, path)
-                    putExtra(LaunchContract.ROOT_URI, game.uri)
-                    putExtra(LaunchContract.LAUNCH_TARGET, game.launchTarget)
-                    putExtra(LaunchContract.LAUNCH_MODE, LaunchContract.LAUNCH_MODE_ONS)
-                    putExtra(LaunchContract.IGNORE_CUTOUT, ons.ignoreCutout)
-                    putLaunchedGraphicsPolicyExtras(game.engine, settings.siglusGraphics, settings.onsGraphics)
-                }
-            }
-
             EngineType.TYRANO,
             EngineType.RPG_MV,
             EngineType.RPG_MZ,
@@ -1353,6 +1309,7 @@ object EngineLauncher {
             EngineType.REALLIVE,
             EngineType.AVG32,
             EngineType.UK2,
+            EngineType.ONS,
             EngineType.FVP,
             EngineType.SOFTPAL,
             EngineType.XSYS35,
@@ -1820,7 +1777,8 @@ object EngineLauncher {
         }
     }
 
-    private fun createSafDirectoryForStoragePath(context: Context, storagePath: String): Boolean {
+    /** ONS 非独立存档创建失败时也用于 SAF 目录兜底；KR 的 savedata 兜底沿用同一实现。 */
+    internal fun createSafDirectoryForStoragePath(context: Context, storagePath: String): Boolean {
         val normalized = storagePath.replace('\\', '/').trimEnd('/')
         val parsed = parseStoragePath(normalized) ?: return false
         val (volume, relative) = parsed
@@ -2627,16 +2585,6 @@ object EngineLauncher {
     /** 候选排序用的目录名：真实路径可用时取目录名，否则回退游戏标题（扫描/手动添加默认均为目录名）。 */
     private fun launchFileDirName(path: String?, title: String): String =
         path?.let { runCatching { File(it).name }.getOrNull() }?.takeIf { it.isNotBlank() } ?: title
-
-    /** 与 OnsSettings.safeSharpness 一致：只接受 0.1~10.0 的数字，否则回退 "2"。 */
-    private fun safeSharpnessValue(value: String): String {
-        val v = value.trim()
-        if (v.isEmpty()) return "2"
-        val parsed = v.toDoubleOrNull() ?: return "2"
-        if (parsed.isNaN() || parsed.isInfinite()) return "2"
-        if (parsed < 0.1 || parsed > 10.0) return "2"
-        return v
-    }
 
     /** 文件型外置入口使用解析出的文件父目录，包装目录仍使用自身。 */
     private fun resolveLaunchEntryDirectory(context: Context, game: ScanGame): String? {

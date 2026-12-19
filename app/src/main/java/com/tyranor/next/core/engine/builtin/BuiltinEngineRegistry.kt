@@ -18,7 +18,6 @@ import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.settings.EngineSettingsStore
 import com.tyranor.next.core.settings.ResolvedEngineSettings
 import com.tyranor.runtime.systemnnn.PlayerActivity
-import com.yuri.onscripter.ONScripter
 
 /** 每个内置类型只能登记一次。迁移时将对应条目从 legacy 移入 migrated。 */
 internal object BuiltinEngineRegistry {
@@ -27,6 +26,7 @@ internal object BuiltinEngineRegistry {
             fvpAdapter,
             senaAdapter,
             siglusAdapter,
+            onsAdapter,
             realliveAdapter,
             avg32Adapter,
             uk2Adapter,
@@ -48,7 +48,6 @@ internal object BuiltinEngineRegistry {
                             BuiltinLaunchPlan(Krkrsdl3Activity::class.java, NativeRuntimePack.PACK_KRKRSDL3),
                     ),
                 ),
-                fixed(EngineType.ONS, ONScripter::class.java, NativeRuntimePack.PACK_IJK, optionalPack = true),
                 artemis(),
                 web(EngineType.TYRANO, "Tyrano"),
                 web(EngineType.VN, "VN"),
