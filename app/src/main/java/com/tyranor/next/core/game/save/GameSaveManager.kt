@@ -1310,6 +1310,7 @@ class GameSaveManager(private val context: Context) {
 
     private fun resolveGameDirectory(game: ScanGame): String? {
         if (game.engine == EngineType.SYSTEMNNN) return SystemNnnGameDirectory.accessible(appContext, game.uri)?.absolutePath
+        if (game.engine == EngineType.MAJIRO) return GamePathUtils.resolveMajiroDirectory(appContext, game.uri)
         return GamePathUtils.resolveLocalDirectory(appContext, game.uri, allowSafOnly = game.engine == EngineType.KIRIKIRI)
     }
 

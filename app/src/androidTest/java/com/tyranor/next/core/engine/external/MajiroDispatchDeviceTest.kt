@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.documentfile.provider.DocumentFile
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tyranor.next.core.engine.EngineType
+import com.tyranor.next.core.game.model.GamePathUtils
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.scan.EngineScanner
 import org.junit.Assert.assertEquals
@@ -28,6 +29,20 @@ class MajiroDispatchDeviceTest {
         assertEquals(keys.map { "com.tyranor.next.extra.$it" }.toSet(), intent.extras?.keySet())
         assertEquals(Intent.FLAG_ACTIVITY_NEW_TASK, intent.flags)
         assertEquals("com.tyranor.next.majiro.MajiroLaunchActivity", intent.component?.className)
+    }
+
+    @Test
+    fun rejectsProviderPathsAndDocumentsOutsideTheSelectedTree() {
+        val provider = "content://com.android.externalstorage.documents"
+        val paths = listOf(
+            "content://other.documents/tree/primary%3ADownload",
+            "$provider/tree/primary%3ADownload2/document/primary%3ADownload",
+            "$provider/document/primary%3ADownload",
+            context.cacheDir.path,
+        )
+        for (path in paths) {
+            org.junit.Assert.assertNull(path, GamePathUtils.resolveMajiroDirectory(context, path))
+        }
     }
 
     @Test

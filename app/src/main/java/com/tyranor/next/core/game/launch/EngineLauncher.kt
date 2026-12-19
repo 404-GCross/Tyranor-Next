@@ -510,6 +510,9 @@ object EngineLauncher {
             if (module.requiresGameDirectoryPath) {
                 requestGameStorageAccess(context, game, path)?.let { return it }
                 if (path == null) return LaunchResult.Failure.GameDirUnresolved
+                if (game.engine == EngineType.MAJIRO && expectedSaveDirectoryKey == null) {
+                    return LaunchResult.Failure.SavePreparationFailed(SaveSyncError.SAVE_UNAVAILABLE)
+                }
             }
             val launchContext = currentCoroutineContext()
             launchContext.ensureActive()
@@ -3053,6 +3056,7 @@ object EngineLauncher {
             }
         }
 
+        if (game.engine == EngineType.MAJIRO) return GamePathUtils.resolveMajiroDirectory(context, uriText)
         return GamePathUtils.resolveLocalDirectory(context, uriText, allowSafOnly = game.engine == EngineType.KIRIKIRI)
     }
 }
