@@ -124,24 +124,15 @@ class WebHostRoutingTest {
 
     @Test
     fun rpgReplacementTargetFollowsResolvedHostAndSessionDirectoryNormalizesFiles() {
-        val mv = listOf(
-            Triple(EngineType.RPG_MV, "v0", false),
-            Triple(EngineType.RPG_MV, "v1", true),
-            Triple(EngineType.RPG_MV, "v2", true),
-            Triple(EngineType.RPG_MV, "unavailable", false),
-            Triple(EngineType.RPG_MZ, "v0", false),
-            Triple(EngineType.RPG_MZ, "v1", false),
-            Triple(EngineType.RPG_MZ, "v2", true),
-            Triple(EngineType.RPG_MZ, "unavailable", false),
-            Triple(EngineType.TYRANO, "v2", false),
-            Triple(EngineType.VN, "v2", false),
-            Triple(EngineType.WEB_OTHER, "v2", false),
-        )
-        for ((engine, version, expected) in mv) {
-            val mvVersion = if (engine == EngineType.RPG_MV) version else "v0"
-            val mzVersion = if (engine == EngineType.RPG_MZ) version else "v0"
-            assertEquals("$engine $version", expected, rpgReplacementTargetIsRpgMaker(engine, mvVersion, mzVersion))
+        for (route in routes.filter { it.engine == EngineType.RPG_MV || it.engine == EngineType.RPG_MZ }) {
+            val target = requireNotNull(BuiltinEngineRegistry.resolve(route.engine, route.version)).activity
+            assertEquals(
+                "${route.engine} ${route.version}",
+                route.activity == RpgMakerActivity::class.java,
+                rpgReplacementTargetIsRpgMaker(target.name),
+            )
         }
+        assertNull(rpgReplacementTargetIsRpgMaker("unknown.Activity"))
 
         val dir = temporary.newFolder("session-dir")
         val file = File(dir, "game.exe")

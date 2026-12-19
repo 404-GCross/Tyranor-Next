@@ -210,7 +210,9 @@ internal suspend fun dispatchBuiltinLaunch(
         }
     },
     start = { dispatched ->
-        startActivity(context, requireNotNull(dispatched.intent) { "dispatch intent missing" })
+        val intent = requireNotNull(dispatched.intent) { "dispatch intent missing" }
+        dispatched.beforeStart?.invoke(context, intent)
+        startActivity(context, intent)
     },
     afterStart = { _, dispatchedAt ->
         if (cmvsToken == null) {

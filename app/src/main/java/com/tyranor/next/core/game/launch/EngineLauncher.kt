@@ -589,7 +589,6 @@ object EngineLauncher {
                 val adapter = requireNotNull(BuiltinEngineRegistry.migrated[game.engine]) {
                     "Missing built-in adapter for ${game.engine}"
                 }
-                adapter.beforeBuild(context, game, path, settings)
                 val built = adapter.buildDispatchIntent(context, game, path, settings, patchChoice, prepared)
                 val intent = built.intent
                 if (built.failure == null && intent != null) {

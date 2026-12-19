@@ -14,6 +14,7 @@ import com.core.engine.LaunchContract
 import com.core.rpgmaker.RpgMakerActivity
 import com.core.tyrano.TyranoActivity
 import com.tyranor.next.core.engine.EngineType
+import com.tyranor.next.core.game.launch.EngineLauncher
 import com.tyranor.next.core.game.model.GamePathUtils
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.settings.EngineSettingsStore
@@ -70,16 +71,24 @@ internal class WebHostAdapter(
 ) : BuiltinEngineAdapter(engine, defaultPlan, variants) {
     private val webType: String = webLaunchType(engine)
 
-    override fun beforeBuild(context: Context, game: ScanGame, path: String, settings: ResolvedEngineSettings) {
-        if (!isRpgWebEngine(engine)) return
-        // 与宿主侧 resolveGameDir 同型归一：目录（游戏路径为文件时取其父目录）
-        val sessionGameDir = webSessionGameDir(path)
-        val targetIsRpgMaker = rpgReplacementTargetIsRpgMaker(
-            engine,
-            settings.rpgMvVersion,
-            settings.rpgMzVersion,
-        )
-        stopOppositeRpgHost(context, targetIsRpgMaker, sessionGameDir)
+    override suspend fun buildDispatchIntent(
+        context: Context,
+        game: ScanGame,
+        path: String,
+        settings: ResolvedEngineSettings,
+        patchChoice: EngineLauncher.ArtemisPatchChoice?,
+        prepared: BuiltinPrepareResult,
+    ): BuiltinDispatchIntent = BuiltinDispatchIntent(
+        intent = buildIntent(context, path, game, settings),
+        beforeStart = if (isRpgWebEngine(engine)) ::beforeStart else null,
+    )
+
+    private fun beforeStart(context: Context, intent: Intent) {
+        val component = intent.component ?: return
+        if (component.packageName != context.packageName) return
+        val targetIsRpgMaker = rpgReplacementTargetIsRpgMaker(component.className) ?: return
+        val path = intent.getStringExtra(LaunchContract.PATH)?.takeIf { it.isNotBlank() } ?: return
+        stopOppositeRpgHost(context, targetIsRpgMaker, webSessionGameDir(path))
     }
 
     override fun buildIntent(
@@ -148,7 +157,7 @@ internal class WebHostAdapter(
         runCatching {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
             am?.runningAppProcesses
-                ?.filter { it.processName.endsWith(oppositeSuffix) }
+                ?.filter { it.uid == android.os.Process.myUid() && it.processName == context.packageName + oppositeSuffix }
                 ?.forEach { processInfo ->
                     runCatching {
                         Diagnostics.record(
@@ -164,7 +173,8 @@ internal class WebHostAdapter(
 }
 
 /** Web/RPG Maker 的 Web 类型值：宿主 TYPE 与 LAUNCH_MODE 后缀的唯一来源。 */
-internal fun webLaunchType(engine: EngineType): String = when (engine) {    EngineType.RPG_MV -> "RPG"
+internal fun webLaunchType(engine: EngineType): String = when (engine) {
+    EngineType.RPG_MV -> "RPG"
     EngineType.RPG_MZ -> "RMMZ"
     EngineType.VN -> "VN"
     EngineType.WEB_OTHER -> "WebOther"
@@ -182,15 +192,11 @@ internal fun webRpgVersion(
     else -> null
 }
 
-/** 分发前替换目标：MV v1/v2 与 MZ v2 由 RpgMaker 宿主承接，其余走 Tyrano。 */
-internal fun rpgReplacementTargetIsRpgMaker(
-    engine: EngineType,
-    rpgMvVersion: String,
-    rpgMzVersion: String,
-): Boolean = when (engine) {
-    EngineType.RPG_MV -> rpgMvVersion == EngineSettingsStore.RPG_MV_V1 || rpgMvVersion == EngineSettingsStore.RPG_MV_V2
-    EngineType.RPG_MZ -> rpgMzVersion == EngineSettingsStore.RPG_MZ_V2
-    else -> false
+/** 仅信任已构建的目标组件，未知组件不触发相反宿主回收。 */
+internal fun rpgReplacementTargetIsRpgMaker(activityName: String): Boolean? = when (activityName) {
+    RpgMakerActivity::class.java.name -> true
+    TyranoActivity::class.java.name -> false
+    else -> null
 }
 
 /** 会话目录归一：路径指向文件时取其父目录，否则保留目录本身。 */

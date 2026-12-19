@@ -132,7 +132,6 @@ class VirtualHostDrillDeviceTest {
             },
             onOptionalPackUnavailable = { optionalDegraded++ },
             build = {
-                adapter.beforeBuild(fixtureContext, game, root.path, resolvedSettings)
                 adapter.buildDispatchIntent(
                     fixtureContext, game, root.path, resolvedSettings, patchChoice = null,
                     prepared = BuiltinPrepareResult(),

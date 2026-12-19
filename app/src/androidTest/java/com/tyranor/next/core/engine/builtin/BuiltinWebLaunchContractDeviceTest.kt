@@ -7,16 +7,23 @@ import android.content.ContextWrapper
 import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.core.engine.EngineSessionRegistry
 import com.core.engine.LaunchContract
 import com.core.rpgmaker.RpgMakerActivity
 import com.core.tyrano.TyranoActivity
 import com.tyranor.next.core.engine.EngineType
+import com.tyranor.next.core.game.launch.LaunchResult
 import com.tyranor.next.core.game.model.GamePathUtils
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.settings.EngineSettingsResolver
 import com.tyranor.next.core.settings.ResolvedEngineSettings
 import java.io.File
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,7 +32,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Exercises real Web / RPG Maker launch Intents without starting a host or calling beforeBuild. */
+/** Exercises real Web / RPG Maker launch Intents without accessing live sessions or starting a host. */
 @RunWith(AndroidJUnit4::class)
 class BuiltinWebLaunchContractDeviceTest {
     private val app: Context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -318,6 +325,91 @@ class BuiltinWebLaunchContractDeviceTest {
             assertBooleanExtra(nonScoped, LaunchContract.SCOPED_SAVE_DIR, false, "$engine non-scoped")
             assertFalse("$engine non-scoped root", nonScoped.hasExtra(LaunchContract.SCOPED_SAVE_ROOT))
         }
+    }
+
+    @Test
+    fun failedSaveRootAndCancelledDispatchLeaveTheOldHostUntouched() = runBlocking {
+        val events = mutableListOf<String>()
+        val failure = dispatchRpg(events, failSaveRoot = true)
+        assertTrue(failure is LaunchResult.Failure.StartFailed)
+        assertEquals(listOf("save-root"), events)
+
+        events.clear()
+        assertTrue(dispatchRpg(events, failAttach = true) is LaunchResult.Failure.StartFailed)
+        assertEquals(listOf("save-root", "attach"), events)
+
+        events.clear()
+        try {
+            coroutineScope { dispatchRpg(events, cancelAfterBuild = true) }
+            throw AssertionError("Launch cancellation was swallowed")
+        } catch (_: CancellationException) {
+            assertFalse(events.contains("replacement"))
+            assertFalse(events.contains("start"))
+            assertFalse(events.contains("complete"))
+            assertTrue(events.contains("save-root"))
+        }
+    }
+
+    @Test
+    fun replacementChecksOnlyTheOppositeSessionImmediatelyBeforeDispatch() = runBlocking {
+        val events = mutableListOf<String>()
+        assertEquals(LaunchResult.Success, dispatchRpg(events))
+        assertEquals(listOf("save-root", "attach", "replacement", "start", "complete"), events)
+        events.clear()
+        assertEquals(LaunchResult.Success, dispatchRpg(events, otherGame = true))
+        assertEquals(listOf("save-root", "attach", "start", "complete"), events)
+    }
+
+    private suspend fun dispatchRpg(
+        events: MutableList<String>,
+        failSaveRoot: Boolean = false,
+        failAttach: Boolean = false,
+        cancelAfterBuild: Boolean = false,
+        otherGame: Boolean = false,
+    ): LaunchResult {
+        val path = dir("game").absolutePath
+        val game = game(EngineType.RPG_MV)
+        val settings = resolveSettings(game, path).copy(webScopedSaveDir = true, rpgMvVersion = "v2")
+        val isolated = object : ContextWrapper(app) {
+            override fun getFilesDir(): File = root
+            override fun getExternalFilesDir(type: String?): File {
+                events += "save-root"
+                if (failSaveRoot) throw IllegalStateException("storage unavailable")
+                return root
+            }
+
+            // Matching sessions reach the process lookup. Never expose the real process list.
+            override fun getSystemService(name: String): Any? {
+                if (name != Context.ACTIVITY_SERVICE) return super.getSystemService(name)
+                events += "replacement"
+                return null
+            }
+        }
+        EngineSessionRegistry.record(isolated, EngineSessionRegistry.HOST_TYRANO, if (otherGame) root.path else path)
+        return dispatchBuiltinLaunch(
+            context = isolated,
+            game = game,
+            settings = settings,
+            diagnostics = null,
+            cmvsToken = null,
+            onDispatched = {},
+            buildIntent = {
+                val built = rpgMvAdapter.buildDispatchIntent(isolated, game, path, settings)
+                if (cancelAfterBuild) currentCoroutineContext().cancel()
+                built
+            },
+            classifyFailure = { LaunchResult.Failure.StartFailed(it.message) },
+            complete = { events += "complete"; LaunchResult.Success },
+            nextSessionOrder = { _, time ->
+                events += "attach"
+                if (failAttach) error("session unavailable")
+                time
+            },
+            startActivity = { _, intent ->
+                assertEquals(RpgMakerActivity::class.java.name, intent.component?.className)
+                events += "start"
+            },
+        )
     }
 
     private fun assertBooleanExtra(intent: Intent, key: String, expected: Boolean, label: String = "") {

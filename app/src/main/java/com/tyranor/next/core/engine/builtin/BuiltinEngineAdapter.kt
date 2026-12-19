@@ -29,9 +29,6 @@ internal open class BuiltinEngineAdapter(
         request: BuiltinPrepareRequest = BuiltinPrepareRequest(),
     ): BuiltinPrepareResult = BuiltinPrepareResult()
 
-    /** 构建 Intent 前的副作用钩子：由启动编排在真正构建之前调用，默认无操作。 */
-    open fun beforeBuild(context: Context, game: ScanGame, path: String, settings: ResolvedEngineSettings) = Unit
-
     /** 构建本次内置启动 Intent；固定宿主与共享 Web 宿主各自实现。 */
     open fun buildIntent(
         context: Context,
@@ -62,6 +59,8 @@ internal open class BuiltinEngineAdapter(
 internal data class BuiltinDispatchIntent(
     val intent: Intent? = null,
     val failure: LaunchResult.Failure? = null,
+    /** 共享参数与最后一次取消检查通过后，紧邻 startActivity 执行。 */
+    val beforeStart: ((Context, Intent) -> Unit)? = null,
 ) {
     init {
         require((intent == null) != (failure == null)) {
