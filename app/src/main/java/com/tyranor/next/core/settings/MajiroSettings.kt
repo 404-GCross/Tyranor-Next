@@ -33,9 +33,9 @@ data class MajiroSettings(
         .put("seVolume", seVolume?.coerceIn(PERCENT))
 
     companion object {
-        const val LANGUAGE_AUTO = "auto"
-        const val LANGUAGE_JA = "ja"
-        const val LANGUAGE_ZH_CN = "zh-CN"
+        const val LANGUAGE_AUTO = ExternalHostLanguage.AUTO
+        const val LANGUAGE_JA = ExternalHostLanguage.JA
+        const val LANGUAGE_ZH_CN = ExternalHostLanguage.ZH_CN
 
         internal val LANGUAGES = listOf(LANGUAGE_AUTO, LANGUAGE_JA, LANGUAGE_ZH_CN)
         internal val PERCENT = 0..100
