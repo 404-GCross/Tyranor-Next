@@ -2,6 +2,8 @@
 
 ## 未发布
 
+- 内置 RPG Maker 切换宿主时延后旧会话回收，避免因启动准备失败而提前退出游戏。ONS 复用同一次启动的存档目录。构建校验补查共享宿主标签缺失与错配。
+
 - 完成内置宿主接入工程化：19 类内置引擎的常规游戏分发统一使用 `BuiltinEngineRegistry` / `BuiltinEngineAdapter` 声明目标、版本变体、运行库依赖与准备/分发钩子，并由 `BuiltinLaunchCoordinator.kt` 的 `dispatchBuiltinLaunch` / `runBuiltinLaunchAttempt` 统一取消检查、运行库准备、共享 extras、令牌/计时/诊断与分发后回查；旧内置 `when` 路由与临时集合已移除，外置模块、模拟器和第三方运行时链路保持不变。新增[内置引擎宿主接入指南](docs/内置引擎宿主接入指南.md)与测试专用虚拟宿主演练，P4 设备合同测试及部分真实样本（Siglus 启动路径、Kirikiri krkrsdl3 路径）已验收，CMVS 字体缺失按类型化失败记录；SAF 镜像回落与 Kirikiroid134/139 真机样本未覆盖。
 - 新增内置宿主集成一致性构建校验：`gradle/engine-integration.json` 统一声明内置宿主组件/进程/辅助角色与运行库包库名，`verifyEngineIntegration` 核对 Debug/Release 合并清单、Gradle 运行库映射与 `NativeRuntimePack` 声明；buildSrc 回归覆盖 45 个正反例并接入 CI。
 - 内置 FVP 与 SoftPAL 试点使用独立启动适配器与双向参数契约，新增宿主路由、运行库及会话准入回归。已在 Android 16 arm64 平板完成两类宿主的真实样本设备验收：FVP（冷/热启动、揭层、存档写入与退出）与 SoftPAL（冷/热启动、存读档、失败退出与生命周期）。
