@@ -32,7 +32,7 @@ internal class SystemNnnAdapter : BuiltinEngineAdapter(
         settings.systemNnnFullscreen, settings.systemNnnReadingSize,
         settings.systemNnnExeAnalysis, settings.systemNnnDebugMode,
     ).apply {
-        // The engine keeps no copy identity; pass the original directory as the legacy key.
+        // 引擎不保存副本身份，传回原始目录作为历史设置键的兼容来源。
         SystemNnnGameDirectory.resolve(game.uri)?.absolutePath?.let {
             putExtra(LaunchContract.RUNTIME_MODULE_SOURCE_IDENTITY_PATH, it)
         }
