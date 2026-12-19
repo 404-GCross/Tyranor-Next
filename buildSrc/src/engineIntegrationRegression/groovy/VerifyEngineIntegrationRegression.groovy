@@ -41,6 +41,19 @@ class VerifyEngineIntegrationRegression {
                 assert fixture.auxiliary('com.ies_net.artemis.VideoViewActivity').playtimeEngine == 'ARTEMIS'
                 fixture.verify()
             },
+            'duplicate JSON keys in catalog are rejected': { Fixture fixture ->
+                fixture.rawCatalogText = '{"routes":[],"routes":[],"auxiliary":[],"packs":{}}'
+                expectFailure(
+                    ['variant=debug', 'duplicate JSON key', 'routes', 'gradle/engine-integration.json'],
+                    ['engine=FVP']) { fixture.verify() }
+            },
+            'catalog missing a required auxiliary role is rejected': { Fixture fixture ->
+                fixture.catalog.auxiliary.removeAll { it.role == 'MANUAL' }
+                expectFailure(
+                    ['variant=debug', 'auxiliary is missing required role', 'MANUAL',
+                     'gradle/engine-integration.json'],
+                    ['engine=FVP']) { fixture.verify() }
+            },
             'AUDIT and MANUAL auxiliary with null playtime engine pass': { Fixture fixture ->
                 assert fixture.auxiliary('com.core.xsys4.Xs4AuditActivity').playtimeEngine == null
                 assert fixture.auxiliary('com.core.xsys4.Xs4ManualActivity').playtimeEngine == null
@@ -357,6 +370,7 @@ class VerifyEngineIntegrationRegression {
         List<Map<String, Object>> manifestActivities
         String nativeSourceText
         String variantName
+        String rawCatalogText
 
         Fixture(File root) {
             this.root = root
@@ -397,7 +411,7 @@ class VerifyEngineIntegrationRegression {
         }
 
         private void writeCatalog() {
-            catalogFile.setText(JsonOutput.toJson(catalog), 'UTF-8')
+            catalogFile.setText(rawCatalogText ?: JsonOutput.toJson(catalog), 'UTF-8')
         }
 
         private void writeNativeSource() {

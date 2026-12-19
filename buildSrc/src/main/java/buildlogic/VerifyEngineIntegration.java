@@ -6,7 +6,9 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -195,10 +197,96 @@ public abstract class VerifyEngineIntegration extends DefaultTask {
             final Map<String, List<String>> libraries = new LinkedHashMap<>();
         }
 
+        private static final class JsonFrame {
+            final boolean object;
+            boolean expectKey;
+            final Set<String> keys = new LinkedHashSet<>();
+
+            JsonFrame(boolean object) {
+                this.object = object;
+                this.expectKey = object;
+            }
+        }
+
+        /** Rejects duplicate keys before JsonSlurper can silently keep only the last value. */
+        private static void rejectDuplicateJsonKeys(String json, String variantName) {
+            Deque<JsonFrame> stack = new ArrayDeque<>();
+            int index = 0;
+            int length = json.length();
+            while (index < length) {
+                char ch = json.charAt(index);
+                if (Character.isWhitespace(ch)) {
+                    index++;
+                    continue;
+                }
+                if (ch == '{' || ch == '[') {
+                    stack.push(new JsonFrame(ch == '{'));
+                    index++;
+                    continue;
+                }
+                if (ch == '}' || ch == ']') {
+                    if (!stack.isEmpty()) {
+                        stack.pop();
+                    }
+                    index++;
+                    continue;
+                }
+                if (ch == '"') {
+                    StringBuilder token = new StringBuilder();
+                    index++;
+                    while (index < length) {
+                        char current = json.charAt(index++);
+                        if (current == '\\') {
+                            if (index < length) {
+                                token.append(json.charAt(index++));
+                            }
+                        } else if (current == '"') {
+                            break;
+                        } else {
+                            token.append(current);
+                        }
+                    }
+                    JsonFrame top = stack.peek();
+                    if (top != null && top.object && top.expectKey) {
+                        String key = token.toString();
+                        if (!top.keys.add(key)) {
+                            throw fail(variantName, CATALOG_SOURCE + " contains duplicate JSON key '" + key + "'.");
+                        }
+                        top.expectKey = false;
+                    }
+                    continue;
+                }
+                if (ch == ':') {
+                    JsonFrame top = stack.peek();
+                    if (top != null && top.object) {
+                        top.expectKey = false;
+                    }
+                    index++;
+                    continue;
+                }
+                if (ch == ',') {
+                    JsonFrame top = stack.peek();
+                    if (top != null && top.object) {
+                        top.expectKey = true;
+                    }
+                    index++;
+                    continue;
+                }
+                index++;
+            }
+        }
+
         private static Catalog readCatalog(File file, String variantName) {
+            String json;
+            try {
+                json = Files.readString(file.toPath(), StandardCharsets.UTF_8);
+            } catch (IOException error) {
+                throw fail(variantName, CATALOG_SOURCE + " could not be read as UTF-8 JSON.");
+            }
+            rejectDuplicateJsonKeys(json, variantName);
             Object parsed;
             try {
-                parsed = new JsonSlurper().parse(file, StandardCharsets.UTF_8.name());
+                parsed = new JsonSlurper().parseText(json);
             } catch (RuntimeException error) {
                 throw fail(variantName, CATALOG_SOURCE + " could not be parsed as JSON (invalid JSON or unreadable file).");
             }
@@ -383,6 +471,7 @@ public abstract class VerifyEngineIntegration extends DefaultTask {
                 throw fail(variantName, CATALOG_SOURCE + " auxiliary must be an array.");
             }
             Set<String> auxiliaryActivities = new LinkedHashSet<>();
+            Set<String> auxiliaryRoles = new LinkedHashSet<>();
             int auxiliaryIndex = 0;
             for (Object item : auxiliaryList) {
                 String location = CATALOG_SOURCE + " auxiliary[" + auxiliaryIndex + "]";
@@ -397,6 +486,7 @@ public abstract class VerifyEngineIntegration extends DefaultTask {
                     throw fail(variantName, location + " engine=auxiliary activity=" + activity
                             + ": role must be one of " + AUXILIARY_ROLES + ", found \"" + role + "\".");
                 }
+                auxiliaryRoles.add(role);
                 String auxiliaryLabel = "engine=auxiliary role=" + role + " activity=" + activity
                         + " process=" + process;
                 if (!map.containsKey("playtimeEngine")) {
@@ -444,6 +534,17 @@ public abstract class VerifyEngineIntegration extends DefaultTask {
                 }
                 catalog.auxiliaries.add(new Auxiliary(activity, process, role, playtimeEngine));
                 auxiliaryIndex++;
+            }
+            List<String> missingAuxiliaryRoles = new ArrayList<>();
+            for (String role : List.of("AUDIT", "MANUAL", "VIDEO")) {
+                if (!auxiliaryRoles.contains(role)) {
+                    missingAuxiliaryRoles.add(role);
+                }
+            }
+            if (!missingAuxiliaryRoles.isEmpty()) {
+                throw fail(variantName, CATALOG_SOURCE
+                        + " auxiliary is missing required role declaration(s): "
+                        + String.join(", ", missingAuxiliaryRoles) + ".");
             }
             return catalog;
         }

@@ -1,8 +1,11 @@
 package com.tyranor.next.core.engine.builtin
 
+import android.app.Activity
 import com.core.nativeplugin.NativeRuntimePack
+import com.tyranor.next.core.engine.EngineType
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -60,8 +63,67 @@ class BuiltinIntegrationTest {
         val constants = NativeRuntimePack::class.java.fields.filter { it.name.startsWith("PACK_") }
             .associate { it.name to it.get(null) }
         assertEquals("NativeRuntimePack", libraries.keys.associateBy { "PACK_${it.uppercase()}" }, constants)
+        assertEquals("NativeRuntimePack.PACK_LIBRARIES", libraries, NativeRuntimePack.PACK_LIBRARIES)
         assertEquals("Built-in routes", libraries.keys, BuiltinRouteBaseline.routes.mapNotNull { it.pack }.toSet())
         verifyPacks(appDir.resolve("build.gradle.kts").readText())
+    }
+
+    @Test
+    fun sharedIntegrationCatalogMatchesProductionRegistryAndRuntimePacks() {
+        val catalogFile = appDir.resolve("../gradle/engine-integration.json")
+        assertTrue("Expected shared integration catalog at ${catalogFile.path}", catalogFile.isFile)
+        val catalog = JSONObject(catalogFile.readText())
+
+        val packs = catalog.getJSONObject("packs")
+        assertEquals("catalog packs", libraries.keys, packs.keys().asSequence().toSet())
+        for ((packId, expectedLibraries) in libraries) {
+            val actual = packs.getJSONArray(packId)
+            assertEquals("catalog pack $packId", expectedLibraries, List(actual.length()) { actual.getString(it) })
+        }
+
+        val routes = catalog.getJSONArray("routes")
+        assertEquals(28, routes.length())
+        val routeEngines = mutableSetOf<EngineType>()
+        val referencedPacks = mutableSetOf<String>()
+        for (index in 0 until routes.length()) {
+            val route = routes.getJSONObject(index)
+            val engine = EngineType.valueOf(route.getString("engine"))
+            val version = if (route.isNull("version")) null else route.getString("version")
+            val label = "$engine $version"
+            routeEngines += engine
+            val plan = requireNotNull(BuiltinEngineRegistry.resolve(engine, version)) { label }
+            assertEquals("$label activity", route.getString("activity"), plan.activity.name)
+            assertEquals("$label process", route.getString("process"), processes[plan.activity.name])
+            val routePacks = route.getJSONArray("packs")
+            val packIds = List(routePacks.length()) { routePacks.getString(it) }
+            assertEquals("$label packs", listOfNotNull(plan.pack), packIds)
+            referencedPacks += packIds
+            if (route.has("discriminator") && !route.isNull("discriminator")) {
+                assertEquals("$label discriminator", route.getString("discriminator"), plan.discriminator)
+            }
+            val identity = requireNotNull(BuiltinEngineRegistry.identify(plan.activity, plan.discriminator)) { label }
+            assertEquals("$label role", "GAME", identity.role.name)
+            assertEquals("$label playtime", engine, identity.playtimeEngine)
+        }
+        assertEquals("covered built-in engines", 19, routeEngines.size)
+        assertEquals("referenced runtime packs", libraries.keys, referencedPacks)
+
+        val auxiliary = catalog.getJSONArray("auxiliary")
+        assertEquals(3, auxiliary.length())
+        val auxiliaryRoles = mutableSetOf<String>()
+        for (index in 0 until auxiliary.length()) {
+            val entry = auxiliary.getJSONObject(index)
+            val name = entry.getString("activity")
+            val activity = Class.forName(name, false, javaClass.classLoader).asSubclass(Activity::class.java)
+            val identity = requireNotNull(BuiltinEngineRegistry.identify(activity)) { name }
+            val role = entry.getString("role")
+            auxiliaryRoles += role
+            assertEquals("$name role", role, identity.role.name)
+            assertEquals("$name process", entry.getString("process"), processes[name])
+            val expectedEngine = if (entry.isNull("playtimeEngine")) null else EngineType.valueOf(entry.getString("playtimeEngine"))
+            assertEquals("$name playtime", expectedEngine, identity.playtimeEngine)
+        }
+        assertEquals(setOf("AUDIT", "MANUAL", "VIDEO"), auxiliaryRoles)
     }
 
     @Test

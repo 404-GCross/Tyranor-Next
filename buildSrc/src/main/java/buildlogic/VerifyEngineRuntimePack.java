@@ -89,16 +89,19 @@ public abstract class VerifyEngineRuntimePack extends DefaultTask {
 
     @TaskAction
     public void verify() {
+        String packId = getPackId().get();
+        List<String> libraryNames = validatePackLibraries(
+                packId, getLibraryNames().get(), "VerifyEngineRuntimePack task inputs");
         File directory = getLibraryDirectory().get().getAsFile();
         List<String> missing = new ArrayList<>();
-        for (String library : getLibraryNames().get()) {
+        for (String library : libraryNames) {
             if (!new File(directory, library).isFile()) {
                 missing.add(library);
             }
         }
         if (!missing.isEmpty()) {
             throw new GradleException(
-                    "Engine runtime pack '" + getPackId().get() + "' references missing library source(s) in "
+                    "Engine runtime pack '" + packId + "' references missing library source(s) in "
                             + directory + ": " + String.join(", ", missing)
                             + ". Prepare the files in the configured runtime directory.");
         }
@@ -110,23 +113,23 @@ public abstract class VerifyEngineRuntimePack extends DefaultTask {
         try (ZipFile zip = new ZipFile(container)) {
             if (zip.size() == 0) {
                 throw new GradleException(
-                        "Engine runtime pack '" + getPackId().get() + "' produced an empty archive: " + container);
+                        "Engine runtime pack '" + packId + "' produced an empty archive: " + container);
             }
             if (!getRequiredDynamicSymbols().get().isEmpty()) {
-                verifyLibrary(zip, getLibraryNames().get().get(0));
+                verifyLibrary(zip, libraryNames.get(0));
             }
         } catch (IOException error) {
             throw new GradleException(
-                    "Cannot inspect engine runtime pack '" + getPackId().get() + "' archive: " + container, error);
+                    "Cannot inspect engine runtime pack '" + packId + "' archive: " + container, error);
         }
     }
 
     /**
      * Validates one declared runtime pack library list and returns it as an immutable copy.
      *
-     * <p>Shared with {@code VerifyEngineIntegration} so the Gradle, catalog and Kotlin runtime pack
-     * declarations reject empty lists, invalid names and duplicates with the same rules. The
-     * existing task action behavior and messages are unchanged.
+     * <p>Used by both the pack task itself and {@code VerifyEngineIntegration} so the Gradle,
+     * catalog and Kotlin runtime pack declarations reject empty lists, invalid names and
+     * duplicates with the same rules.
      */
     public static List<String> validatePackLibraries(String packId, List<String> libraries, String source) {
         if (packId == null || packId.isBlank()) {
