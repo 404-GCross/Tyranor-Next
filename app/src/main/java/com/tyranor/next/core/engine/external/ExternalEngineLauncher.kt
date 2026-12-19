@@ -15,6 +15,19 @@ import kotlinx.coroutines.CancellationException
 object ExternalEngineLauncher {
     private const val TAG = "ExternalEngineLaunch"
 
+    internal fun dispatchIntent(
+        context: Context,
+        module: ExternalEngineModule,
+        request: ExternalEngineLaunchRequest,
+    ): Intent = module.buildLaunchIntent(context, request).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // Majiro 只接收标准协议字段，自行申请共享存储权限。
+        if (module !== MajiroExternalEngineModule) {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            putDisabledGraphicsRequest(onlyMissing = true)
+        }
+    }
+
     /** [prepareRequest] 的类型化结果：失败与就绪二选一，消除「请求与失败双可空」的歧义。 */
     internal sealed class PreparedLaunchRequest {
         /** prepareStep 判定不可启动；启动链应立即返回该类型化失败，不再组装 Intent。 */
@@ -126,12 +139,7 @@ object ExternalEngineLauncher {
             is PreparedLaunchRequest.Ready -> prepared.request
         }
 
-        val intent = module.buildLaunchIntent(context, resolvedRequest).addFlags(
-            Intent.FLAG_ACTIVITY_NEW_TASK or
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-        )
-        intent.putDisabledGraphicsRequest(onlyMissing = true)
+        val intent = dispatchIntent(context, module, resolvedRequest)
         cancellationCheck?.invoke()
         return try {
             context.applicationContext.startActivity(intent)

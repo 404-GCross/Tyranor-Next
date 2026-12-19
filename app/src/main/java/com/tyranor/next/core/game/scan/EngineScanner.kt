@@ -1088,26 +1088,23 @@ object EngineScanner {
             },
             runtimeModules = runtimeModules,
         )?.let { return it }
+        fun readHead(file: DocumentFile, limit: Int): ByteArray? = try {
+            context.contentResolver.openInputStream(file.uri)?.use { EthornellArchiveProbe.readHead(it, limit) }
+        } catch (cancelled: java.util.concurrent.CancellationException) {
+            throw cancelled
+        } catch (_: java.io.IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        }
+
         return detectEngine(
             children = children.asIterable(),
             nameOf = { it.name.orEmpty() },
             isDirectory = { it.isDirectory },
             childrenOf = { it.listFiles().asIterable() },
-            headOf = { file ->
-                try {
-                    context.contentResolver.openInputStream(file.uri)?.use {
-                        if (file.name.orEmpty().endsWith(".arc", true)) {
-                            EthornellArchiveProbe.readHead(it, MajiroArcProbe.HEADER_SIZE)
-                        } else EthornellArchiveProbe.readHead(it)
-                    }
-                } catch (cancelled: java.util.concurrent.CancellationException) {
-                    throw cancelled
-                } catch (_: java.io.IOException) {
-                    null
-                } catch (_: SecurityException) {
-                    null
-                }
-            },
+            headOf = { readHead(it, EthornellArchiveProbe.MAX_BYTES) },
+            arcHeadOf = { readHead(it, MajiroArcProbe.HEADER_SIZE) },
             sizeOf = { it.length().takeIf { size -> size > 0 } },
             lengthUpTo = { file, limit ->
                 try {
