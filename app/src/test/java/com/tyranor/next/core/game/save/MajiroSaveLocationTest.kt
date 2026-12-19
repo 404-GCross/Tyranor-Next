@@ -29,7 +29,7 @@ class MajiroSaveLocationTest {
     }
 
     @Test
-    fun recoversOriginalCaseOnlyFromAMatchingImport() {
+    fun recoversOriginalCaseThroughAnotherUri() {
         val root = temporaryFolder.newFolder("restore").canonicalFile
         val original = root.resolve("SaveData").apply { mkdir() }
         val backup = root.resolve("SaveData.import_backup")
@@ -39,11 +39,11 @@ class MajiroSaveLocationTest {
         tx.prepare(staging)
         assertTrue(original.renameTo(backup))
         fun resolve(uri: String) = GameSaveManager.majiroSaveLocation(root, uri) { it }.directory
-        assertEquals(null, resolve("different"))
+        assertEquals(original, resolve("different"))
         assertTrue(backup.isDirectory)
         assertEquals(original, resolve("game"))
         assertFalse(original.exists())
-        tx.restoreMissingForLaunch()
+        SaveImportTransaction(original, "different", physicalIdentity = true).restoreMissingForLaunch()
         assertEquals("previous", original.resolve("majiro_last.sav").readText())
     }
 
@@ -94,9 +94,13 @@ class MajiroSaveLocationTest {
         val tx = SaveImportTransaction(original, "game")
         tx.prepare(staging)
         val slot = original.resolve("slot.sav").apply { writeText("new") }
-        assertTrue(runCatching { tx.restoreMissingForLaunch() }.exceptionOrNull() is GameSaveException)
+        backup.resolve("slot.sav").writeText("old")
+        tx.restoreMissingForLaunch()
         assertEquals("new", slot.readText())
-        assertTrue(backup.exists())
+        val orphan = root.listFiles()!!.single { it.name.startsWith("savedata.import_orphan_") }
+        assertEquals("old", orphan.resolve("slot.sav").readText())
+        assertTrue(backup.mkdir())
+        tx.prepare(staging)
         assertTrue(slot.delete())
         assertTrue(original.delete())
         assertTrue(staging.renameTo(original))
@@ -111,7 +115,7 @@ class MajiroSaveLocationTest {
         val destination = root.resolve("SaveData")
         val backup = root.resolve("SaveData.import_backup").apply { mkdir() }
         val staging = root.resolve("staging").apply { mkdir() }
-        val tx = SaveImportTransaction(destination, "game")
+        val tx = SaveImportTransaction(destination, "game", physicalIdentity = true)
         tx.prepare(staging)
         staging.resolve("slot.sav").writeText("new")
         assertTrue(staging.renameTo(destination))

@@ -830,7 +830,7 @@ class GameSaveManager(private val context: Context) {
                 if (expectedDirectory != null && destination != checkedSyncDirectory(expectedDirectory)) {
                     throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE)
                 }
-                val backup = File(destination.parentFile, destination.name + ".import_backup")
+                val backup = File(destination.parentFile, destination.name + SaveImportTransaction.BACKUP_SUFFIX)
                 checkedSyncDirectory(backup)
                 runtimeBefore?.let { requireRuntimeSaveIdentity(game, it) }
                 recoverImportBackup(game, destination, backup)
@@ -843,7 +843,7 @@ class GameSaveManager(private val context: Context) {
 
     private fun recoverImportBackup(game: ScanGame, destination: File, backup: File) {
         checkedSyncDirectory(destination)
-        val transaction = SaveImportTransaction(destination, game.uri)
+        val transaction = SaveImportTransaction(destination, game.uri, physicalIdentity = game.engine == EngineType.MAJIRO)
         transaction.recoverBackup(backup,
             restoreCommitted = {
                 if (restoresExcludedFromBackup(game.engine)) restoreExcludedFromBackup(backup, destination, game.engine)
@@ -916,7 +916,7 @@ class GameSaveManager(private val context: Context) {
             if (checkedSyncDirectory(resolved) != expected) throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE)
             expected
         } else checkedSyncDirectory(resolved)
-        val backup = File(destination.parentFile, destination.name + ".import_backup")
+        val backup = File(destination.parentFile, destination.name + SaveImportTransaction.BACKUP_SUFFIX)
         SavePathSafety.requirePlainDirectoryEntry(backup)
         pinnedRuntime?.let { requireRuntimeSaveIdentity(game, it) }
         recoverImportBackup(game, destination, backup)
@@ -926,7 +926,7 @@ class GameSaveManager(private val context: Context) {
                 { previous, target -> restoreExcludedFromBackup(previous, target, game.engine) }
             } else null
             return importSaveDirectory(destination, excludeFor(game.engine), restoreExcluded,
-                transaction = SaveImportTransaction(destination, game.uri),
+                transaction = SaveImportTransaction(destination, game.uri, physicalIdentity = game.engine == EngineType.MAJIRO),
                 beforeCommit = { pinnedRuntime?.let { requireRuntimeSaveIdentity(game, it) } },
                 onDirectoryCommitted = onDirectoryCommitted) {
                 val extracted = createZipStaging(appContext.cacheDir).also { temp = it }
@@ -1642,7 +1642,7 @@ class GameSaveManager(private val context: Context) {
             val parent = directory.parentFile ?: return emptyList()
             return listOf(
                 directory.name + ".import_staging",
-                directory.name + ".import_backup",
+                directory.name + SaveImportTransaction.BACKUP_SUFFIX,
                 directory.name + ".import_backup_retained",
                 directory.name + ".import_backup_retained1",
                 directory.name + ".import_backup_retained2",
@@ -1713,7 +1713,7 @@ class GameSaveManager(private val context: Context) {
             sourceProvider: () -> File,
         ): Int {
             val staging = File(destination.parentFile, destination.name + ".import_staging")
-            val backup = File(destination.parentFile, destination.name + ".import_backup")
+            val backup = File(destination.parentFile, destination.name + SaveImportTransaction.BACKUP_SUFFIX)
             SavePathSafety.requireSafeRoot(destination)
             SavePathSafety.requirePlainDirectoryEntry(staging)
             SavePathSafety.requirePlainDirectoryEntry(backup)

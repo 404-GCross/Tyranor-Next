@@ -218,7 +218,7 @@ object SaveSyncRuntime {
         // 在目录门禁内、同步快照和宿主交接前恢复中断的交换，关闭 WebDAV 时也适用。
         if (game.engine == EngineType.MAJIRO && expectedActiveKey.startsWith(SAVE_DIRECTORY_KEY_PREFIX)) {
             val destination = File(expectedActiveKey.removePrefix(SAVE_DIRECTORY_KEY_PREFIX))
-            val transaction = SaveImportTransaction(destination, game.uri)
+            val transaction = SaveImportTransaction(destination, game.uri, physicalIdentity = true)
             try {
                 if (transaction.hasPendingBackup() && !transaction.committed()) {
                     if (isGameRunning(context, game)) throw SaveSyncException(SaveSyncError.GAME_RUNNING)
