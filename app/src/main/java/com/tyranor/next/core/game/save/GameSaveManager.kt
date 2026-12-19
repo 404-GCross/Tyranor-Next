@@ -240,7 +240,7 @@ class GameSaveManager(private val context: Context) {
             return shiinaRioSaveLocation(resolveGameDirectory(game)?.let(::File), ::checkedSyncDirectory)
         }
         if (game.engine == EngineType.MAJIRO) {
-            return majiroSaveLocation(resolveGameDirectory(game)?.let(::File), ::checkedSyncDirectory)
+            return majiroSaveLocation(resolveGameDirectory(game)?.let(::File), game.uri, ::checkedSyncDirectory)
         }
         // Android 11+ Ren'Py modules write to <game root>/saves, including removable storage.
         // Older systems may redirect to the module's private directory, which we do not manage.
@@ -1456,11 +1456,16 @@ class GameSaveManager(private val context: Context) {
                 gameRoot, ShiinaRioHostContract.SAVE_DIRECTORY, ShiinaRioExternalEngineModule::isValidGameDirectory, checkRoot,
             )
 
-        internal fun majiroSaveLocation(gameRoot: File?, checkRoot: (File) -> File): SaveLocation =
+        internal fun majiroSaveLocation(gameRoot: File?, gameUri: String, checkRoot: (File) -> File): SaveLocation =
             externalHostSaveLocation(
                 gameRoot, "savedata", MajiroExternalEngineModule::isValidGameDirectory, checkRoot,
-                matchCaseInsensitively = true,
-            )
+            ) { root, name ->
+                val names = root.list() ?: throw IOException()
+                // 精确同名优先，其次按宿主的排序复用现有目录。交换中断时保留事务里的原始大小写。
+                if (name in names) name else names.filter { it.equals(name, ignoreCase = true) }.minOrNull()
+                    ?: SaveImportTransaction.pendingDirectoryName(root, names, name, gameUri)
+                    ?: name
+            }
 
         internal fun isShiinaRioHostEntry(name: String): Boolean = when (val lower = name.lowercase(Locale.ROOT)) {
             "engine.log", "crash.log", "perf.log" -> true
@@ -1472,19 +1477,14 @@ class GameSaveManager(private val context: Context) {
             relativeDirectory: String,
             validGameDirectory: (String) -> Boolean,
             checkRoot: (File) -> File,
-            matchCaseInsensitively: Boolean = false,
+            resolveName: (File, String) -> String = { _, name -> name },
         ): SaveLocation {
             if (gameRoot == null || !validGameDirectory(gameRoot.path)) {
                 return SaveLocation(null, R.string.save_error_resolve_game_dir, false)
             }
             return try {
                 val root = checkRoot(gameRoot)
-                val name = if (matchCaseInsensitively) {
-                    // 与 Majiro 宿主一样复用已有的 SaveData 等目录，不在扫描或查看时创建目录。
-                    val names = root.list() ?: throw IOException()
-                    if (relativeDirectory in names) relativeDirectory else names
-                        .filter { it.equals(relativeDirectory, ignoreCase = true) }.minOrNull() ?: relativeDirectory
-                } else relativeDirectory
+                val name = resolveName(root, relativeDirectory)
                 val data = SavePathSafety.requireSafeRoot(File(root, name), root)
                 if (!root.isDirectory || !root.canRead() || !root.canExecute() ||
                     (data.exists() && (!data.canRead() || !data.canExecute()))) {

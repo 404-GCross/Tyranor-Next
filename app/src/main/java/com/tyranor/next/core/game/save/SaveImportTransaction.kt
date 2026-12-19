@@ -10,7 +10,7 @@ import java.util.UUID
 
 /** The marker moves with staging; a recreated destination cannot prove the swap committed. */
 internal class SaveImportTransaction(private val destination: File, private val gameUri: String) {
-    private val record = File(destination.parentFile, destination.name + ".import_transaction")
+    private val record = File(destination.parentFile, destination.name + RECORD_SUFFIX)
     private val marker get() = File(destination, MARKER)
 
     fun prepare(staging: File, preservePrevious: Boolean = false) {
@@ -26,6 +26,21 @@ internal class SaveImportTransaction(private val destination: File, private val 
             writeSynced(temp, state)
             Files.move(temp.toPath(), record.toPath(), StandardCopyOption.REPLACE_EXISTING)
         } finally { temp.delete() }
+    }
+
+    /** Read-only identity check while the live directory is temporarily renamed to its backup. */
+    private fun hasPendingBackup(): Boolean = try {
+        val backup = File(destination.parentFile, destination.name + ".import_backup")
+        if (Files.isSymbolicLink(backup.toPath()) || !backup.isDirectory ||
+            Files.isSymbolicLink(record.toPath()) || !record.isFile || record.length() > 4096
+        ) false else {
+            val state = JSONObject(record.readText())
+            state.opt("uri") == gameUri && (state.opt("token") as? String)?.isNotBlank() == true
+        }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
     }
 
     fun committed(): Boolean = committedRecord() != null
@@ -145,6 +160,16 @@ internal class SaveImportTransaction(private val destination: File, private val 
     }
 
     companion object {
+        private const val RECORD_SUFFIX = ".import_transaction"
+
+        fun pendingDirectoryName(root: File, names: Array<String>, name: String, gameUri: String): String? =
+            names.asSequence()
+                .filter { it.endsWith(RECORD_SUFFIX) }
+                .map { it.removeSuffix(RECORD_SUFFIX) }
+                .filter { it.equals(name, ignoreCase = true) }
+                .filter { SaveImportTransaction(File(root, it), gameUri).hasPendingBackup() }
+                .minOrNull()
+
         const val MARKER = ".tyranor_import_commit"
         internal const val MAX_RECOVERY_COPIES = 3
 
