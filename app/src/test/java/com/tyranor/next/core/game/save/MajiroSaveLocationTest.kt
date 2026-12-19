@@ -106,6 +106,32 @@ class MajiroSaveLocationTest {
     }
 
     @Test
+    fun failedRecordCleanupRetainsProofAndALoneMarkerDoesNotBlockLaunch() {
+        val root = temporaryFolder.newFolder("cleanup").canonicalFile
+        val destination = root.resolve("SaveData")
+        val backup = root.resolve("SaveData.import_backup").apply { mkdir() }
+        val staging = root.resolve("staging").apply { mkdir() }
+        val tx = SaveImportTransaction(destination, "game")
+        tx.prepare(staging)
+        staging.resolve("slot.sav").writeText("new")
+        assertTrue(staging.renameTo(destination))
+        val record = root.resolve("SaveData.import_transaction")
+        val held = root.resolve("held")
+        assertTrue(record.renameTo(held))
+        assertTrue(record.mkdir())
+        val blocker = record.resolve("block").apply { createNewFile() }
+        assertTrue(runCatching { tx.clear() }.exceptionOrNull() is GameSaveException)
+        assertTrue(blocker.delete())
+        assertTrue(record.delete())
+        assertTrue(held.renameTo(record))
+        assertTrue(tx.committed())
+        assertTrue(record.delete())
+        tx.restoreMissingForLaunch()
+        assertEquals("new", destination.resolve("slot.sav").readText())
+        assertTrue(backup.isDirectory)
+    }
+
+    @Test
     fun rejectsAFileInPlaceOfSaveDirectory() {
         val root = temporaryFolder.newFolder("game")
         root.resolve("savedata").createNewFile()

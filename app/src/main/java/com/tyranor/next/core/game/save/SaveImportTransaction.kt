@@ -171,8 +171,10 @@ internal class SaveImportTransaction(private val destination: File, private val 
     }
 
     fun clear() {
-        if (marker.exists() && !marker.delete()) throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE)
+        // Retire the sidecar first. A leftover marker is excluded from saves, whereas
+        // a record without its marker makes a completed swap look uncommitted.
         if (record.exists() && !record.delete()) throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE)
+        if (marker.exists() && !marker.delete()) throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE)
     }
 
     private fun writeSynced(file: File, value: String) {
