@@ -11,8 +11,6 @@ import com.core.krkrsdl3.Krkrsdl3Activity
 import com.core.nativeplugin.NativeRuntimePack
 import com.core.rpgmaker.RpgMakerActivity
 import com.core.tyrano.TyranoActivity
-import com.core.xsys35.Xs35Activity
-import com.core.xsys4.Xs4Activity
 import com.core.xsys4.Xs4AuditActivity
 import com.core.xsys4.Xs4ManualActivity
 import com.ies_net.artemis.VideoViewActivity
@@ -25,7 +23,16 @@ import com.yuri.onscripter.ONScripter
 /** 每个内置类型只能登记一次。迁移时将对应条目从 legacy 移入 migrated。 */
 internal object BuiltinEngineRegistry {
     val migrated = index(
-        listOf(fvpAdapter, senaAdapter, siglusAdapter, realliveAdapter, avg32Adapter, uk2Adapter),
+        listOf(
+            fvpAdapter,
+            senaAdapter,
+            siglusAdapter,
+            realliveAdapter,
+            avg32Adapter,
+            uk2Adapter,
+            xs35Adapter,
+            xs4Adapter,
+        ),
     )
 
     // 已迁移的启动路径无需解析旧宿主类和 Artemis 版本表。
@@ -50,8 +57,6 @@ internal object BuiltinEngineRegistry {
                 web(EngineType.RPG_MZ, "RMMZ", EngineSettingsStore.RPG_MZ_V2),
                 fixed(EngineType.ETHORNELL, EthornellActivity::class.java, NativeRuntimePack.PACK_ETHORNELL),
                 fixed(EngineType.CMVS, CmvsActivity::class.java, NativeRuntimePack.PACK_CMVS),
-                fixed(EngineType.XSYS35, Xs35Activity::class.java, NativeRuntimePack.PACK_XSYSTEM),
-                fixed(EngineType.XSYS4, Xs4Activity::class.java, NativeRuntimePack.PACK_XSYSTEM),
                 fixed(EngineType.SYSTEMNNN, PlayerActivity::class.java, NativeRuntimePack.PACK_SYSTEMNNN),
             ),
         )

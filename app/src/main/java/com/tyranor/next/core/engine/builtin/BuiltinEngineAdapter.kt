@@ -3,6 +3,7 @@ package com.tyranor.next.core.engine.builtin
 import android.content.Context
 import android.content.Intent
 import com.tyranor.next.core.engine.EngineType
+import com.tyranor.next.core.game.launch.LaunchResult
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.settings.ResolvedEngineSettings
 
@@ -17,6 +18,16 @@ internal open class BuiltinEngineAdapter(
 
     val plans = (variants.values + defaultPlan).distinct()
 
+    /** 分发前置准备钩子：由启动编排在原准备时点调用，返回非空失败即中止启动，默认无准备。 */
+    open suspend fun prepareLaunch(
+        context: Context,
+        game: ScanGame,
+        path: String,
+        settings: ResolvedEngineSettings,
+        expectedSaveDirectoryKey: String?,
+        allowXs4LegacyImport: Boolean,
+    ): LaunchResult.Failure? = null
+
     /** 分发前副作用钩子：由启动编排在 Intent 构建成功之后、真正分发之前调用，默认无操作。 */
     open fun beforeDispatch(context: Context, game: ScanGame, path: String, settings: ResolvedEngineSettings) = Unit
 }
@@ -27,12 +38,40 @@ internal class FixedHostAdapter(
     plan: BuiltinLaunchPlan,
     private val beforeDispatchAction: (Context, ScanGame, String, ResolvedEngineSettings) -> Unit =
         { _, _, _, _ -> },
-    private val write: (Intent, String, ScanGame, ResolvedEngineSettings) -> Intent,
+    private val prepareLaunchAction: suspend (
+        Context,
+        ScanGame,
+        String,
+        ResolvedEngineSettings,
+        String?,
+        Boolean,
+    ) -> LaunchResult.Failure? = { _, _, _, _, _, _ -> null },
+    // 写入回调以本次请求的 Context 为接收者，供需要外部存储目录等上下文参数的宿主复用；既有四参 trailing lambda 不变。
+    private val write: Context.(Intent, String, ScanGame, ResolvedEngineSettings) -> Intent,
 ) : BuiltinEngineAdapter(engine, plan) {
+    override suspend fun prepareLaunch(
+        context: Context,
+        game: ScanGame,
+        path: String,
+        settings: ResolvedEngineSettings,
+        expectedSaveDirectoryKey: String?,
+        allowXs4LegacyImport: Boolean,
+    ): LaunchResult.Failure? = prepareLaunchAction(
+        context,
+        game,
+        path,
+        settings,
+        expectedSaveDirectoryKey,
+        allowXs4LegacyImport,
+    )
+
     override fun beforeDispatch(context: Context, game: ScanGame, path: String, settings: ResolvedEngineSettings) {
         beforeDispatchAction(context, game, path, settings)
     }
 
-    fun buildIntent(context: Context, path: String, game: ScanGame, settings: ResolvedEngineSettings): Intent =
-        write(Intent(context, resolve().activity), path, game, settings)
+    fun buildIntent(context: Context, path: String, game: ScanGame, settings: ResolvedEngineSettings): Intent {
+        val intent = Intent(context, resolve().activity)
+        val writer: (Context, Intent, String, ScanGame, ResolvedEngineSettings) -> Intent = write
+        return writer(context, intent, path, game, settings)
+    }
 }

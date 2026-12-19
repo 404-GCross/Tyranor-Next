@@ -25,7 +25,6 @@ import com.core.diagnostics.DiagnosticSeverity
 import com.core.diagnostics.DiagnosticSource
 import com.core.diagnostics.Diagnostics
 import com.core.engine.ArtemisVersion
-import com.core.engine.EnginePrefs
 import com.core.engine.EngineSessionRegistry
 import com.core.engine.KrkrStartupDialogPolicy
 import com.core.engine.LaunchContract
@@ -37,8 +36,6 @@ import com.core.nativeplugin.NativePluginConstants
 import com.core.nativeplugin.NativeRuntimePack
 import com.core.rpgmaker.RpgMakerActivity
 import com.core.tyrano.TyranoActivity
-import com.core.xsys35.Xs35Activity
-import com.core.xsys4.Xs4Activity
 import com.core.xsys4.Xs4AuditActivity
 import com.core.xsys4.Xs4Entry
 import com.tyranor.next.core.engine.graphics.GraphicsLaunchPolicy
@@ -49,6 +46,7 @@ import com.tyranor.next.core.engine.graphics.putLaunchedGraphicsPolicyExtras
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.engine.builtin.BuiltinEngineRegistry
 import com.tyranor.next.core.engine.builtin.dispatchBuiltinLaunch
+import com.tyranor.next.core.engine.builtin.putXs4LaunchOptions
 import com.tyranor.next.core.engine.external.ExternalEmulatorLauncher
 import com.tyranor.next.core.engine.external.ExternalEmulatorRegistry
 import com.tyranor.next.core.engine.external.ExternalEngineLaunchRequest
@@ -69,8 +67,6 @@ import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.storage.SystemNnnCopyStore
 import com.tyranor.next.core.game.storage.SystemNnnGameDirectory
 import com.tyranor.runtime.systemnnn.SystemNnnHost
-import com.tyranor.next.core.game.model.Xs35Paths
-import com.tyranor.next.core.game.model.Xs4Paths
 import com.tyranor.next.core.game.save.GameSaveException
 import com.tyranor.next.core.game.save.GameSaveManager
 import com.tyranor.next.core.game.save.RpgSaveFormat
@@ -605,24 +601,16 @@ object EngineLauncher {
                 ensureKrSaveDir(context, game, path, settings)?.let { return it }
             }
         }
-        // System35（xsystem35）：独立存档目录缺失时预创建，失败即类型化返回（不回退游戏根）
-        if (game.engine == EngineType.XSYS35) {
-            ensureXs35SaveDir(context, path, settings)?.let { return it }
-        }
-        if (game.engine == EngineType.XSYS4) {
-            preflightXs4(context, path, game.launchFile)?.let { return it }
-            val saveDir = resolveXs4SaveDir(context, path, game.launchFile, settings)
-                ?: return LaunchResult.Failure.Xs4SaveDirUnavailable(null)
-            ensureXs4SaveDir(saveDir)?.let { return it }
-            if (allowXs4LegacyImport && expectedSaveDirectoryKey == SAVE_DIRECTORY_KEY_PREFIX + saveDir.canonicalPath) {
-                try {
-                    val caller = currentCoroutineContext()
-                    GameSaveManager(context).importLegacyXs4SavesOnLaunch(game, File(path), saveDir, caller::ensureActive)
-                } catch (failure: GameSaveException) {
-                    Log.w(TAG, "System4 legacy save migration can be retried in save management", failure)
-                }
-            }
-        }
+        // System35 / System4 宿主专属前置准备（存档目录预创建、预检与旧档导入）
+        // 由已迁移适配器在原时点执行，保持失败类型、日志与取消语义。
+        BuiltinEngineRegistry.migrated[game.engine]?.prepareLaunch(
+            context = context,
+            game = game,
+            path = path,
+            settings = settings,
+            expectedSaveDirectoryKey = expectedSaveDirectoryKey,
+            allowXs4LegacyImport = allowXs4LegacyImport,
+        )?.let { return it }
         // CMVS（cmvs-rs）：NativeActivity + loader；启动前固定顶层 launch.cfg，禁止旧实例复用
         val cmvsToken = if (game.engine == EngineType.CMVS) {
             if (CmvsLaunchFiles.isRunning(context)) {
@@ -1363,12 +1351,11 @@ object EngineLauncher {
             EngineType.AVG32,
             EngineType.UK2,
             EngineType.FVP,
-            EngineType.SOFTPAL ->
+            EngineType.SOFTPAL,
+            EngineType.XSYS35,
+            EngineType.XSYS4 ->
                 BuiltinEngineRegistry.migrated.getValue(engine).buildIntent(context, path, game, settings)
 
-            EngineType.XSYS35 -> buildXs35Intent(context, path, game, settings)
-
-            EngineType.XSYS4 -> buildXs4Intent(context, path, game, settings)
             EngineType.SYSTEMNNN -> SystemNnnHost.createLaunchIntent(
                 context, File(path), game.title, game.uri, settings.systemNnnFullscreen, settings.systemNnnReadingSize,
                 settings.systemNnnExeAnalysis, settings.systemNnnDebugMode,
@@ -1615,98 +1602,6 @@ object EngineLauncher {
         putExtra(LaunchContract.UI_LANGUAGE_TAG, com.tyranor.next.core.i18n.AppLocaleController.wrap(context).resources.configuration.locales[0].toLanguageTag())
     }
 
-    /**
-     * System35（xsystem35）启动：`-gamedir` 指向含场景档的实际游戏目录（普通形态 = 游戏根，
-     * `GAMEDATA/` 形态 = 该子目录），存档目录按「独立存档」生效值解析（与存档镜像同源，
-     * 见 [Xs35Paths.scopedSaveDir] / [Xs35Paths.gameDirSaveDir]）。
-     * 标题回写登记复用 Siglus 协议：宿主写 `xsys35_title.<pathHash>`，库加载时条件导入。
-     */
-    private fun buildXs35Intent(
-        context: Context,
-        path: String,
-        game: ScanGame,
-        settings: ResolvedEngineSettings,
-    ): Intent {
-        val effectiveDir = Xs35Paths.effectiveGameDir(File(path))
-        // ensureXs35SaveDir 已在上游保证独立存档开启时外部存储可用；此处为不可达分支：
-        // 不复用 filesDir 兜底（审核 1-S1/2-S4/3-IMPORTANT-3），由 launch 外层 try/catch 收口为 StartFailed。
-        val saveDir = resolveXs35SaveDir(context, path, settings)
-            ?: throw IllegalStateException("xs35 scoped save dir unavailable after ensure")
-        val pathHash = Integer.toHexString(path.hashCode())
-        // 标题回写登记：宿主按同一 hash 写标题，app 侧导入时需要 uri 与目录名（判断是否用户改过名）
-        context.applicationContext
-            .getSharedPreferences(EnginePrefs.APP_PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(EnginePrefs.KEY_XSYS35_URI_PREFIX + pathHash, game.uri)
-            .putString(EnginePrefs.KEY_XSYS35_DEFAULT_TITLE_PREFIX + pathHash, File(path).name)
-            .apply()
-        return Intent(context, Xs35Activity::class.java).apply {
-            putExtra(LaunchContract.PATH, effectiveDir.absolutePath)
-            putExtra(LaunchContract.GAME_PATH, effectiveDir.absolutePath)
-            putExtra(LaunchContract.PROJECT_ROOT, effectiveDir.absolutePath)
-            putExtra(LaunchContract.GAME_DIR, effectiveDir.absolutePath)
-            putExtra(LaunchContract.ROOT_URI, game.uri)
-            putExtra(LaunchContract.LAUNCH_TARGET, game.launchTarget)
-            putExtra(LaunchContract.LAUNCH_MODE, LaunchContract.LAUNCH_MODE_XSYS35)
-            putExtra(LaunchContract.XS35_PATH_HASH, pathHash)
-            putExtra(LaunchContract.XS35_SAVE_DIR, saveDir.absolutePath)
-            putExtra(LaunchContract.XS35_SCOPED_SAVE_DIR, settings.xs35ScopedSaveDir)
-            if (settings.xs35Renderer != EngineSettingsStore.XSYS35_RENDERER_AUTO) {
-                putExtra(LaunchContract.XS35_RENDERER, settings.xs35Renderer)
-            }
-            putExtra(LaunchContract.XS35_INTEGER_SCALE, settings.xs35IntegerScale)
-            putExtra(LaunchContract.XS35_MUTE_UNFOCUS, settings.xs35MuteUnfocus)
-        }
-    }
-
-    /**
-     * System35 生效存档目录（与 [ensureXs35SaveDir]、`GameSaveManager.resolveSaveLocation` 同源，
-     * 推导只在 [Xs35Paths]）：独立存档开 = 外部存档目录，外部存储不可用返回 null（调用方按
-     * 类型化失败处理，绝不回退游戏根）；关闭 = `<生效游戏目录>/save`。
-     */
-    private fun resolveXs35SaveDir(context: Context, path: String, settings: ResolvedEngineSettings): File? {
-        if (settings.xs35ScopedSaveDir) {
-            val external = context.getExternalFilesDir(null) ?: return null
-            return Xs35Paths.scopedSaveDir(external, path)
-        }
-        return Xs35Paths.gameDirSaveDir(Xs35Paths.effectiveGameDir(File(path)))
-    }
-
-    /**
-     * System35 存档目录预创建（仿 [ensureKrSaveDir]，**不回退游戏根**）：
-     * 独立存档开（默认）= 应用外部存档目录，外部存储不可用即类型化失败（path = null）；
-     * 关闭 = `<生效游戏目录>/save`（`GAMEDATA/` 形态即该子目录内）。
-     */
-    private fun ensureXs35SaveDir(
-        context: Context,
-        path: String,
-        settings: ResolvedEngineSettings,
-    ): LaunchResult.Failure? {
-        val saveDir = resolveXs35SaveDir(context, path, settings)
-            ?: return LaunchResult.Failure.Xs35SaveDirUnavailable(path = null)
-        if (saveDir.isDirectory) return null
-        if (saveDir.exists()) return LaunchResult.Failure.Xs35SavePathNotDirectory(saveDir.absolutePath)
-        if (saveDir.mkdirs() || saveDir.isDirectory) return null
-        return LaunchResult.Failure.Xs35SaveDirUnavailable(saveDir.absolutePath)
-    }
-
-    private fun buildXs4Intent(
-        context: Context,
-        path: String,
-        game: ScanGame,
-        settings: ResolvedEngineSettings,
-    ): Intent {
-        val saveDir = resolveXs4SaveDir(context, path, game.launchFile, settings)
-            ?: throw IllegalStateException("xs4 scoped save dir unavailable after ensure")
-        return Intent(context, Xs4Activity::class.java).apply {
-            putXs4Options(path, game, settings)
-            putExtra(LaunchContract.ROOT_URI, game.uri)
-            putExtra(LaunchContract.LAUNCH_MODE, LaunchContract.LAUNCH_MODE_XSYS4)
-            putExtra(LaunchContract.XS4_SAVE_DIR, saveDir.absolutePath)
-            putExtra(LaunchContract.XS4_SCOPED_SAVE_DIR, settings.xs4ScopedSaveDir)
-        }
-    }
-
     internal suspend fun auditXs4(context: Context, game: ScanGame): LaunchResult = withLaunchDiagnostics(EngineType.XSYS4, "AIN_AUDIT") { diagnostics ->
         require(game.engine == EngineType.XSYS4)
         val path = resolveGameDirectory(context, game)
@@ -1722,7 +1617,7 @@ object EngineLauncher {
         val settings = EngineSettingsResolver.resolve(context, game, path)
         val intent = Intent(context, Xs4AuditActivity::class.java).apply {
             diagnostics.attach(this)
-            putXs4Options(path, game, settings)
+            putXs4LaunchOptions(path, game, settings)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         applyPlayerPresentation(context, game, intent)
@@ -1734,58 +1629,6 @@ object EngineLauncher {
             Log.w(TAG, "Could not start System4 AIN audit", failure)
             LaunchResult.Failure.StartFailed(null)
         }
-    }
-
-    private fun Intent.putXs4Options(path: String, game: ScanGame, settings: ResolvedEngineSettings) {
-        putExtra(LaunchContract.PATH, path)
-        putExtra(LaunchContract.GAME_PATH, path)
-        putExtra(LaunchContract.PROJECT_ROOT, path)
-        putExtra(LaunchContract.GAME_DIR, path)
-        putExtra(LaunchContract.LAUNCH_TARGET, game.launchTarget)
-        game.launchFile?.let { putExtra(LaunchContract.XS4_ENTRY, it) }
-        putExtra(LaunchContract.XS4_ENCODING, settings.xs4Encoding)
-        putExtra(LaunchContract.XS4_FONT_GOTHIC_PATH, settings.xs4FontGothicPath)
-        putExtra(LaunchContract.XS4_FONT_MINCHO_PATH, settings.xs4FontMinchoPath)
-        putExtra(LaunchContract.XS4_JOYPAD, settings.xs4Joypad)
-        val advanced = settings.xs4Advanced
-        advanced.gothicIndex?.let { putExtra(LaunchContract.XS4_GOTHIC_INDEX, it) }
-        advanced.minchoIndex?.let { putExtra(LaunchContract.XS4_MINCHO_INDEX, it) }
-        advanced.fnlPath?.let { putExtra(LaunchContract.XS4_FNL_PATH, it) }
-        advanced.fontScale?.let { putExtra(LaunchContract.XS4_FONT_SCALE, it) }
-        advanced.proportional?.let { putExtra(LaunchContract.XS4_PROPORTIONAL, it) }
-        advanced.saveFormat?.let { putExtra(LaunchContract.XS4_SAVE_FORMAT, it) }
-        putExtra(LaunchContract.XS4_ECHO_MESSAGE, advanced.echoMessage)
-        val delay = advanced.messageDelay ?: settings.xs4MsgskipDelay.takeIf { it > 0 }
-        delay?.let { putExtra(LaunchContract.XS4_MSGSKIP_DELAY, it) }
-    }
-
-    private fun resolveXs4SaveDir(
-        context: Context,
-        path: String,
-        launchFile: String?,
-        settings: ResolvedEngineSettings,
-    ): File? {
-        if (settings.xs4ScopedSaveDir) {
-            val external = context.getExternalFilesDir(null) ?: return null
-            return Xs4Paths.scopedSaveDir(external, path)
-        }
-        return Xs4Paths.gameDirSaveDir(File(path), launchFile)
-    }
-
-    private fun preflightXs4(context: Context, path: String, launchFile: String?): LaunchResult.Failure? {
-        val reqGlEsVersion = context.getSystemService(ActivityManager::class.java)
-            ?.deviceConfigurationInfo?.reqGlEsVersion
-        return Xs4Preflight.check(
-            iniFound = Xs4Entry.resolve(File(path), launchFile) != null,
-            reqGlEsVersion = reqGlEsVersion,
-        )
-    }
-
-    private fun ensureXs4SaveDir(saveDir: File): LaunchResult.Failure? {
-        if (saveDir.isDirectory) return null
-        if (saveDir.exists()) return LaunchResult.Failure.Xs4SavePathNotDirectory(saveDir.absolutePath)
-        if (saveDir.mkdirs() || saveDir.isDirectory) return null
-        return LaunchResult.Failure.Xs4SaveDirUnavailable(saveDir.absolutePath)
     }
 
     /**
