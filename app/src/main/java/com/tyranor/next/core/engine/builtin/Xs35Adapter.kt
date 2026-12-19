@@ -32,14 +32,13 @@ internal val xs35Adapter = FixedHostAdapter(
             .putString(EnginePrefs.KEY_XSYS35_DEFAULT_TITLE_PREFIX + pathHash, File(path).name)
             .apply()
     },
-    prepareLaunchAction = { context, _, path, settings, _, _ ->
+    prepareLaunchAction = { context, _, path, settings, _ ->
         ensureXs35SaveDir(context, path, settings)
     },
-    write = { intent, path, game, settings ->
+    write = { context, game, path, settings, intent ->
         val effectiveDir = Xs35Paths.effectiveGameDir(File(path))
-        // ensureXs35SaveDir 已在上游保证独立存档开启时外部存储可用；此处为不可达分支：
-        // 不复用 filesDir 兜底（审核 1-S1/2-S4/3-IMPORTANT-3），由 launch 外层 try/catch 收口为 StartFailed。
-        val saveDir = resolveXs35SaveDir(this, path, settings)
+        // 上游 prepareLaunch 已保证独立存档开启时外部存储可用；此处不可达，由分发层统一收口为 StartFailed。
+        val saveDir = resolveXs35SaveDir(context, path, settings)
             ?: throw IllegalStateException("xs35 scoped save dir unavailable after ensure")
         val pathHash = Integer.toHexString(path.hashCode())
         intent.putExtra(LaunchContract.PATH, effectiveDir.absolutePath)
@@ -66,7 +65,7 @@ internal val xs35Adapter = FixedHostAdapter(
  * 推导只在 [Xs35Paths]）：独立存档开 = 外部存档目录，外部存储不可用返回 null（调用方按
  * 类型化失败处理，绝不回退游戏根）；关闭 = `<生效游戏目录>/save`。
  */
-internal fun resolveXs35SaveDir(context: Context, path: String, settings: ResolvedEngineSettings): File? {
+private fun resolveXs35SaveDir(context: Context, path: String, settings: ResolvedEngineSettings): File? {
     if (settings.xs35ScopedSaveDir) {
         val external = context.getExternalFilesDir(null) ?: return null
         return Xs35Paths.scopedSaveDir(external, path)
@@ -79,7 +78,7 @@ internal fun resolveXs35SaveDir(context: Context, path: String, settings: Resolv
  * 独立存档开（默认）= 应用外部存档目录，外部存储不可用即类型化失败（path = null）；
  * 关闭 = `<生效游戏目录>/save`（`GAMEDATA/` 形态即该子目录内）。
  */
-internal fun ensureXs35SaveDir(
+private fun ensureXs35SaveDir(
     context: Context,
     path: String,
     settings: ResolvedEngineSettings,

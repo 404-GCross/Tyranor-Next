@@ -28,7 +28,7 @@ internal val siglusAdapter = FixedHostAdapter(
             .putString(EnginePrefs.KEY_SIGLUS_DEFAULT_TITLE_PREFIX + pathHash, File(path).name)
             .apply()
     },
-    write = { intent, path, game, settings ->
+    write = { _, game, path, settings, intent ->
         intent.putGraphicsPolicyExtras(
             settings.siglusGraphics,
             GraphicsCapabilities.forRuntime(GraphicsFamily.SIGLUS),

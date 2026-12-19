@@ -9,7 +9,7 @@ import java.io.File
 internal val senaAdapter = FixedHostAdapter(
     EngineType.SOFTPAL,
     BuiltinLaunchPlan(SenaActivity::class.java, NativeRuntimePack.PACK_SENA),
-) { intent, path, game, settings ->
+) { _, game, path, settings, intent ->
     SenaLaunchContract.write(
         intent = intent,
         gameRoot = File(path).canonicalPath,

@@ -15,7 +15,7 @@ internal val uk2Adapter: FixedHostAdapter = framebufferAdapter(EngineType.UK2, "
 private fun framebufferAdapter(engine: EngineType, id: String) = FixedHostAdapter(
     engine,
     BuiltinLaunchPlan(FramebufferGameActivity::class.java, NativeRuntimePack.PACK_SIGLUS, id),
-) { intent, path, game, settings ->
+) { _, game, path, settings, intent ->
     // RealLive / AVG32 / UK2 与 Siglus 共用同一 libsiglus.so 运行库并走 CPU 帧缓冲 ABI，
     // 滤镜设置与单游戏覆盖键沿用 Siglus，不另立偏好键。
     intent.putLaunchedGraphicsPolicyExtras(game.engine, settings.siglusGraphics, settings.onsGraphics)

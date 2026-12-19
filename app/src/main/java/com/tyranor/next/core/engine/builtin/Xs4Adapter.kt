@@ -31,11 +31,11 @@ private const val TAG = "EngineLauncher"
 internal val xs4Adapter = FixedHostAdapter(
     EngineType.XSYS4,
     BuiltinLaunchPlan(Xs4Activity::class.java, NativeRuntimePack.PACK_XSYSTEM),
-    prepareLaunchAction = { context, game, path, settings, expectedSaveDirectoryKey, allowXs4LegacyImport ->
-        prepareXs4Launch(context, game, path, settings, expectedSaveDirectoryKey, allowXs4LegacyImport)
+    prepareLaunchAction = { context, game, path, settings, request ->
+        prepareXs4Launch(context, game, path, settings, request)
     },
-    write = { intent, path, game, settings ->
-        val saveDir = resolveXs4SaveDir(this, path, game.launchFile, settings)
+    write = { context, game, path, settings, intent ->
+        val saveDir = resolveXs4SaveDir(context, path, game.launchFile, settings)
             ?: throw IllegalStateException("xs4 scoped save dir unavailable after ensure")
         intent.putXs4LaunchOptions(path, game, settings)
         intent.putExtra(LaunchContract.ROOT_URI, game.uri)
@@ -50,19 +50,18 @@ internal val xs4Adapter = FixedHostAdapter(
  * System4 启动前置准备，保持原启动器顺序与失败类型：
  * 入口 ini/GLES 预检 → 解析生效存档目录 → 预创建 → 满足资格时导入旧壳存档。
  */
-internal suspend fun prepareXs4Launch(
+private suspend fun prepareXs4Launch(
     context: Context,
     game: ScanGame,
     path: String,
     settings: ResolvedEngineSettings,
-    expectedSaveDirectoryKey: String?,
-    allowXs4LegacyImport: Boolean,
+    request: BuiltinPrepareRequest,
 ): LaunchResult.Failure? {
     preflightXs4(context, path, game.launchFile)?.let { return it }
     val saveDir = resolveXs4SaveDir(context, path, game.launchFile, settings)
         ?: return LaunchResult.Failure.Xs4SaveDirUnavailable(null)
     ensureXs4SaveDir(saveDir)?.let { return it }
-    if (allowXs4LegacyImport && expectedSaveDirectoryKey == SAVE_DIRECTORY_KEY_PREFIX + saveDir.canonicalPath) {
+    if (isXs4LegacyImportEligible(request.allowLegacySaveImport, request.expectedSaveDirectoryKey, saveDir)) {
         try {
             val caller = currentCoroutineContext()
             GameSaveManager(context).importLegacyXs4SavesOnLaunch(game, File(path), saveDir, caller::ensureActive)
@@ -72,6 +71,14 @@ internal suspend fun prepareXs4Launch(
     }
     return null
 }
+
+/** 旧壳存档导入资格：仅受管启动、准入键等于生效存档目录标识时允许。 */
+internal fun isXs4LegacyImportEligible(
+    allowLegacySaveImport: Boolean,
+    expectedSaveDirectoryKey: String?,
+    saveDir: File,
+): Boolean = allowLegacySaveImport &&
+    expectedSaveDirectoryKey == SAVE_DIRECTORY_KEY_PREFIX + saveDir.canonicalPath
 
 internal fun Intent.putXs4LaunchOptions(path: String, game: ScanGame, settings: ResolvedEngineSettings) {
     putExtra(LaunchContract.PATH, path)
@@ -96,7 +103,7 @@ internal fun Intent.putXs4LaunchOptions(path: String, game: ScanGame, settings: 
     delay?.let { putExtra(LaunchContract.XS4_MSGSKIP_DELAY, it) }
 }
 
-internal fun resolveXs4SaveDir(
+private fun resolveXs4SaveDir(
     context: Context,
     path: String,
     launchFile: String?,
@@ -109,7 +116,7 @@ internal fun resolveXs4SaveDir(
     return Xs4Paths.gameDirSaveDir(File(path), launchFile)
 }
 
-internal fun preflightXs4(context: Context, path: String, launchFile: String?): LaunchResult.Failure? {
+private fun preflightXs4(context: Context, path: String, launchFile: String?): LaunchResult.Failure? {
     val reqGlEsVersion = context.getSystemService(ActivityManager::class.java)
         ?.deviceConfigurationInfo?.reqGlEsVersion
     return Xs4Preflight.check(
@@ -118,7 +125,7 @@ internal fun preflightXs4(context: Context, path: String, launchFile: String?): 
     )
 }
 
-internal fun ensureXs4SaveDir(saveDir: File): LaunchResult.Failure? {
+private fun ensureXs4SaveDir(saveDir: File): LaunchResult.Failure? {
     if (saveDir.isDirectory) return null
     if (saveDir.exists()) return LaunchResult.Failure.Xs4SavePathNotDirectory(saveDir.absolutePath)
     if (saveDir.mkdirs() || saveDir.isDirectory) return null

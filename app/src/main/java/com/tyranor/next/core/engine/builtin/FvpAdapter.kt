@@ -8,7 +8,7 @@ import com.tyranor.next.core.engine.EngineType
 internal val fvpAdapter = FixedHostAdapter(
     EngineType.FVP,
     BuiltinLaunchPlan(FvpActivity::class.java, NativeRuntimePack.PACK_FVP),
-) { intent, path, game, settings ->
+) { _, game, path, settings, intent ->
     FvpLaunchContract.write(
         intent = intent,
         path = path,

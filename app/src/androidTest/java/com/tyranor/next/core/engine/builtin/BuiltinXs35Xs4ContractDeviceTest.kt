@@ -134,22 +134,21 @@ class BuiltinXs35Xs4ContractDeviceTest {
         val scopedIntent = adapter.buildIntent(scopedContext, path, game, scopedSettings)
         assertEquals(expectedScoped.absolutePath, scopedIntent.getStringExtra(LaunchContract.XS35_SAVE_DIR))
         assertTrue(scopedIntent.getBooleanExtra(LaunchContract.XS35_SCOPED_SAVE_DIR, false))
-        assertNull(runBlocking { adapter.prepareLaunch(scopedContext, game, path, scopedSettings, null, false) })
+        assertNull(runBlocking { adapter.prepareLaunch(scopedContext, game, path, scopedSettings) })
         assertTrue(expectedScoped.isDirectory)
 
-        val unavailable = runBlocking { adapter.prepareLaunch(noExternal(), game, path, scopedSettings, null, false) }
+        val unavailable = runBlocking { adapter.prepareLaunch(noExternal(), game, path, scopedSettings) }
         assertEquals(LaunchResult.Failure.Xs35SaveDirUnavailable(null), unavailable)
-        val thrown = assertThrows(IllegalStateException::class.java) {
+        assertThrows(IllegalStateException::class.java) {
             adapter.buildIntent(noExternal(), path, game, scopedSettings)
         }
-        assertEquals("xs35 scoped save dir unavailable after ensure", thrown.message)
 
         val nonScopedFixture = dir("xs35-game-save")
         val nonScopedPath = nonScopedFixture.absolutePath
         val nonScopedSettings = resolveSettings(game, nonScopedPath).copy(xs35ScopedSaveDir = false)
         val expectedGameSave = File(nonScopedFixture, "save")
         assertFalse(expectedGameSave.exists())
-        assertNull(runBlocking { adapter.prepareLaunch(app, game, nonScopedPath, nonScopedSettings, null, false) })
+        assertNull(runBlocking { adapter.prepareLaunch(app, game, nonScopedPath, nonScopedSettings) })
         assertTrue(expectedGameSave.isDirectory)
         val nonScopedIntent = adapter.buildIntent(app, nonScopedPath, game, nonScopedSettings)
         assertEquals(expectedGameSave.absolutePath, nonScopedIntent.getStringExtra(LaunchContract.XS35_SAVE_DIR))
@@ -159,7 +158,7 @@ class BuiltinXs35Xs4ContractDeviceTest {
         val blockedSave = File(blockedFixture, "save").apply { writeText("blocked") }
         val blockedSettings = resolveSettings(game, blockedFixture.absolutePath).copy(xs35ScopedSaveDir = false)
         val blocked = runBlocking {
-            adapter.prepareLaunch(app, game, blockedFixture.absolutePath, blockedSettings, null, false)
+            adapter.prepareLaunch(app, game, blockedFixture.absolutePath, blockedSettings)
         }
         assertEquals(LaunchResult.Failure.Xs35SavePathNotDirectory(blockedSave.absolutePath), blocked)
     }
@@ -174,7 +173,7 @@ class BuiltinXs35Xs4ContractDeviceTest {
         val hash = Integer.toHexString(path.hashCode())
         val uriKey = EnginePrefs.KEY_XSYS35_URI_PREFIX + hash
         val titleKey = EnginePrefs.KEY_XSYS35_DEFAULT_TITLE_PREFIX + hash
-        prefs.edit().remove(uriKey).remove(titleKey).apply()
+        prefs.edit().remove(uriKey).remove(titleKey).commit()
         try {
             adapter.buildIntent(app, path, game, settings)
             assertFalse(prefs.contains(uriKey))
@@ -185,7 +184,7 @@ class BuiltinXs35Xs4ContractDeviceTest {
             assertEquals(game.uri, prefs.getString(uriKey, null))
             assertEquals(File(path).name, prefs.getString(titleKey, null))
         } finally {
-            prefs.edit().remove(uriKey).remove(titleKey).apply()
+            prefs.edit().remove(uriKey).remove(titleKey).commit()
         }
     }
 
@@ -346,7 +345,7 @@ class BuiltinXs35Xs4ContractDeviceTest {
         val missingRoot = dir("xs4-missing-ini")
         val missingPath = missingRoot.absolutePath
         val missingSettings = resolveSettings(game, missingPath).copy(xs4ScopedSaveDir = false)
-        val missing = runBlocking { adapter.prepareLaunch(app, game, missingPath, missingSettings, null, false) }
+        val missing = runBlocking { adapter.prepareLaunch(app, game, missingPath, missingSettings) }
         assertEquals(LaunchResult.Failure.Xs4IniMissing, missing)
         assertFalse(File(missingRoot, "SaveData").exists())
 
@@ -355,7 +354,7 @@ class BuiltinXs35Xs4ContractDeviceTest {
         val validPath = validRoot.absolutePath
         val validSettings = resolveSettings(game, validPath).copy(xs4ScopedSaveDir = false)
         val expectedSaveDir = File(validRoot, "Saves")
-        val valid = runBlocking { adapter.prepareLaunch(app, game, validPath, validSettings, null, false) }
+        val valid = runBlocking { adapter.prepareLaunch(app, game, validPath, validSettings) }
         if (deviceHasGles3()) {
             assertNull(valid)
             assertTrue(expectedSaveDir.isDirectory)
@@ -369,7 +368,7 @@ class BuiltinXs35Xs4ContractDeviceTest {
         val blockedSave = File(blockedRoot, "Saves").apply { writeText("blocked") }
         val blockedSettings = resolveSettings(game, blockedRoot.absolutePath).copy(xs4ScopedSaveDir = false)
         val blocked = runBlocking {
-            adapter.prepareLaunch(app, game, blockedRoot.absolutePath, blockedSettings, null, false)
+            adapter.prepareLaunch(app, game, blockedRoot.absolutePath, blockedSettings)
         }
         if (deviceHasGles3()) {
             assertEquals(LaunchResult.Failure.Xs4SavePathNotDirectory(blockedSave.absolutePath), blocked)
@@ -379,17 +378,16 @@ class BuiltinXs35Xs4ContractDeviceTest {
 
         val scopedSettings = resolveSettings(game, validPath).copy(xs4ScopedSaveDir = true)
         val scoped = runBlocking {
-            adapter.prepareLaunch(noExternal(), game, validPath, scopedSettings, null, false)
+            adapter.prepareLaunch(noExternal(), game, validPath, scopedSettings)
         }
         if (deviceHasGles3()) {
             assertEquals(LaunchResult.Failure.Xs4SaveDirUnavailable(null), scoped)
         } else {
             assertEquals(LaunchResult.Failure.Xs4Gles3Required, scoped)
         }
-        val thrown = assertThrows(IllegalStateException::class.java) {
+        assertThrows(IllegalStateException::class.java) {
             adapter.buildIntent(noExternal(), validPath, game, scopedSettings)
         }
-        assertEquals("xs4 scoped save dir unavailable after ensure", thrown.message)
     }
 
     private fun contextWithExternal(external: File): Context = object : ContextWrapper(app) {

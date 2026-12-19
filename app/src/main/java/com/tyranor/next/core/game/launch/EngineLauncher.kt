@@ -45,6 +45,7 @@ import com.tyranor.next.core.engine.graphics.putGraphicsPolicyExtras
 import com.tyranor.next.core.engine.graphics.putLaunchedGraphicsPolicyExtras
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.engine.builtin.BuiltinEngineRegistry
+import com.tyranor.next.core.engine.builtin.BuiltinPrepareRequest
 import com.tyranor.next.core.engine.builtin.dispatchBuiltinLaunch
 import com.tyranor.next.core.engine.builtin.putXs4LaunchOptions
 import com.tyranor.next.core.engine.external.ExternalEmulatorLauncher
@@ -608,8 +609,10 @@ object EngineLauncher {
             game = game,
             path = path,
             settings = settings,
-            expectedSaveDirectoryKey = expectedSaveDirectoryKey,
-            allowXs4LegacyImport = allowXs4LegacyImport,
+            request = BuiltinPrepareRequest(
+                expectedSaveDirectoryKey = expectedSaveDirectoryKey,
+                allowLegacySaveImport = allowXs4LegacyImport,
+            ),
         )?.let { return it }
         // CMVS（cmvs-rs）：NativeActivity + loader；启动前固定顶层 launch.cfg，禁止旧实例复用
         val cmvsToken = if (game.engine == EngineType.CMVS) {
