@@ -32,7 +32,7 @@ internal val xs4Adapter = FixedHostAdapter(
     EngineType.XSYS4,
     BuiltinLaunchPlan(Xs4Activity::class.java, NativeRuntimePack.PACK_XSYSTEM),
     prepareLaunchAction = { context, game, path, settings, request ->
-        prepareXs4Launch(context, game, path, settings, request)
+        BuiltinPrepareResult(prepareXs4Launch(context, game, path, settings, request))
     },
     write = { context, game, path, settings, intent ->
         val saveDir = resolveXs4SaveDir(context, path, game.launchFile, settings)

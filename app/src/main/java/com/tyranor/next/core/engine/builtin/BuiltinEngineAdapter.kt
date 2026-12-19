@@ -18,14 +18,14 @@ internal open class BuiltinEngineAdapter(
 
     val plans = (variants.values + defaultPlan).distinct()
 
-    /** 分发前置准备钩子：由启动编排在原准备时点调用，返回非空失败即中止启动，默认无准备。 */
+    /** 分发前置准备钩子：由启动编排在原准备时点调用，失败即中止启动，默认无准备。 */
     open suspend fun prepareLaunch(
         context: Context,
         game: ScanGame,
         path: String,
         settings: ResolvedEngineSettings,
         request: BuiltinPrepareRequest = BuiltinPrepareRequest(),
-    ): LaunchResult.Failure? = null
+    ): BuiltinPrepareResult = BuiltinPrepareResult()
 
     /** 构建 Intent 前的副作用钩子：由启动编排在真正构建之前调用，默认无操作。 */
     open fun beforeBuild(context: Context, game: ScanGame, path: String, settings: ResolvedEngineSettings) = Unit
@@ -41,6 +41,12 @@ internal open class BuiltinEngineAdapter(
     /** 分发前副作用钩子：由启动编排在 Intent 构建成功之后、真正分发之前调用，默认无操作。 */
     open fun beforeDispatch(context: Context, game: ScanGame, path: String, settings: ResolvedEngineSettings) = Unit
 }
+
+/** 分发前置准备结果：可返回中止启动的类型化失败，或本次尝试专用的 CMVS 令牌。 */
+internal data class BuiltinPrepareResult(
+    val failure: LaunchResult.Failure? = null,
+    val cmvsToken: String? = null,
+)
 
 /** 本次启动请求里与存档准备相关的可选项；不同宿主只读取自己需要的字段。 */
 internal data class BuiltinPrepareRequest(
@@ -60,7 +66,7 @@ internal class FixedHostAdapter(
         String,
         ResolvedEngineSettings,
         BuiltinPrepareRequest,
-    ) -> LaunchResult.Failure? = { _, _, _, _, _ -> null },
+    ) -> BuiltinPrepareResult = { _, _, _, _, _ -> BuiltinPrepareResult() },
     private val write: (Context, ScanGame, String, ResolvedEngineSettings, Intent) -> Intent,
 ) : BuiltinEngineAdapter(engine, plan) {
     override suspend fun prepareLaunch(
@@ -69,7 +75,7 @@ internal class FixedHostAdapter(
         path: String,
         settings: ResolvedEngineSettings,
         request: BuiltinPrepareRequest,
-    ): LaunchResult.Failure? = prepareLaunchAction(context, game, path, settings, request)
+    ): BuiltinPrepareResult = prepareLaunchAction(context, game, path, settings, request)
 
     override fun beforeDispatch(context: Context, game: ScanGame, path: String, settings: ResolvedEngineSettings) {
         beforeDispatchAction(context, game, path, settings)

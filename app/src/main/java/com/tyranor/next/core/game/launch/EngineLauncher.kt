@@ -17,7 +17,6 @@ import bridge.PrimaryStorageRoot
 import com.akira.tyranoemu.remote.ArtemisActivityClean
 import com.akira.tyranoemu.remote.Kirikiroid134
 import com.akira.tyranoemu.remote.Kirikiroid139
-import com.core.cmvs.CmvsActivity
 import com.core.diagnostics.DiagnosticDetails
 import com.core.diagnostics.DiagnosticSeverity
 import com.core.engine.ArtemisVersion
@@ -40,6 +39,7 @@ import com.tyranor.next.core.engine.graphics.putGraphicsPolicyExtras
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.engine.builtin.BuiltinEngineRegistry
 import com.tyranor.next.core.engine.builtin.BuiltinPrepareRequest
+import com.tyranor.next.core.engine.builtin.BuiltinPrepareResult
 import com.tyranor.next.core.engine.builtin.dispatchBuiltinLaunch
 import com.tyranor.next.core.engine.builtin.putXs4LaunchOptions
 import com.tyranor.next.core.engine.external.ExternalEmulatorLauncher
@@ -594,9 +594,9 @@ object EngineLauncher {
                 ensureKrSaveDir(context, game, path, settings)?.let { return it }
             }
         }
-        // System35 / System4 宿主专属前置准备（存档目录预创建、预检与旧档导入）
+        // System35 / System4 / CMVS 宿主专属前置准备（存档目录预创建、预检、旧档导入与 CMVS 配置）
         // 由已迁移适配器在原时点执行，保持失败类型、日志与取消语义。
-        BuiltinEngineRegistry.migrated[game.engine]?.prepareLaunch(
+        val prepared = BuiltinEngineRegistry.migrated[game.engine]?.prepareLaunch(
             context = context,
             game = game,
             path = path,
@@ -605,22 +605,9 @@ object EngineLauncher {
                 expectedSaveDirectoryKey = expectedSaveDirectoryKey,
                 allowLegacySaveImport = allowXs4LegacyImport,
             ),
-        )?.let { return it }
-        // CMVS（cmvs-rs）：NativeActivity + loader；启动前固定顶层 launch.cfg，禁止旧实例复用
-        val cmvsToken = if (game.engine == EngineType.CMVS) {
-            if (CmvsLaunchFiles.isRunning(context)) {
-                return LaunchResult.Failure.CmvsAlreadyRunning
-            }
-            val cmvsFont = CmvsLaunchFiles.ensureFont(context, settings.cmvsFont)
-            val cmvsFace = settings.cmvsFontFace
-            CmvsPreflight.check(context, game, File(path), cmvsFont, cmvsFace)?.let { return it }
-            if (cmvsFont == null) return LaunchResult.Failure.CmvsFontUnavailable
-            val token = java.util.UUID.randomUUID().toString()
-            if (!CmvsLaunchFiles.write(context, game, File(path), cmvsFont, cmvsFace, settings.cmvsProfile, token)) {
-                return LaunchResult.Failure.CmvsLaunchConfigUnavailable
-            }
-            token
-        } else null
+        ) ?: BuiltinPrepareResult()
+        prepared.failure?.let { return it }
+        val cmvsToken = prepared.cmvsToken
         // SoftPAL（sena-rs）固定写 <游戏根>/save，与存档管理共用可用性判断。
         if (game.engine == EngineType.SOFTPAL && !GameSaveManager.softpalSaveLocation(File(path)).available) {
             return LaunchResult.Failure.SenaSaveLocationUnavailable
@@ -1307,6 +1294,7 @@ object EngineLauncher {
             EngineType.ONS,
             EngineType.FVP,
             EngineType.SOFTPAL,
+            EngineType.CMVS,
             EngineType.XSYS35,
             EngineType.XSYS4 ->
                 BuiltinEngineRegistry.migrated.getValue(engine).buildIntent(context, path, game, settings)
@@ -1322,7 +1310,6 @@ object EngineLauncher {
             }
 
             EngineType.ETHORNELL -> buildEthornellIntent(context, path, game, settings)
-            EngineType.CMVS -> buildCmvsIntent(context, path, game)
 
             EngineType.RPGMAKER,
             EngineType.RENPY,
@@ -1527,20 +1514,6 @@ object EngineLauncher {
         } catch (_: SecurityException) {
             failed(stage)
         }
-    }
-
-    private fun buildCmvsIntent(
-        context: Context,
-        path: String,
-        game: ScanGame,
-    ): Intent = Intent(context, CmvsActivity::class.java).apply {
-        putExtra(LaunchContract.PATH, path)
-        putExtra(LaunchContract.GAME_PATH, path)
-        putExtra(LaunchContract.PROJECT_ROOT, path)
-        putExtra(LaunchContract.GAME_DIR, path)
-        putExtra(LaunchContract.ROOT_URI, game.uri)
-        putExtra(LaunchContract.LAUNCH_TARGET, game.launchTarget)
-        putExtra(LaunchContract.LAUNCH_MODE, LaunchContract.LAUNCH_MODE_CMVS)
     }
 
     private fun buildEthornellIntent(

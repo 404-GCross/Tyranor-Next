@@ -33,7 +33,7 @@ internal val xs35Adapter = FixedHostAdapter(
             .apply()
     },
     prepareLaunchAction = { context, _, path, settings, _ ->
-        ensureXs35SaveDir(context, path, settings)
+        BuiltinPrepareResult(ensureXs35SaveDir(context, path, settings))
     },
     write = { context, game, path, settings, intent ->
         val effectiveDir = Xs35Paths.effectiveGameDir(File(path))

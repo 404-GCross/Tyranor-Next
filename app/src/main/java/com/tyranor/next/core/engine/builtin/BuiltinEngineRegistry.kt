@@ -4,7 +4,6 @@ import android.app.Activity
 import com.akira.tyranoemu.remote.ArtemisActivityClean
 import com.akira.tyranoemu.remote.Kirikiroid134
 import com.akira.tyranoemu.remote.Kirikiroid139
-import com.core.cmvs.CmvsActivity
 import com.core.engine.ArtemisVersion
 import com.core.ethornell.EthornellActivity
 import com.core.krkrsdl3.Krkrsdl3Activity
@@ -32,6 +31,7 @@ internal object BuiltinEngineRegistry {
             uk2Adapter,
             xs35Adapter,
             xs4Adapter,
+            cmvsAdapter,
             tyranoAdapter,
             vnAdapter,
             webOtherAdapter,
@@ -55,7 +55,6 @@ internal object BuiltinEngineRegistry {
                 ),
                 artemis(),
                 fixed(EngineType.ETHORNELL, EthornellActivity::class.java, NativeRuntimePack.PACK_ETHORNELL),
-                fixed(EngineType.CMVS, CmvsActivity::class.java, NativeRuntimePack.PACK_CMVS),
                 fixed(EngineType.SYSTEMNNN, PlayerActivity::class.java, NativeRuntimePack.PACK_SYSTEMNNN),
             ),
         )
