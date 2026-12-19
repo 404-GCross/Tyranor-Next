@@ -1073,13 +1073,14 @@ private fun engineIconRes(engine: EngineType): Int = when (engine) {
     EngineType.SHIINARIO -> R.drawable.ic_engine_card_shiinario
     EngineType.AGE -> R.drawable.ic_engine_card_age
     EngineType.MINORI -> R.drawable.ic_engine_card_minori
+    EngineType.MAJIRO -> R.drawable.ic_engine_card_majiro
     EngineType.YURIS -> R.drawable.ic_engine_card_yuris
     EngineType.CATSYSTEM2 -> R.drawable.ic_engine_card_catsystem2
     EngineType.PC -> R.drawable.ic_engine_card_pc
     EngineType.PSP -> R.drawable.ic_engine_card_psp
     EngineType.NINTENDO_SWITCH -> R.drawable.ic_engine_card_switch
     EngineType.GODOT3, EngineType.GODOT4 -> R.drawable.ic_engine_card_godot
-    EngineType.MAJIRO, EngineType.ANDROID_APP, EngineType.RUNTIME_MODULE, EngineType.UNKNOWN -> R.drawable.ic_engine_icon
+    EngineType.ANDROID_APP, EngineType.RUNTIME_MODULE, EngineType.UNKNOWN -> R.drawable.ic_engine_icon
 }
 
 /** 引擎页顶部分页（顺序即展示顺序）：GAL / RPGM / 主机 / 网页。 */
