@@ -16,10 +16,13 @@ internal open class BuiltinEngineAdapter(
         version?.let(variants::get) ?: defaultPlan
 
     val plans = (variants.values + defaultPlan).distinct()
+
+    /** 分发前副作用钩子：运行库包准备成功且真正构建 Intent 之前触发，默认无操作。 */
+    open fun beforeDispatch(context: Context, game: ScanGame, path: String, settings: ResolvedEngineSettings) = Unit
 }
 
 /** 固定入口的内置宿主。参数写入只使用本次请求，不保留 Context 或游戏状态。 */
-internal class FixedHostAdapter(
+internal open class FixedHostAdapter(
     engine: EngineType,
     plan: BuiltinLaunchPlan,
     private val write: (Intent, String, ScanGame, ResolvedEngineSettings) -> Intent,

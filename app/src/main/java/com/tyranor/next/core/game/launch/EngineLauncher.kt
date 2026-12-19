@@ -32,12 +32,10 @@ import com.core.engine.LaunchContract
 import com.tyranor.next.core.i18n.AppLocaleController
 import com.tyranor.next.core.engine.external.EmulatorLaunchStyle
 import com.tyranor.next.core.engine.external.EmulatorTarget as ExternalEmulatorTarget
-import com.core.games.FramebufferGameActivity
 import com.core.krkrsdl3.Krkrsdl3Activity
 import com.core.nativeplugin.NativePluginConstants
 import com.core.nativeplugin.NativeRuntimePack
 import com.core.rpgmaker.RpgMakerActivity
-import com.core.siglus.SiglusActivity
 import com.core.tyrano.TyranoActivity
 import com.core.xsys35.Xs35Activity
 import com.core.xsys4.Xs4Activity
@@ -49,6 +47,8 @@ import com.tyranor.next.core.engine.graphics.putGraphicsExtras
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.engine.builtin.BuiltinEngineRegistry
 import com.tyranor.next.core.engine.builtin.dispatchBuiltinLaunch
+import com.tyranor.next.core.engine.builtin.putBuiltinGraphicsSettings
+import com.tyranor.next.core.engine.builtin.putBuiltinLaunchedGraphicsSettings
 import com.tyranor.next.core.engine.external.ExternalEmulatorLauncher
 import com.tyranor.next.core.engine.external.ExternalEmulatorRegistry
 import com.tyranor.next.core.engine.external.ExternalEngineLaunchRequest
@@ -674,7 +674,10 @@ object EngineLauncher {
             diagnostics = diagnostics,
             cmvsToken = cmvsToken,
             onDispatched = onDispatched,
-            buildIntent = { buildIntent(context, game.engine, path, game, patchChoice, krSafMirror, settings) },
+            buildIntent = {
+                BuiltinEngineRegistry.migrated[game.engine]?.beforeDispatch(context, game, path, settings)
+                buildIntent(context, game.engine, path, game, patchChoice, krSafMirror, settings)
+            },
             classifyFailure = { error ->
                 if (error is ArtemisSettingsUnavailableException) {
                     LaunchResult.Failure.ArtemisSettingsUnavailable
@@ -1354,11 +1357,13 @@ object EngineLauncher {
 
             EngineType.ARTEMIS -> buildArtemisIntent(context, path, game, patchChoice, settings)
 
-            EngineType.SIGLUS -> buildSiglusIntent(context, path, game, settings)
-
+            EngineType.SIGLUS,
             EngineType.REALLIVE,
             EngineType.AVG32,
-            EngineType.UK2 -> buildFramebufferIntent(context, path, game, settings)
+            EngineType.UK2,
+            EngineType.FVP,
+            EngineType.SOFTPAL ->
+                BuiltinEngineRegistry.migrated.getValue(engine).buildIntent(context, path, game, settings)
 
             EngineType.XSYS35 -> buildXs35Intent(context, path, game, settings)
 
@@ -1373,8 +1378,6 @@ object EngineLauncher {
                 }
             }
 
-            EngineType.FVP, EngineType.SOFTPAL ->
-                BuiltinEngineRegistry.migrated.getValue(engine).buildIntent(context, path, game, settings)
             EngineType.ETHORNELL -> buildEthornellIntent(context, path, game, settings)
             EngineType.CMVS -> buildCmvsIntent(context, path, game)
 
@@ -1515,75 +1518,6 @@ object EngineLauncher {
             return completeLaunch(context, game, onDispatched)
         }
         return LaunchResult.Failure.ExternalEmulatorFailed(result)
-    }
-
-    /**
-     * Siglus 启动：真实路径 + 语言覆盖 + 标题回写定位哈希。
-     * 存档目录由引擎固定为 `<游戏根>/savedata`（一期不支持独立存档）。
-     */
-    private fun buildSiglusIntent(
-        context: Context,
-        path: String,
-        game: ScanGame,
-        settings: ResolvedEngineSettings,
-    ): Intent = Intent(context, SiglusActivity::class.java).apply {
-        putGraphicsSettings(settings.siglusGraphics, GraphicsCapabilities.forRuntime(GraphicsFamily.SIGLUS))
-        putExtra(LaunchContract.PATH, path)
-        putExtra(LaunchContract.GAME_PATH, path)
-        putExtra(LaunchContract.PROJECT_ROOT, path)
-        putExtra(LaunchContract.GAME_DIR, path)
-        putExtra(LaunchContract.ROOT_URI, game.uri)
-        putExtra(LaunchContract.LAUNCH_TARGET, game.launchTarget)
-        putExtra(LaunchContract.LAUNCH_MODE, LaunchContract.LAUNCH_MODE_SIGLUS)
-        val language = settings.siglusLanguage
-        if (!language.isNullOrBlank() && language != EngineSettingsStore.SIGLUS_LANGUAGE_AUTO) {
-            putExtra(LaunchContract.SIGLUS_LANGUAGE, language)
-        }
-        val pathHash = Integer.toHexString(path.hashCode())
-        putExtra(LaunchContract.SIGLUS_PATH_HASH, pathHash)
-        // 标题回写登记：宿主写 GAMENAME，app 侧导入时需要 uri 与目录名（判断是否用户改过名）
-        context.applicationContext
-            .getSharedPreferences(EnginePrefs.APP_PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(EnginePrefs.KEY_SIGLUS_URI_PREFIX + pathHash, game.uri)
-            .putString(EnginePrefs.KEY_SIGLUS_DEFAULT_TITLE_PREFIX + pathHash, File(path).name)
-            .apply()
-    }
-
-    /**
-     * RealLive / AVG32 / UK2 启动：真实路径 + 引擎 id + 文本编码。
-     * 存档目录由引擎固定写入游戏目录（AVG32 = `SAVE.INI`；RealLive = `savedata_rs`；
-     * UK2 = `FLAGnn.DAT`），一期不支持独立存档。
-     */
-    private fun buildFramebufferIntent(
-        context: Context,
-        path: String,
-        game: ScanGame,
-        settings: ResolvedEngineSettings,
-    ): Intent = Intent(context, FramebufferGameActivity::class.java).apply {
-        // RealLive / AVG32 / UK2 与 Siglus 共用同一 libsiglus.so 运行库并走 CPU 帧缓冲 ABI，
-        // 滤镜设置与单游戏覆盖键沿用 Siglus，不另立偏好键。
-        putLaunchedGraphicsSettings(game.engine, settings)
-        putExtra(LaunchContract.PATH, path)
-        putExtra(LaunchContract.GAME_PATH, path)
-        putExtra(LaunchContract.PROJECT_ROOT, path)
-        putExtra(LaunchContract.GAME_DIR, path)
-        putExtra(LaunchContract.ROOT_URI, game.uri)
-        putExtra(LaunchContract.LAUNCH_TARGET, game.launchTarget)
-        putExtra(LaunchContract.LAUNCH_MODE, LaunchContract.LAUNCH_MODE_FRAMEBUFFER)
-        putExtra(LaunchContract.GAMES_ENGINE, framebufferEngineId(game.engine))
-        val nls = settings.fbNls
-        if (nls.isNotBlank() && nls != EngineSettingsStore.FB_NLS_AUTO) {
-            putExtra(LaunchContract.GAMES_NLS, nls)
-        }
-    }
-
-    /** EngineType → 上游 `game_fb_open` 的 engine id（未知/歧义时交给引擎按内容自动探测）。 */
-    private fun framebufferEngineId(engine: EngineType): String? = when (engine) {
-        EngineType.REALLIVE -> "reallive"
-        EngineType.AVG32 -> "avg32"
-        EngineType.UK2 -> "uk2"
-        else -> null
     }
 
     /** Restore a live task without re-reading changed settings/resources or sending a new game payload. */
@@ -2218,19 +2152,11 @@ object EngineLauncher {
     }
 
     private fun Intent.putGraphicsSettings(settings: GraphicsSettings, capability: GraphicsCapabilities) {
-        putGraphicsExtras(GraphicsLaunchPolicy.extras(settings, capability))
+        putBuiltinGraphicsSettings(settings, capability)
     }
 
-    /**
-     * 内置滤镜宿主的滤镜下发：设置取哪一族、能力按哪一族算，都由
-     * [GraphicsLaunchPolicy.launchedExtras] 单点决定，避免「ONS 分支误用 siglusGraphics」
-     * 这类接线错误只能靠真机才发现。无内置滤镜宿主的引擎不下发（由各自分支已有逻辑决定）。
-     */
     private fun Intent.putLaunchedGraphicsSettings(engine: EngineType, settings: ResolvedEngineSettings) {
-        val extras = GraphicsLaunchPolicy.launchedExtras(
-            engine, settings.siglusGraphics, settings.onsGraphics)
-            ?: return
-        putGraphicsExtras(extras)
+        putBuiltinLaunchedGraphicsSettings(engine, settings)
     }
 
     private fun fallbackChainStartingWith(version: String): List<String> =

@@ -7,11 +7,9 @@ import com.akira.tyranoemu.remote.Kirikiroid139
 import com.core.cmvs.CmvsActivity
 import com.core.engine.ArtemisVersion
 import com.core.ethornell.EthornellActivity
-import com.core.games.FramebufferGameActivity
 import com.core.krkrsdl3.Krkrsdl3Activity
 import com.core.nativeplugin.NativeRuntimePack
 import com.core.rpgmaker.RpgMakerActivity
-import com.core.siglus.SiglusActivity
 import com.core.tyrano.TyranoActivity
 import com.core.xsys35.Xs35Activity
 import com.core.xsys4.Xs4Activity
@@ -26,7 +24,9 @@ import com.yuri.onscripter.ONScripter
 
 /** 每个内置类型只能登记一次。迁移时将对应条目从 legacy 移入 migrated。 */
 internal object BuiltinEngineRegistry {
-    val migrated = index(listOf(fvpAdapter, senaAdapter))
+    val migrated = index(
+        listOf(fvpAdapter, senaAdapter, siglusAdapter, realliveAdapter, avg32Adapter, uk2Adapter),
+    )
 
     // 已迁移的启动路径无需解析旧宿主类和 Artemis 版本表。
     val legacy by lazy {
@@ -48,10 +48,6 @@ internal object BuiltinEngineRegistry {
                 web(EngineType.WEB_OTHER, "WebOther"),
                 web(EngineType.RPG_MV, "RPG", EngineSettingsStore.RPG_MV_V1, EngineSettingsStore.RPG_MV_V2),
                 web(EngineType.RPG_MZ, "RMMZ", EngineSettingsStore.RPG_MZ_V2),
-                fixed(EngineType.SIGLUS, SiglusActivity::class.java, NativeRuntimePack.PACK_SIGLUS),
-                framebuffer(EngineType.REALLIVE, "reallive"),
-                framebuffer(EngineType.AVG32, "avg32"),
-                framebuffer(EngineType.UK2, "uk2"),
                 fixed(EngineType.ETHORNELL, EthornellActivity::class.java, NativeRuntimePack.PACK_ETHORNELL),
                 fixed(EngineType.CMVS, CmvsActivity::class.java, NativeRuntimePack.PACK_CMVS),
                 fixed(EngineType.XSYS35, Xs35Activity::class.java, NativeRuntimePack.PACK_XSYSTEM),
@@ -115,11 +111,6 @@ internal object BuiltinEngineRegistry {
             BuiltinLaunchPlan(TyranoActivity::class.java, discriminator = type),
             dedicatedVersions.associateWith { BuiltinLaunchPlan(RpgMakerActivity::class.java, discriminator = type) },
         )
-
-    private fun framebuffer(engine: EngineType, id: String) = BuiltinEngineAdapter(
-        engine,
-        BuiltinLaunchPlan(FramebufferGameActivity::class.java, NativeRuntimePack.PACK_SIGLUS, id),
-    )
 
     enum class Role { GAME, AUDIT, MANUAL, VIDEO }
 
