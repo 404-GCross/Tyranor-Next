@@ -1183,7 +1183,9 @@ object EngineLauncher {
 
     private fun requestGameStorageAccess(context: Context, game: ScanGame, path: String?): LaunchResult.Failure? {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            return path?.let { requestAllFilesAccessIfNeeded(context, game, it) }
+            // 权限撤销时 isDirectory 可能失败。此处仅用系统映射请求权限，绝不把回退路径交给宿主。
+            val candidate = path ?: if (game.engine == EngineType.MAJIRO) GamePathUtils.safUriToPath(game.uri) else null
+            return candidate?.let { requestAllFilesAccessIfNeeded(context, game, it) }
         }
         if (path == null && game.engine == EngineType.ETHORNELL) return null
         // File.isDirectory 和 MediaStore 查询都可能因缺少旧版存储权限而失败。
