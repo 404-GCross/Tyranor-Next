@@ -3,7 +3,7 @@
 - 日期：2026-12-21
 - 方案：单库发行与 TYN 独立拉取（方案 A，独立复制 Fetch 任务）
 - Emberfall 发行基线：`native-arm64-810a494-3`（完整提交 `810a494b52de5034072fa41afcb49d3c56300a06`）
-- 状态：P4–P5 完成；P6 实施与主体验收完成（同版本换库回退场景待补记）；P7 待实施
+- 状态：P4–P6 完成；P7 待实施
 
 上游 Emberfall 的实施与证据见其仓库 `docs/native-runtime-release.md`。本记录按阶段追加 TYN 侧的提交、验证命令、结果与未验证项。
 
@@ -72,4 +72,7 @@
 | 重复启动 | 再次启动后库 mtime/inode 与 stamp 均未变化（直接复用缓存），进程存活 |
 | 缓存损坏 | 覆写解压库为 `a7f0f1…` 后启动，`ensure` 检测摘要不符并从 APK 重解压恢复 `213c610f…`（inode 更新），游戏正常启动；无 `Invalid systemnnn runtime digest`/崩溃日志 |
 | 离线首次启动 | 删除 `files/engine_runtime/systemnnn` 并在飞行模式（`airplane_mode_on=1`）下启动，成功从 APK 解压 `213c610f…` 并写入含摘要 stamp，游戏进程存活；随后关闭飞行模式 |
+| 同版本换库（旧摘要） | 临时 worktree 以 `ecc4a118` 构建同 versionCode/versionName APK（锁摘要改为旧库 `e57f881…`、分包为旧 0.8.1 单库）：覆盖安装后首次启动重解压为 `e57f881…`，stamp `1797786075033:1.85:e57f881…`，`:systemnnn` 进程存活 |
+| 同版本回退恢复 | 重新安装锁定 `213c610f…` 的同版本 APK 后启动，再次重解压为 `213c610f…`，stamp `1797786107888:1.85:213c610f…`，进程存活；`sav` 与 cfg 哈希不变 |
+| 解压暂存校验失败 | 临时 worktree 构建“BuildConfig 摘要为新库 `213c610f…`、分包为旧库 `e57f881…`”的 APK；删除缓存后启动：日志 `NativeRuntimePack: prepare systemnnn runtime pack failed` / `java.io.IOException: Invalid systemnnn runtime digest`；`files/engine_runtime/systemnnn` 保持不存在且无 staging 残留；界面显示「启动失败：引擎运行库未就绪，请重启应用或检查安装包完整性」；krkrsdl3 缓存与 stamp 未变化；恢复正式 APK 后启动重新解压 `213c610f…` 并正常运行 |
 | 存档保护 | 上述场景前后 `sav/*` 与 `init/emberfall-system.cfg` 的 SHA-256 与 P0 基线一致 |
