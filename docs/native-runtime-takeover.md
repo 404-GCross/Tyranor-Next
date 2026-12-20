@@ -53,5 +53,6 @@
 | Release/R8 APK | `:app:assembleRelease` 成功（116,164,696 B）；`--apk` 校验 PASS；R8 后 DEX 保留 `NativeGame`、`NativeUiPreview`、`MoviePlayback`、`SystemNnnHost`、`PlayerActivity`、`GameResourcePaths.encodeFilename`（`consumer-rules.pro` 保留 `com.tyranor.runtime.systemnnn.**`） |
 | krkrsdl3 回归 | `check-krkrsdl3-runtime.py` 对 Debug/Release APK 均 PASS（`native-arm64-8bd2597-6`） |
 | 宿主契约与单测 | `./gradlew :app:verifyEngineIntegration testDebugUnitTest --no-daemon` 成功 |
+| 无旧库临时检出 | 在 `fd7e6825` 的临时 worktree 删除 `engine/src/main/jniLibs/arm64-v8a/libsystemnnn.so` 后执行 `:app:packageSystemnnnRuntimePack` 成功；自动拉取并打包 5,999,608 B / `213c610f…` 单库 |
 
-未验证项：无旧库的临时检出打包、运行时摘要缓存/回退（P6）、旧库移除与真机全链路回归（P7）。
+未验证项：运行时摘要缓存/回退（P6）、旧库移除与真机全链路回归（P7）。
