@@ -346,6 +346,7 @@ class BuiltinWebLaunchContractDeviceTest {
             assertFalse(events.contains("replacement"))
             assertFalse(events.contains("start"))
             assertFalse(events.contains("complete"))
+            assertTrue(events.contains("attach"))
             assertTrue(events.contains("save-root"))
         }
     }
@@ -360,16 +361,25 @@ class BuiltinWebLaunchContractDeviceTest {
         assertEquals(listOf("save-root", "attach", "start", "complete"), events)
     }
 
+    @Test
+    fun replacementFollowsTyranoTargetWhenMvFallsBackToWebHost() = runBlocking {
+        val events = mutableListOf<String>()
+        assertEquals(LaunchResult.Success, dispatchRpg(events, version = "v0"))
+        assertEquals(listOf("save-root", "attach", "replacement", "start", "complete"), events)
+    }
+
     private suspend fun dispatchRpg(
         events: MutableList<String>,
         failSaveRoot: Boolean = false,
         failAttach: Boolean = false,
         cancelAfterBuild: Boolean = false,
         otherGame: Boolean = false,
+        version: String = "v2",
     ): LaunchResult {
         val path = dir("game").absolutePath
         val game = game(EngineType.RPG_MV)
-        val settings = resolveSettings(game, path).copy(webScopedSaveDir = true, rpgMvVersion = "v2")
+        val settings = resolveSettings(game, path).copy(webScopedSaveDir = true, rpgMvVersion = version)
+        val targetIsRpgMaker = version != "v0"
         val isolated = object : ContextWrapper(app) {
             override fun getFilesDir(): File = root
             override fun getExternalFilesDir(type: String?): File {
@@ -385,7 +395,13 @@ class BuiltinWebLaunchContractDeviceTest {
                 return null
             }
         }
-        EngineSessionRegistry.record(isolated, EngineSessionRegistry.HOST_TYRANO, if (otherGame) root.path else path)
+        val registeredHost = if (targetIsRpgMaker) {
+            EngineSessionRegistry.HOST_TYRANO
+        } else {
+            EngineSessionRegistry.HOST_RPGMAKER
+        }
+        EngineSessionRegistry.record(isolated, registeredHost, if (otherGame) root.path else path)
+        val expectedTarget = if (targetIsRpgMaker) RpgMakerActivity::class.java else TyranoActivity::class.java
         return dispatchBuiltinLaunch(
             context = isolated,
             game = game,
@@ -406,7 +422,7 @@ class BuiltinWebLaunchContractDeviceTest {
                 time
             },
             startActivity = { _, intent ->
-                assertEquals(RpgMakerActivity::class.java.name, intent.component?.className)
+                assertEquals(expectedTarget.name, intent.component?.className)
                 events += "start"
             },
         )
