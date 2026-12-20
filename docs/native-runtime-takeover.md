@@ -3,7 +3,7 @@
 - 日期：2026-12-21
 - 方案：单库发行与 TYN 独立拉取（方案 A，独立复制 Fetch 任务）
 - Emberfall 发行基线：`native-arm64-810a494-3`（完整提交 `810a494b52de5034072fa41afcb49d3c56300a06`）
-- 状态：P4–P6 完成；P7 待实施
+- 状态：P4–P7 完成（视频播放与手动编号槽位未在本轮独立覆盖，见 P7 未验证项）
 
 上游 Emberfall 的实施与证据见其仓库 `docs/native-runtime-release.md`。本记录按阶段追加 TYN 侧的提交、验证命令、结果与未验证项。
 
@@ -76,3 +76,39 @@
 | 同版本回退恢复 | 重新安装锁定 `213c610f…` 的同版本 APK 后启动，再次重解压为 `213c610f…`，stamp `1797786107888:1.85:213c610f…`，进程存活；`sav` 与 cfg 哈希不变 |
 | 解压暂存校验失败 | 临时 worktree 构建“BuildConfig 摘要为新库 `213c610f…`、分包为旧库 `e57f881…`”的 APK；删除缓存后启动：日志 `NativeRuntimePack: prepare systemnnn runtime pack failed` / `java.io.IOException: Invalid systemnnn runtime digest`；`files/engine_runtime/systemnnn` 保持不存在且无 staging 残留；界面显示「启动失败：引擎运行库未就绪，请重启应用或检查安装包完整性」；krkrsdl3 缓存与 stamp 未变化；恢复正式 APK 后启动重新解压 `213c610f…` 并正常运行 |
 | 存档保护 | 上述场景前后 `sav/*` 与 `init/emberfall-system.cfg` 的 SHA-256 与 P0 基线一致 |
+
+## P7 · 移除旧库与合并验收
+
+- 移除受跟踪的 `engine/src/main/jniLibs/arm64-v8a/libsystemnnn.so`（不重写 Git 历史）；提交 `4510e5af` 同步更新 README、ARCHITECTURE、`docs/standards/build-and-release.md`（新增「SystemNNN 运行库」）、`AGENTS.md`、`docs/应用持久化数据清单.md`、`docs/内置引擎宿主接入指南.md`、`CHANGELOG.md` 未发布记录，以及 EngineScreen 内置版本展示 `0.9.1`。`gradle/engine-integration.json`、进程与 Activity 契约未改。
+- 全仓残留审计：历史 0.8.1 CHANGELOG 条目与作者署名（PorisRora）保留；旧运行库路径、旧许可链接与 0.8.1 展示已清除。`SPEC.md` 中「待同步原生运行库与设备验收」的逐条断言未改，留待后续专项确认。
+
+### 干净检出验收（worktree `4510e5af`，无任何手工 SystemNNN `.so`）
+
+| 检查 | 结果 |
+| --- | --- |
+| 旧库隔离 | `engine/src/main/jniLibs/arm64-v8a/libsystemnnn.so` 不存在；仅从 Release 拉取到 `build/systemnnn-runtime/arm64-v8a/libsystemnnn.so` |
+| 首次拉取/离线复用 | `./gradlew fetchSystemNnnRuntime --no-daemon` 下载 `native-arm64-810a494-3`（5,999,608 B，`213c610f…`，27s）；`--offline` 复用成功（6s） |
+| krkrsdl3 拉取/离线 | `./gradlew fetchKrkrsdl3Runtime` 下载 `native-arm64-8bd2597-6`（59s）；`--offline` 复用（6s）；`libkrkrsdl3.so` SHA-256 `43cd9fbe…` 与锁一致 |
+| 来源校验 | `python3 tools/check-systemnnn-runtime.py` PASS（提交/Release/大小/摘要/186 JNI） |
+| 完整构建 | `:app:assembleDebug` 146,704,634 B；`:app:assembleRelease` 116,162,640 B（SHA-256 `7ce71cb62a85d54bec3620740dbf43923a29f19cf5ab31b7ece4a7b0c7bdcca0`）；两者均仅含一个 `assets/engine-runtime/systemnnn.zip.xz`，无 `lib/*/libsystemnnn.so` |
+| 成品核对 | `check-systemnnn-runtime.py --apk` 对 Debug/Release 均 PASS；`check-krkrsdl3-runtime.py` 对两 APK 均 PASS；Release R8 后 DEX 保留 SystemNNN JNI 类与 `GameResourcePaths.encodeFilename` |
+| 宿主契约与单测 | `./gradlew :app:verifyEngineIntegration testDebugUnitTest --no-daemon` BUILD SUCCESSFUL（1m16s） |
+| 原 Fetch/版本锁/集成目录 | 与 `813d296e` 相比 `FetchKrkrsdl3Runtime.java`、`gradle/krkrsdl3.properties`、`gradle/engine-integration.json` 无差异 |
+| 上游参考仓库 | `krsdl3-android` 非本次修改且工作区干净；其本地 HEAD 在会话期间被外部提交 `c8df925`（许可切换，仅 LICENSE/README/脚本注释）推进到 `8bd2597` 之上，参考 Release `native-arm64-8bd2597-6` 未变 |
+
+### 真机回归（MAA-AN10 / Android 17，样本 `DeadEndAegis [zh]`）
+
+- 使用干净检出构建的 Debug APK 覆盖安装：首次启动按新 `lastUpdateTime+versionName+摘要` 重解压 `libsystemnnn.so`（`213c610f…`），启动遮罩→开场→标题正常，`:systemnnn` 进程存活，无崩溃/ANR/`UnsatisfiedLinkError`。
+- 新游戏→对白与触控：点击推进后对白切换；快捷存档（QS）生成 `data0.sav`（470,768 B）、`emberfall.last-slot`、`emberfall.slot-ui`；继续推进后用 QL 恢复原存档句「此时，远方传来熟悉的声音，她抬起头来。」并显示「进行快速读取」。
+- 标题读档：有快存时「继续游戏/读取」可用；新进程重启后标题点击「继续游戏」正确恢复到保存句。
+- 切后台重入：Home 后通过任务锁恢复 `PlayerActivity` 任务（`t118`），同一 PID 继续渲染原句。
+- 退出/重启：`force-stop` 主进程后重启，运行库缓存 mtime/inode 与 stamp 均未变（离线复用），新 `:systemnnn` 进程正常拉起游戏。
+- R8 Release APK：同签名覆盖安装成功（版本仍 1.85/1085000，不可调试属预期），`:systemnnn` 进程存活，标题正常渲染，「继续游戏」正确读档；无崩溃/链接错误。
+- 快照校验设备测试（隔离包 `com.tyranor.next.systemnnnreview`）：`SystemNnnSaveValidationDeviceTest#zipValidationLoadsTheRuntimeOutsideTheLauncher` **通过**（`importFromZip` 经主进程 ensure 与独立 `:systemnnn_validator` 进程加载原生库完成校验，并断言主进程未加载 `libsystemnnn.so`）；同文件另一个 `zipAndListingCannotCrossLegacyCopyRetirement` 因设备外部目录大小写差异（`/storage/emulated/0/android/data` vs `/Android/data`）失败，与本次改动无关。隔离测试包随后卸载。
+- 存档保护：验收后按 P0 备份恢复原 `sav/` 与 `init/emberfall-system.cfg`，8 项 SHA-256 与基线完全一致；设备保留 P7 Debug APK。
+
+### 未验证/阻塞项
+
+- 视频播放：当前唯一真实样本没有已解锁影片，沿用 P0 结论标记未执行。
+- 手动编号存档槽 UI 未单独逐步操作（已通过快捷存档/读取、标题继续与快照校验覆盖存档链路）。
+- 音频仅通过进程/媒体路径未做声学听测；`SPEC.md` 相关「待同步原生运行库与设备验收」声明未在本次改写。
