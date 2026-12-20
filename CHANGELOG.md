@@ -7,6 +7,7 @@
 - 完成内置宿主接入工程化：19 类内置引擎的常规游戏分发统一使用 `BuiltinEngineRegistry` / `BuiltinEngineAdapter` 声明目标、版本变体、运行库依赖与准备/分发钩子，并由 `BuiltinLaunchCoordinator.kt` 的 `dispatchBuiltinLaunch` / `runBuiltinLaunchAttempt` 统一取消检查、运行库准备、共享 extras、令牌/计时/诊断与分发后回查；旧内置 `when` 路由与临时集合已移除，外置模块、模拟器和第三方运行时链路保持不变。新增[内置引擎宿主接入指南](docs/内置引擎宿主接入指南.md)与测试专用虚拟宿主演练，P4 设备合同测试及部分真实样本（Siglus 启动路径、Kirikiri krkrsdl3 路径）已验收，CMVS 字体缺失按类型化失败记录；SAF 镜像回落与 Kirikiroid134/139 真机样本未覆盖。
 - 新增内置宿主集成一致性构建校验：`gradle/engine-integration.json` 统一声明内置宿主组件/进程/辅助角色与运行库包库名，`verifyEngineIntegration` 核对 Debug/Release 合并清单、Gradle 运行库映射与 `NativeRuntimePack` 声明；buildSrc 回归覆盖 45 个正反例并接入 CI。
 - 内置 FVP 与 SoftPAL 试点使用独立启动适配器与双向参数契约，新增宿主路由、运行库及会话准入回归。已在 Android 16 arm64 平板完成两类宿主的真实样本设备验收：FVP（冷/热启动、揭层、存档写入与退出）与 SoftPAL（冷/热启动、存读档、失败退出与生命周期）。
+- 新增 Majiro 外置引擎，支持扫描、安装与更新检查、启动和全局或单游戏的语言、音量设置。游戏目录中的 `savedata/` 支持导入、导出、删除、版本管理和 WebDAV 同步。
 - krkrsdl3 升级到 `native-arm64-fcc72d4-4`（无 SDL3 原生单库 `libkrkrsdl3.so`）：基于 `native-arm64-c297e76-3` 补齐 kirikiroid2-web 的 lzfs/psd/psbfile/motionplayer（Emote 全量替换）、DrawDeviceD3D/D3DEmote、TextRender/AlphaMovie 等插件能力，并修复 wgpu 着色器校验、错误上报与目标上传方向（修复横线伪影）；继续使用 `NativeEngineActivity`/`RendererArgs`/`EngineSurfaceStartupController` 接入 Rust 会话语义、wgpu `EngineOutput` 与 `SoftwareOutput` 回退；最低 Android 10（API 29），API 28 及以下继续回落 Kirikiroid2。旧双库入口、SDL3 Java 胶水和 GLES 图形桥已移除；krkrsdl3 的 GLES 画质滤镜暂不适用（保留已保存链）。
 - 新增[过时 API 与旧写法审计](docs/过时API与旧写法审计.md)，列出引擎 Java 弃用警告、App 与 Web 脚本的兼容分支及迁移建议。
 
