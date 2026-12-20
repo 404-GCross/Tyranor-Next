@@ -15,3 +15,11 @@ tasks.register<buildlogic.FetchKrkrsdl3Runtime>("fetchKrkrsdl3Runtime") {
     offline.set(gradle.startParameter.isOffline)
     outputs.upToDateWhen { false }
 }
+
+tasks.register<buildlogic.FetchSystemNnnRuntime>("fetchSystemNnnRuntime") {
+    group = "build setup"
+    lockFile.set(layout.projectDirectory.file("gradle/systemnnn.properties"))
+    jniDirectory.set(layout.buildDirectory.dir("systemnnn-runtime"))
+    offline.set(gradle.startParameter.isOffline)
+    outputs.upToDateWhen { false }
+}
