@@ -23,7 +23,7 @@ import org.tukaani.xz.XZInputStream
  * 后续也可以平滑演进为单独下载的运行库包。
  *
  * 更新检测使用 APK 的 `lastUpdateTime` + `versionName`：应用升级后 stamp 不匹配即重新解压，
- * KiriKiri 另附运行库 SHA-256，避免同版本安装时沿用旧内核。
+ * KiriKiri 与 SystemNNN 另附运行库 SHA-256，避免同版本安装时沿用旧内核。
  */
 object NativeRuntimePack {
 
@@ -95,7 +95,7 @@ object NativeRuntimePack {
         runCatching { cleanupResidue(root.parentFile) }
             .onFailure { Log.w(TAG, "clean $packId runtime pack residue failed", it) }
         val stamp = expectedStamp(app, packId)
-        if (isCurrent(root, stamp) && (packId != PACK_KRKRSDL3 || validKrkr(root))) return true
+        if (isCurrent(root, stamp) && validPack(root, packId)) return true
         if (!hasFreeSpace(app, packId)) return false
         return try {
             install(app, packId, root, stamp)
@@ -112,6 +112,7 @@ object NativeRuntimePack {
      *
      * 宿主是独立进程 + singleInstance/taskAffinity：应用升级后从最近任务恢复不会重新经过
      * [ensure]，因此这里必须再校验一次 stamp，避免继续加载升级前解压的旧 `.so`。
+     * 这里只校验 stamp 与精确库文件名；文件摘要校验只在 [ensure]/[install] 的准备阶段做。
      */
     @JvmStatic
     fun libraryPath(context: Context, packId: String, libraryName: String): String? {
@@ -128,17 +129,29 @@ object NativeRuntimePack {
     private fun isCurrent(root: File, stamp: String): Boolean = runCatching {
         val stampFile = File(root, STAMP_NAME)
         stampFile.isFile && stampFile.readText() == stamp &&
-            if (root.name == PACK_KRKRSDL3) {
-                File(root, "libkrkrsdl3.so").isFile
-            } else {
-                root.listFiles()?.any { it.name.endsWith(".so") } == true
+            when (root.name) {
+                PACK_KRKRSDL3 -> File(root, "libkrkrsdl3.so").isFile
+                PACK_SYSTEMNNN -> File(root, "libsystemnnn.so").isFile
+                else -> root.listFiles()?.any { it.name.endsWith(".so") } == true
             }
     }.getOrDefault(false)
 
-    // Only hash during launch preparation, never on the host Activity UI thread.
-    private fun validKrkr(root: File): Boolean = try {
+    // Only hash during launch preparation (ensure/install), never on the host Activity UI thread.
+    private fun validPack(root: File, packId: String): Boolean = when (packId) {
+        PACK_KRKRSDL3 -> validKrkr(root)
+        PACK_SYSTEMNNN -> validSystemnnn(root)
+        else -> true
+    }
+
+    private fun validKrkr(root: File): Boolean =
+        digestMatches(File(root, "libkrkrsdl3.so"), BuildConfig.KRKR_RUNTIME_SHA256)
+
+    private fun validSystemnnn(root: File): Boolean =
+        digestMatches(File(root, "libsystemnnn.so"), BuildConfig.SYSTEMNNN_RUNTIME_SHA256)
+
+    private fun digestMatches(file: File, expected: String): Boolean = try {
         val digest = MessageDigest.getInstance("SHA-256")
-        File(root, "libkrkrsdl3.so").inputStream().use { source ->
+        file.inputStream().use { source ->
             val buffer = ByteArray(BUFFER_SIZE)
             while (true) {
                 val count = source.read(buffer)
@@ -146,7 +159,7 @@ object NativeRuntimePack {
                 digest.update(buffer, 0, count)
             }
         }
-        digest.digest().joinToString("") { "%02x".format(it) } == BuildConfig.KRKR_RUNTIME_SHA256
+        digest.digest().joinToString("") { "%02x".format(it) } == expected
     } catch (_: IOException) {
         false
     }
@@ -198,8 +211,12 @@ object NativeRuntimePack {
      */
     private fun expectedStamp(app: Context, packId: String): String {
         val stamp = installStamp(app).orEmpty()
-        // 升级或整包回退时，即使安装时间和版本相同也不能复用同名的旧 SDL 内核。
-        return if (packId == PACK_KRKRSDL3) "$stamp:${BuildConfig.KRKR_RUNTIME_SHA256}" else stamp
+        // 升级或整包回退时，即使安装时间和版本相同也不能复用同名的旧运行库。
+        return when (packId) {
+            PACK_KRKRSDL3 -> "$stamp:${BuildConfig.KRKR_RUNTIME_SHA256}"
+            PACK_SYSTEMNNN -> "$stamp:${BuildConfig.SYSTEMNNN_RUNTIME_SHA256}"
+            else -> stamp
+        }
     }
 
     private fun install(app: Context, packId: String, root: File, stamp: String) {
@@ -217,6 +234,9 @@ object NativeRuntimePack {
             }
             if (packId == PACK_KRKRSDL3 && !validKrkr(staging)) {
                 throw IOException("Invalid krkrsdl3 runtime digest")
+            }
+            if (packId == PACK_SYSTEMNNN && !validSystemnnn(staging)) {
+                throw IOException("Invalid systemnnn runtime digest")
             }
             File(staging, STAMP_NAME).writeText(stamp)
             // Android 10+ 只允许从应用数据目录加载不可写的 .so；目录保持可写以便升级时替换。

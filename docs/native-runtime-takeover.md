@@ -3,7 +3,7 @@
 - 日期：2026-12-21
 - 方案：单库发行与 TYN 独立拉取（方案 A，独立复制 Fetch 任务）
 - Emberfall 发行基线：`native-arm64-810a494-3`（完整提交 `810a494b52de5034072fa41afcb49d3c56300a06`）
-- 状态：P4 完成；P5–P7 待实施
+- 状态：P4–P5 完成；P6 实施与主体验收完成（同版本换库回退场景待补记）；P7 待实施
 
 上游 Emberfall 的实施与证据见其仓库 `docs/native-runtime-release.md`。本记录按阶段追加 TYN 侧的提交、验证命令、结果与未验证项。
 
@@ -56,3 +56,20 @@
 | 无旧库临时检出 | 在 `fd7e6825` 的临时 worktree 删除 `engine/src/main/jniLibs/arm64-v8a/libsystemnnn.so` 后执行 `:app:packageSystemnnnRuntimePack` 成功；自动拉取并打包 5,999,608 B / `213c610f…` 单库 |
 
 未验证项：运行时摘要缓存/回退（P6）、旧库移除与真机全链路回归（P7）。
+
+## P6 · TYN 运行时缓存与回退
+
+- `engine/build.gradle`：通过 `providers.fileContents` 读取 `gradle/systemnnn.properties`，严格校验 `release`/`libsystemnnn.so` 两键与格式（非法抛 `Invalid systemnnn runtime pin`），注入 `BuildConfig.SYSTEMNNN_RUNTIME_SHA256`；保留 `KRKR_RUNTIME_SHA256` 逻辑。
+- `NativeRuntimePack.kt`：`PACK_SYSTEMNNN` 分支增加精确库名 `libsystemnnn.so`、预备阶段（`ensure`）已解压缓存摘要校验、不匹配时自动从 APK 重解压；`install` 在写 stamp/替换 root 前校验 staging 摘要，失败抛 `Invalid systemnnn runtime digest` 且不替换活动目录；`expectedStamp` 返回 `"$stamp:${BuildConfig.SYSTEMNNN_RUNTIME_SHA256}"`；`libraryPath` 仍仅检查 stamp 与精确文件名，不在 Activity UI 线程计算摘要；krkrsdl3 分支行为保持不变。
+- 调用路径核对：启动链经 `EngineLauncher.launch` 的 `withLaunchDiagnostics`（`Dispatchers.IO`）→ `BuiltinLaunchCoordinator` → `ensure`；存档 ZIP 导入在 `GameSaveManager.importFromZip` 的 `Dispatchers.IO` 调 `ensure`；单游戏布局配置在 `Dispatchers.IO` 调 `ensure`；`PlayerActivity`/校验服务经 `libraryPath` 加载，不算摘要。
+
+### 验收结果（真机 MAA-AN10 / Android 17，安装 P6 Debug APK）
+
+| 场景 | 结果 |
+| --- | --- |
+| 锁注入与配置缓存 | 生成的 `BuildConfig.SYSTEMNNN_RUNTIME_SHA256` 为 `213c610f…`；临时改锁为其他合法摘要后 `generateDebugBuildConfig` 重算并更新字段，恢复锁后日志显示 `configuration cache cannot be reused because file 'gradle/systemnnn.properties' has changed` 并恢复原值；非法锁触发 `Invalid systemnnn runtime pin` 失败 |
+| 覆盖升级首启 | `adb install -r` 保留应用数据（游戏库数据库仍在）；旧缓存 stamp `1797772205959:1.85`（无摘要）与新 APK 不匹配，首次启动自动重解压 `libsystemnnn.so` 为 `213c610f…`，stamp 更新为 `1797785527019:1.85:213c610f…`；启动遮罩→开场，`:systemnnn` 进程存活 |
+| 重复启动 | 再次启动后库 mtime/inode 与 stamp 均未变化（直接复用缓存），进程存活 |
+| 缓存损坏 | 覆写解压库为 `a7f0f1…` 后启动，`ensure` 检测摘要不符并从 APK 重解压恢复 `213c610f…`（inode 更新），游戏正常启动；无 `Invalid systemnnn runtime digest`/崩溃日志 |
+| 离线首次启动 | 删除 `files/engine_runtime/systemnnn` 并在飞行模式（`airplane_mode_on=1`）下启动，成功从 APK 解压 `213c610f…` 并写入含摘要 stamp，游戏进程存活；随后关闭飞行模式 |
+| 存档保护 | 上述场景前后 `sav/*` 与 `init/emberfall-system.cfg` 的 SHA-256 与 P0 基线一致 |

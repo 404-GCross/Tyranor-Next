@@ -12,6 +12,28 @@ def krkrSha = providers.fileContents(krkrPinFile).asText.map { text ->
     return value
 }.get()
 
+def systemnnnPinFile = rootProject.layout.projectDirectory.file('gradle/systemnnn.properties')
+// Resolve through a provider so Gradle configuration cache invalidates when the pin changes.
+def systemnnnSha = providers.fileContents(systemnnnPinFile).asText.map { text ->
+    def pins = [:]
+    text.readLines().each { raw ->
+        def line = raw.trim()
+        if (line.isEmpty() || line.startsWith('#')) return
+        def separator = line.indexOf('=')
+        def key = separator > 0 ? line.substring(0, separator) : null
+        if (key == null || !(key in ['release', 'libsystemnnn.so']) || pins.containsKey(key)) {
+            throw new GradleException('Invalid systemnnn runtime pin')
+        }
+        pins[key] = line.substring(separator + 1)
+    }
+    if (pins.keySet() != (['release', 'libsystemnnn.so'] as Set) ||
+        !(pins['release'] ==~ /native-arm64-[0-9a-f]{7}-[0-9]+/) ||
+        !(pins['libsystemnnn.so'] ==~ /[0-9a-f]{64}/)) {
+        throw new GradleException('Invalid systemnnn runtime pin')
+    }
+    return pins['libsystemnnn.so']
+}.get()
+
 android {
     namespace 'com.core.engine'
     compileSdk {
@@ -25,6 +47,7 @@ android {
     defaultConfig {
         minSdk 26
         buildConfigField 'String', 'KRKR_RUNTIME_SHA256', "\"${krkrSha}\""
+        buildConfigField 'String', 'SYSTEMNNN_RUNTIME_SHA256', "\"${systemnnnSha}\""
         consumerProguardFiles "consumer-rules.pro"
         externalNativeBuild {
             cmake {
