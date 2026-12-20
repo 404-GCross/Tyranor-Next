@@ -220,6 +220,9 @@ val engineRuntimePackDirectories = bundledEngineRuntimePacks.keys.associateWith 
         "siglus" -> siglusRuntimeDirectory
         "krkrsdl3" -> rootProject.tasks.named<buildlogic.FetchKrkrsdl3Runtime>("fetchKrkrsdl3Runtime")
             .flatMap { it.jniDirectory.dir("arm64-v8a") }
+        "systemnnn" -> rootProject.tasks
+            .named<buildlogic.FetchSystemNnnRuntime>("fetchSystemNnnRuntime")
+            .flatMap { it.jniDirectory.dir("arm64-v8a") }
         else -> providers.provider { engineRuntimeLibraryDir }
     }
 }

@@ -29,3 +29,29 @@
 | 目录隔离 | 检查构建目录 | 仅生成 `build/systemnnn-runtime/arm64-v8a/libsystemnnn.so`；未改动 `build/krkrsdl3-runtime` 或原 Fetch 类 |
 
 未验证项：打包输入与来源校验（P5）、运行时摘要缓存/回退（P6）、旧库移除与设备回归（P7）。
+
+## P5 · 打包输入与来源校验切换
+
+- `app/build.gradle.kts`：`engineRuntimePackDirectories` 增加独立分支
+  `"systemnnn" -> rootProject.tasks.named<buildlogic.FetchSystemNnnRuntime>("fetchSystemNnnRuntime").flatMap { it.jniDirectory.dir("arm64-v8a") }`，保留原 `bundledEngineRuntimePacks`、压缩与 APK 排除规则。
+- `tools/check-systemnnn-runtime.py` 重写：
+  - 严格读取 `gradle/systemnnn.properties`（仅 `release`/`libsystemnnn.so` 两键，拒绝额外/缺失/重复/非法格式）；
+  - 解析 `ffmpeg-source.txt`：必须为 `SIRENA-Core/SystemNNN-Emberfall/tree/<40位提交>`，拒绝 PorisRora 来源；`Emberfall release` 与锁一致且 7 位短提交等于来源 commit 前 7 位；记录的大小和摘要与锁、实际文件一致；
+  - 库路径固定 `build/systemnnn-runtime/arm64-v8a/libsystemnnn.so`，缺文件提示运行 `fetchSystemNnnRuntime`，不再读取或回退旧 `jniLibs`；
+  - 保留 ELF64/小端/AArch64/ET_DYN 检查、186 个 JNI 导出符号检查（`--nm` 可覆盖）、APK 单一 `assets/engine-runtime/systemnnn.zip.xz` 且内层仅 `libsystemnnn.so` 与库字节一致的检查。
+- 许可/来源记录：`ffmpeg-source.txt` 更新为 Release `native-arm64-810a494-3`、完整提交 `810a494b52de5034072fa41afcb49d3c56300a06`、5,999,608 B、SHA-256 `213c610f…2ce6cec0`；`upstream-source.txt` 改为 SIRENA-Core 固定链接（保留 tinyan 参考与 PorisRora 署名）；`ffmpeg-build.sh` 与 Emberfall 构建脚本字节一致（SHA-256 `9a91cf35…`）。历史 PorisRora 记录仅留在 Git 历史用于旧版本回退。
+- CI/发版：`android-ci.yml` 的 `regression-checks` 在检查脚本前同 job 执行 `./gradlew fetchSystemNnnRuntime --no-daemon`；`assemble-debug` 对 Debug 与 Release/R8 的每个 APK 循环执行 `check-systemnnn-runtime.py --apk`（无 APK 即失败）；`android-beta-release.yml` 对每个 release APK 增加同类循环；krkrsdl3 检查未改。
+
+### 验收结果（HEAD 0b08682b + P5 改动）
+
+| 场景 | 结果 |
+| --- | --- |
+| 来源校验 | `python3 tools/check-systemnnn-runtime.py` PASS：Emberfall `810a494…`、release `native-arm64-810a494-3`、5,999,608 B、摘要一致、186 JNI exports |
+| 负向校验 | 缺库（提示 fetch、无旧 jniLibs 回退）、PorisRora 来源、Tag 短提交不符、大小不符、旧 APK 混入旧库均退出 1；恢复后 PASS |
+| 直接打包依赖 | `:app:packageSystemnnnRuntimePack --dry-run` 依次含 `:fetchSystemNnnRuntime` → `verifySystemnnnRuntimePackSources` → `packageSystemnnnRuntimePack`；删除本地缓存库后实际执行该任务自动重新拉取，容器 `systemnnn.zip` 仅含 `libsystemnnn.so` 且 SHA-256 等于锁摘要 |
+| Debug APK | `:app:assembleDebug` 成功（146,704,338 B）；`--apk` 校验 PASS；APK 无 `lib/*/libsystemnnn.so` 副本、恰有一个运行库分包且解压后摘要与锁一致 |
+| Release/R8 APK | `:app:assembleRelease` 成功（116,164,696 B）；`--apk` 校验 PASS；R8 后 DEX 保留 `NativeGame`、`NativeUiPreview`、`MoviePlayback`、`SystemNnnHost`、`PlayerActivity`、`GameResourcePaths.encodeFilename`（`consumer-rules.pro` 保留 `com.tyranor.runtime.systemnnn.**`） |
+| krkrsdl3 回归 | `check-krkrsdl3-runtime.py` 对 Debug/Release APK 均 PASS（`native-arm64-8bd2597-6`） |
+| 宿主契约与单测 | `./gradlew :app:verifyEngineIntegration testDebugUnitTest --no-daemon` 成功 |
+
+未验证项：无旧库的临时检出打包、运行时摘要缓存/回退（P6）、旧库移除与真机全链路回归（P7）。
