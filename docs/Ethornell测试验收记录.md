@@ -1,5 +1,13 @@
 # Ethornell 测试验收记录
 
+## 2026-12-21 · 957c0ee 运行库更新、Sys81:21 UTF-8 兼容修复与真机剧情验收
+
+- 基线更新为 `957c0ee3598bfb794cceabb6de46e218224e7f08`（Weiss-UltimateSavior/ethornell-rs，已同步 `upstream/main` 引用）。在 `ethornell-rs` 上按顺序重放 0001–0003、0006–0012 共 10 份本地补丁：0001–0008、0010 无需修改直接应用；0009 适配上游 `script_api_profile.rs` 新增的 `DispatchEvidence` 测试（既有缓存文件计入后目录项断言为 2）；0011 的 `compact_bp.rs` 段与 0012 的 `native_graph.rs`（Graph90:58）段已被上游 `1cb8996` 等价吸收（BP 帧增长保留复用区、Modern 不等尺寸过渡按原生语义忽略），从补丁中移除；0012 仅保留 mode-1 精灵过渡最小公共范围淡化的 `lib.rs` 段。
+- 首轮构建在联想 TB375FC 真机运行《巧克甜恋3》时，从标题进入路线后报 `status=-6 detail=CJK font unavailable or invalid`（`stop=2 pc=164 group=128 id=95 origin=4`）。诊断库定位为缺失 `U+FFFD` 字形，文本为 UTF-8 中文翻译剧本被按 CP932 解码后的乱码；根因为上游 `f9b1db9` 重写的 `Sys81:21` 对指针参数强制按 CP932 解码，绕过了 0011 记录的 UTF-8 guest 字符串编码。0011 补丁补充 `version_system.rs` 兼容（已记录为 UTF-8 的 guest 字符串保持 UTF-8 转换，其余仍按上游 CP932 语义）及单测 `utf8_guest_strings_survive_legacy_sys81_21_conversion`。
+- 最终剥离库为 27,477,464 字节，SHA-256 `4acb9a6cc97337ffa1c597cea506dcdf8da96096880c5538c01f551a4b1210ed`；来源清单 424 项（`e3b8a630…`，`Cargo.lock` `599df373…`），上游 ABI 头文件与随仓 vendored 副本一致（`7d9358f8…`，ABI v1、15 导出）。`cargo test -p ethornell-vm --locked` 374 passed / 2 ignored；`ethornell-app` 609 passed / 12 ignored；`ethornell-mobile` 8 passed；`ethornell-script` 33 passed / 1 failed（既有 `names_every_opcode_registered_by_the_native_interpreter` 计数不一致）；`tools/ethornell/tests` 80 项通过；`verify_provenance.py --local-static --ndk 28.0.13004108 --host-tag darwin-x86_64` 通过（`inventory_policy=cargo-workspace-build-inputs-v1`、`dirty=true`、`release_ready=false`）。
+- 真机验收：Lenovo TB375FC（HA2DY81R，Android 16 / API 36）安装 1.85 Debug APK（`--local-static --apk` 通过，设备解压 `libethornell.so` 与入库哈希一致）。从游戏库进入《巧克甜恋3》：标题画面→「最初から始める」路线菜单→「みくりアフター」进入剧情，画面正常显示中文「美久栗」「「柚希——！」」，宿主 `:ethornell` 进程持续存活，无 `failed_detail`/FATAL，`savedata/BGIError.txt` 未更新。测试后已把 `savedata` 恢复为测试前备份。
+- 本轮未验证存读档槽位、切后台重入、正常退出与其他样本；静态门禁与主机单测不替代这些验收。
+
 ## 2026-12-16 · 0011–0012 剧情入口与扩展指令（《巧克甜恋3》）
 
 - 基线为 `3ec7ebc4857df482e13d69a988c104c5514f51ee`，按顺序重放 0001–0003、0006–0012。`0011-scenario-entry-and-bcs-extensions.patch` 修复 BCS F7 标签表仅收 `__` 名称导致 `AC3_01mikuri` 主场景符号丢失、接受 1.678 的 `0x400`–`0x40F` 零内联操作数扩展指令避免截断 `setupforgallery`/`setupformusic`/`setupforreplay`、按字符串池自动识别 UTF-8 汉化 BCS（《巧克甜恋3》根目录剧本为 UTF-8，默认 Shift_JIS 解码产生 `U+FFFD` 导致 Android 渲染器缺字报错）、以及 BP 帧增长保留复用区以保留调用方返回的路线名。`0012-transition-bitmap-size-compat.patch` 使 Graph90:58 与 mode-1 精灵过渡接受不等尺寸位图并取最小公共范围。
