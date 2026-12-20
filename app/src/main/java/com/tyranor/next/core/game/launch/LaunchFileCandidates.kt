@@ -48,7 +48,7 @@ internal object LaunchFileCandidates {
 
     /**
      * KRKR 当前入口名：手动 → 常见启动档 → launchTarget → 首个非 bg xp3；
-     * 按 [entries] 原始枚举顺序推导，与 `EngineLauncher.pickKrActivateEntry` 保持一致。
+     * 按 [entries] 原始枚举顺序推导，与 `KirikiriAdapter.pickKrActivateEntry` 保持一致。
      * 返回项可能不在展示候选（如 `startup.tjs` / 子目录手动项）内，由弹窗选择是否预选。
      */
     fun krkrCurrentName(entries: List<LaunchFileEntry>, game: ScanGame): String? {

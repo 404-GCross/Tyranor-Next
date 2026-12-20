@@ -89,6 +89,11 @@ jobs:
       - name: Check graphics resource ownership and provenance
         run: ./gradlew -p buildSrc graphicsResourcesRegression --no-daemon
 
+      - name: Check built-in engine integration catalog and merged manifests
+        run: |
+          ./gradlew -p buildSrc engineIntegrationRegression --no-daemon
+          ./gradlew :app:verifyEngineIntegration --no-daemon
+
       # 硬编码界面文案门禁（三语言键齐平 + Kotlin 与 SystemNNN Java 的 CJK 字面量）：
       # 脚本此前只在本地手动跑，扩展 engine 扫描范围后必须有自动保障
       - name: Check hardcoded UI strings

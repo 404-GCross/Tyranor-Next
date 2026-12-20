@@ -16,7 +16,9 @@ import org.gradle.api.tasks.bundling.Zip
 import org.gradle.api.tasks.bundling.ZipEntryCompression
 import org.gradle.process.ExecOperations
 import buildlogic.CompressXzArchive
+import buildlogic.VerifyEngineIntegration
 import buildlogic.VerifyEngineRuntimePack
+import com.android.build.api.artifact.SingleArtifact
 import java.util.Properties
 import javax.inject.Inject
 
@@ -570,6 +572,35 @@ val compileEthornellTestProbe by tasks.registering(CompileEthornellTestProbe::cl
 androidComponents.beforeVariants(androidComponents.selector().withBuildType("release")) { variant ->
     if (webdavFrameworkProbe) variant.enable = false
 }
+
+// P6 构建期一致性检查：对照 gradle/engine-integration.json、NativeRuntimePack.kt 与
+// bundledEngineRuntimePacks，验证 Debug / Release 合并清单中的内置宿主组件、进程与导出属性。
+val engineIntegrationCatalogFile = rootProject.layout.projectDirectory.file("gradle/engine-integration.json")
+val nativeRuntimePackSourceFile = rootProject.layout.projectDirectory.file(
+    "engine/src/main/java/com/core/nativeplugin/NativeRuntimePack.kt",
+)
+val verifyEngineIntegration by tasks.registering {
+    group = "verification"
+    description = "Verifies built-in engine hosts, processes, roles and runtime packs in debug and release merged manifests."
+}
+androidComponents.onVariants { variant ->
+    val currentVariantName = variant.name
+    val mergedManifest = variant.artifacts.get(SingleArtifact.MERGED_MANIFEST)
+    val verifyVariant = tasks.register<VerifyEngineIntegration>(
+        "verify${currentVariantName.replaceFirstChar { it.uppercase() }}EngineIntegration",
+    ) {
+        group = "verification"
+        description = "Verifies the merged $currentVariantName manifest and runtime pack catalog for built-in engine hosts."
+        manifestFile.set(mergedManifest)
+        variantName.set(currentVariantName)
+        bundledPacks.set(bundledEngineRuntimePacks)
+        nativeRuntimePackSource.set(nativeRuntimePackSourceFile)
+        catalogFile.set(engineIntegrationCatalogFile)
+    }
+    verifyEngineIntegration.configure {
+        dependsOn(verifyVariant)
+    }
+}
 androidComponents.onVariants(androidComponents.selector().withBuildType(ethornellTestBuildType)) { variant ->
     if (!webdavFrameworkProbe) {
         variant.androidTest?.sources?.jniLibs?.addGeneratedSourceDirectory(
@@ -594,6 +625,7 @@ tasks.matching {
 
 tasks.named("check") {
     dependsOn(checkHardcodedUiStrings)
+    dependsOn(verifyEngineIntegration)
 }
 
 kotlin {

@@ -65,6 +65,8 @@ Room schema 变更须提交 `app/schemas/` 并添加显式 `Migration`；仅既�
 | `python tools/check-shelf-book-boundaries.py` | 检查「翻开的书」书页边界与禁止全局跳转约束 |
 | `python tools/check-dialog-actions.py` | 检查应用弹窗按钮区是否使用统一按钮声明 |
 | `./gradlew -p buildSrc graphicsResourcesRegression --no-daemon` | 验证图形资源归属与校验逻辑 |
+| `./gradlew -p buildSrc engineIntegrationRegression --no-daemon` | 验证内置宿主集成目录与校验器的反例回归 |
+| `./gradlew :app:verifyEngineIntegration --no-daemon` | 核对 Debug/Release 合并清单、内置宿主目录与运行库声明 |
 | `./gradlew :engine:jsHarness --no-daemon` | 用本地 Node.js 验证 Web v2 桥；也接入 `:engine:check`（本地/人工门禁） |
 | `./gradlew :engine:jsSaveIdentityHarness --no-daemon` | 用本地 Node.js 验证 MV v1/v2 存档身份判定；也接入 `:engine:check`（本地/人工门禁，与 `jsHarness` 同受 `-PskipJsHarness` 控制） |
 | `./gradlew :engine:jsSteamCompatHarness --no-daemon` | 用本地 Node.js 验证可选的 Steam 客户端兼容层（greenworks 替身、require 别名、Boot 阶段门控与 load 恢复点）；也接入 `:engine:check`（同受 `-PskipJsHarness` 控制） |

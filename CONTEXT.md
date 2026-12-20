@@ -18,6 +18,10 @@ _Avoid_: 游戏类型、格式
 随 App 分发、无需外置安装的引擎运行时（Kirikiroid2 / krkrsdl3、ONScripter、Artemis、Siglus（siglus_rs Rust 运行时）、RealLive / AVG32 / UK2（siglus_rs game_launcher 软渲染运行时）、FVP（rfvp Rust 运行时）、System35（xsystem35）、System4（xsystem4，与 System35 共用 libSDL2x）、SystemNNN、Ethornell / BGI（实验接入，兼容性未验收）、SoftPAL（sena-rs Rust 运行时，实验接入）、CMVS（cmvs-rs Rust 运行时，NativeActivity + loader）、Tyrano 网页壳）。RPG Maker MV/MZ 由内置 Web 运行环境承载。
 _Avoid_: 预制引擎、捆绑引擎
 
+**内置宿主适配器（Builtin Engine Adapter）**:
+`core/engine/builtin` 中描述单个内置引擎启动目标、版本变体、运行库依赖与准备/Intent 构造的注册项，由 `BuiltinEngineRegistry` 登记、`BuiltinLaunchCoordinator.kt` 的 `dispatchBuiltinLaunch` 统一分发；仅覆盖常规内置游戏启动，不涉及专用原生界面/审计入口、外置模块、模拟器或第三方运行时模块。
+_Avoid_: 外置引擎适配器、宿主插件
+
 **引擎运行库包（Runtime Pack）**:
 `NativeRuntimePack` 按引擎家族把大体积预编译库（`libsiglus` / `librfvp` / `libethornell` / `libkrkrsdl3` / IJK 三件套 / System35/4 / `libcmvs_android` / `libsystemnnn` / `libsena`）打成 `assets/engine-runtime/<pack>.zip.xz`，首次启动对应引擎时解压到 `files/engine_runtime/<pack>/` 供宿主按绝对路径 dlopen 的分发单位；`libSDL2_mixer_xs35.so` 不属于运行库包，仍随 APK `lib/`；krkrsdl3 为无 SDL 的单库。
 _Avoid_: 运行时模块、内置引擎、原生插件
