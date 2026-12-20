@@ -2,6 +2,8 @@
 
 ## 未发布
 
+- 内置 SystemNNN（Emberfall）运行库改为按固定版本从 [SIRENA-Core/SystemNNN-Emberfall](https://github.com/SIRENA-Core/SystemNNN-Emberfall) Release 拉取并校验，升级运行库至 0.9.1 单库（`native-arm64-810a494-3`）：`gradle/systemnnn.properties` 锁定 Release 标签与 `libsystemnnn.so` 的 SHA-256，根任务 `fetchSystemNnnRuntime` 下载并校验到 `build/systemnnn-runtime/arm64-v8a/`，旧 `jniLibs` 副本不再参与打包；`tools/check-systemnnn-runtime.py` 复核锁、来源记录与 JNI 导出，Android CI 与 Beta 发版对每个 APK 检查运行库分包。运行时准备阶段按该摘要校验解压缓存，stamp 含摘要，升级或缓存损坏时自动从 APK 重解压；整包升级或回退需同步切换锁文件、来源记录与运行库。
+
 - 内置 RPG Maker 切换宿主时延后旧会话回收，避免因启动准备失败而提前退出游戏。ONS 复用同一次启动的存档目录。构建校验补查共享宿主标签缺失与错配。
 
 - 完成内置宿主接入工程化：19 类内置引擎的常规游戏分发统一使用 `BuiltinEngineRegistry` / `BuiltinEngineAdapter` 声明目标、版本变体、运行库依赖与准备/分发钩子，并由 `BuiltinLaunchCoordinator.kt` 的 `dispatchBuiltinLaunch` / `runBuiltinLaunchAttempt` 统一取消检查、运行库准备、共享 extras、令牌/计时/诊断与分发后回查；旧内置 `when` 路由与临时集合已移除，外置模块、模拟器和第三方运行时链路保持不变。新增[内置引擎宿主接入指南](docs/内置引擎宿主接入指南.md)与测试专用虚拟宿主演练，P4 设备合同测试及部分真实样本（Siglus 启动路径、Kirikiri krkrsdl3 路径）已验收，CMVS 字体缺失按类型化失败记录；SAF 镜像回落与 Kirikiroid134/139 真机样本未覆盖。

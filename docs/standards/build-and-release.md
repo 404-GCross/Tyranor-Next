@@ -20,6 +20,14 @@
 
 Debug 和 Release 共用锁定版本。原生宿主要求 Android 10（API 29）及以上，默认使用 `wgpu`，通过 `EngineOutput` 在 SurfaceControl 子图层呈现；`SoftwareOutput` 支持显式 `software` 或 wgpu 初始化失败时的软件输出。内核 JNI 绑定 `org.tvp.nativehost.NativeEngineActivity` 和 `org.tvp.wgpu.*`，无需 SDL3 或旧的 GLES 图形桥。验证 wgpu 时检查 `Render backend initialized: wgpu` 与 `KR wgpu ready: Vulkan`，回退时检查 `wgpu unavailable before startup, falling back to software` 与 `KR software ready: native`，并确认画面、触摸和前后台恢复。
 
+## SystemNNN 运行库
+
+本地、Android CI 和 Beta 发版共用 `fetchSystemNnnRuntime`。Gradle 按 [gradle/systemnnn.properties](../../gradle/systemnnn.properties) 中的 `release` 标签从 [SystemNNN-Emberfall Release](https://github.com/SIRENA-Core/SystemNNN-Emberfall/releases/tag/native-arm64-810a494-3) 匿名下载 arm64-v8a 单库 `libsystemnnn.so`，并按同一文件锁定的 SHA-256 校验。来源与构建记录见 `engine/src/main/assets/licenses/systemnnn/ffmpeg-source.txt`（固定提交 `810a494…`，`Emberfall release` 与锁一致）和 `upstream-source.txt`。
+
+运行 `./gradlew fetchSystemNnnRuntime` 可提前准备运行库，产物固定到 `build/systemnnn-runtime/arm64-v8a/libsystemnnn.so`。每次执行都按锁校验现有文件，摘要命中时直接复用且无需联网；缺失或损坏时重新下载并校验后替换，`--offline` 直接失败。APK 的 `assets/engine-runtime/systemnnn.zip.xz` 仅包含该单库。启动准备时 `NativeRuntimePack` 按 `BuildConfig.SYSTEMNNN_RUNTIME_SHA256` 复核已解压缓存，stamp 含该摘要，不符或应用升级后自动从 APK 重解压；游戏启动无需下载。
+
+运行 `python3 tools/check-systemnnn-runtime.py` 核对锁、来源记录、库大小、SHA-256、ELF 类型与 JNI 导出；附加 `--apk <apk>` 检查成品不含 `lib/*/libsystemnnn.so`、恰有一个 `assets/engine-runtime/systemnnn.zip.xz` 且内层仅 `libsystemnnn.so`、字节与校验库一致。Android CI 与 Beta 发版分别对每个 Debug、Release APK 执行此检查。升级时核实 Release 的 `runtime.md` 与 `SHA256SUMS`，同步更新锁文件的标签和摘要以及来源/许可记录，并复核 JNI 保留规则；回退时同步切换锁、来源记录与运行库，不能只替换同名库文件。
+
 ## OAuth 配置
 
 `HIKARINAGI_CLIENT_ID` 可由环境、`local.properties` 或 Gradle 属性提供（按此顺序取值）；它配置 OAuth 客户端，不应填写用户 token。
