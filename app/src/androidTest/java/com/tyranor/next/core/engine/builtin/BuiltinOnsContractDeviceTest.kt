@@ -226,7 +226,7 @@ class BuiltinOnsContractDeviceTest {
         val scopedRequest = adapter.buildDispatchIntent(externalContext, game, path, scopedSettings)
         val scopedIntent = requireNotNull(scopedRequest.intent)
         assertEquals(expectedScoped.absolutePath, saveDirArg(scopedIntent))
-        assertFalse("buildIntent must not create the save directory", expectedScoped.exists())
+        assertFalse("dispatch build must not create the save directory", expectedScoped.exists())
         requireNotNull(scopedRequest.afterPresentation).invoke(externalContext)
         assertTrue(expectedScoped.isDirectory)
 
