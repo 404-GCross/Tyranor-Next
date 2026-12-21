@@ -47,6 +47,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class GameDossierDeviceTest {
     private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val keepsFixture =
+        InstrumentationRegistry.getArguments().getString("dossier_ui_fixture") == "true"
     private val root = File(Environment.getExternalStorageDirectory(), "Download/tyn-dossier-test")
 
     @Before
@@ -58,7 +60,7 @@ class GameDossierDeviceTest {
 
     @After
     fun tearDown() {
-        if (context.packageName == "com.tyranor.next.dossiertest") reset()
+        if (context.packageName == "com.tyranor.next.dossiertest" && !keepsFixture) reset()
     }
 
     private fun reset() = runBlocking {
@@ -137,6 +139,23 @@ class GameDossierDeviceTest {
         writeNotes(game.uri, "心得")
         writeSave(game, "saved")
         return game
+    }
+
+    /** 仅在 `-e dossier_ui_fixture true` 时运行，留下一组数据供界面检查：离线、已关联、路径失效与存在冲突的游戏。 */
+    @Test
+    fun seedUiFixture() = runBlocking {
+        assumeTrue(keepsFixture)
+        val old = playedGame("seed/旧目录")
+        remove(old)
+        val broken = playedGame("seed/被移走的游戏").let { it.copy(title = "被移走的游戏", vndbId = "v3") }
+        GameLibraryFacade.updateGames(context) { games -> games.map { if (it.uri == broken.uri) broken else it } }
+        File(broken.uri).deleteRecursively()
+        val live = playedGame("seed/新目录").copy(title = "新位置的游戏", vndbId = "v2", launchFile = "1.txt")
+        GameLibraryFacade.updateGames(context) { games -> games.map { if (it.uri == live.uri) live else it } }
+        writeNotes(live.uri, "新的心得")
+        add(game("seed/另一款游戏"))
+        GameLibraryRepository.awaitPendingWrites()
+        GameLibraryRepository.flushPrefsMirrorForTest(context)
     }
 
     @Test
