@@ -149,10 +149,9 @@ object EngineLauncher {
         EngineType.AGE,
         EngineType.MINORI,
         EngineType.MAJIRO,
-        // YURIS 走外置宿主；CatSystem2 / PC 仍经外置 Winlator（GAL 分组），引擎页条目点击进入引擎专属弹窗
+        // YURIS 走外置宿主；CatSystem2 经外置 Winlator（GAL 分组），引擎页条目点击进入引擎专属弹窗
         EngineType.YURIS,
         EngineType.CATSYSTEM2,
-        EngineType.PC,
         // PSP/Switch 不参与内置/外置 APK 链路，仅用于引擎页「主机系列」展示与外置模拟器跳转
         EngineType.PSP,
         EngineType.NINTENDO_SWITCH,
@@ -392,8 +391,8 @@ object EngineLauncher {
         allowXs4LegacyImport: Boolean,
         onDispatched: () -> Unit,
     ): LaunchResult {
-        // 未知引擎（含第三方运行时模块卸载/禁用后的降级条目）不再落入 Tyrano 宿主兜底；请用户重新扫描。
-        if (game.engine == EngineType.UNKNOWN) return LaunchResult.Failure.EngineUnknown
+        // 旧 PC 条目和未知引擎（含第三方运行时模块卸载/禁用后的降级条目）不再落入 Tyrano 宿主兜底；请用户重新扫描。
+        if (game.engine == EngineType.UNKNOWN || game.engine == EngineType.PC) return LaunchResult.Failure.EngineUnknown
         val diagnostics = LaunchDiagnostics.current()
         if (game.engine == EngineType.ETHORNELL) {
             currentCoroutineContext().ensureActive()
@@ -417,7 +416,7 @@ object EngineLauncher {
             return launchRuntimeModule(context, game, runtimeModule, expectedSaveDirectoryKey, onDispatched)
         }
         // 外置模拟器跳转：PSP / Switch 为 ROM 文件型（不解析目录），
-        // CatSystem2 / 手动添加的 PC 为 Windows 游戏（目录 + 主 exe，经 Winlator 挂载目录）。
+        // CatSystem2 为 Windows 游戏（目录 + 主 exe，经 Winlator 挂载目录）。
         // 已有外置 APK 模块的引擎（含 YU-RIS）优先走原生宿主，不再落入 Winlator。
         ExternalEmulatorRegistry.forEngine(game.engine)
             ?.takeUnless { ExternalEngineModuleRegistry.isExternalEngine(game.engine) }
@@ -1266,9 +1265,9 @@ object EngineLauncher {
     }
 
     /**
-     * Windows 游戏（CatSystem2 / 手动添加的 PC）经外置 Winlator 启动：解析游戏目录真实路径 →
+     * Windows 游戏（CatSystem2）经外置 Winlator 启动：解析游戏目录真实路径 →
      * 解析主 exe（`launchFile` 优先）→ 交给 Winlator 挂载目录（自动空闲盘符）并按相对文件名启动。
-     * 运行参数由 Winlator 管理，主 App 只负责识别与跳转。
+     * 合并全局和单游戏参数后交给 Winlator。
      *
      * YU-RIS 不会到这里：它已有外置 APK 模块，在调用方的
      * `ExternalEngineModuleRegistry.isExternalEngine` 分流处就被排除。
@@ -1463,10 +1462,10 @@ object EngineLauncher {
         val path = resolveGameDirectory(context, game)
         val entries = readLaunchFileEntries(context, game, path)
         return when (game.engine) {
-            // CatSystem2 / 手动添加的 PC 用 Windows exe 候选（过滤干扰项并按可信度排序）；
+            // CatSystem2 用 Windows exe 候选（过滤干扰项并按可信度排序）；
             // CatSystem2 额外接受 .bin（Runtime 可能被改名/改扩展名）并优先 cs2.exe。
             // YU-RIS 不在其列：外置宿主直接吃游戏目录，操作面板已不为它显示「启动文件」。
-            EngineType.CATSYSTEM2, EngineType.PC -> LaunchFileCandidates.windowsOptions(
+            EngineType.CATSYSTEM2 -> LaunchFileCandidates.windowsOptions(
                 entries,
                 launchFileDirName(path, game.title),
                 game.engine,
@@ -1503,7 +1502,7 @@ object EngineLauncher {
         val uri = runCatching { Uri.parse(uriText) }.getOrNull() ?: return emptyList()
         if (!uri.scheme.equals("content", ignoreCase = true)) return emptyList()
         return runCatching {
-            // 扫描保存的是树内子文档 URI；纯树 URI（如手动添加 PC 的目录授权）退回树根文档 id
+            // 扫描保存的是树内子文档 URI；纯树 URI 退回树根文档 id
             val documentId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
                 ?: DocumentsContract.getTreeDocumentId(uri)
             val childrenUri = if (DocumentsContract.isTreeUri(uri)) {

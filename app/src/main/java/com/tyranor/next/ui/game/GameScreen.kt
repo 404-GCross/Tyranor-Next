@@ -449,7 +449,7 @@ private fun GameLibraryContent(
     isActive: Boolean,
     shelfBook: ShelfBookStage,
 ) {
-    // 「添加游戏」分支流程：null=关闭；CHOICE=分支弹窗，PC/ANDROID=对应二级添加弹窗
+    // 「添加游戏」分支流程：null=关闭；CHOICE=分支弹窗，ANDROID=安卓游戏添加弹窗
     var addGameStep by rememberSaveable { mutableStateOf<AddGameStep?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     // 动效：扫描 / 刮削在忙时再点 → 图标抖一下并登记补扫（只改绘制图层）
@@ -763,13 +763,7 @@ private fun GameLibraryContent(
             onDismiss = { addGameStep = null },
             // 扫描添加直接走目录选择（SAF），无需二级弹窗：先关本弹窗再启动选择器
             onAddFolder = { addGameStep = null; dirPickerLaunch() },
-            onAddPc = { addGameStep = AddGameStep.PC },
             onAddAndroid = { addGameStep = AddGameStep.ANDROID },
-        )
-
-        AddGameStep.PC -> PcGameAddDialog(
-            onDismiss = { addGameStep = null },
-            onAdd = onAddManualGame,
         )
 
         AddGameStep.ANDROID -> AndroidGameAddDialog(
@@ -927,7 +921,7 @@ private fun EmptyGameLibrary(
 }
 
 /** 「添加游戏」流程弹窗步骤（游戏页顶栏入口 → 分支 → 二级添加弹窗）。 */
-private enum class AddGameStep { CHOICE, PC, ANDROID }
+private enum class AddGameStep { CHOICE, ANDROID }
 
 /** 游戏页内容区的状态类别（仅用于状态切换动画）。 */
 private enum class LibraryPane { Loading, Empty, NoMatch, Content }
@@ -1491,7 +1485,7 @@ internal fun GameActions(
     val launchFileTitle = stringResource(R.string.game_launch_file)
     val launchFileAutoSummary = stringResource(R.string.game_launch_file_auto_summary)
     val launchTint = MaterialTheme.colorScheme.primary
-    // KRKR 与仍经 Winlator 的引擎（CatSystem2 / PC）支持启动文件切换；
+    // KRKR、System4 和 CatSystem2支持启动文件切换；
     // YU-RIS 已由外置宿主直接吃游戏目录，启动文件对它没有意义。
     val launchFileRow = if (
         game.engine == EngineType.KIRIKIRI || game.engine == EngineType.XSYS4 ||
@@ -1635,7 +1629,7 @@ internal fun GameActions(
         }
         if ((game.engine == EngineType.RUNTIME_MODULE && runtimeModule?.enabled == true &&
                 (runtimeModule.settings?.items?.isNotEmpty() == true || runtimeModule.fileImports.isNotEmpty())) ||
-            (game.engine != EngineType.RUNTIME_MODULE && game.engine != EngineType.UNKNOWN)
+            (game.engine != EngineType.RUNTIME_MODULE && game.engine != EngineType.UNKNOWN && game.engine != EngineType.PC)
         ) {
             add(
                 GameActionItem(
@@ -2486,7 +2480,7 @@ private fun coverSourcePickerSummary(source: String, enabled: Boolean, needsHika
     else -> stringResource(R.string.game_cover_source_generic_summary)
 }
 
-/** 选择游戏启动入口文件：KRKR 为目录内 xp3 / exe，PC 为 exe，CatSystem2 为 exe / bin。 */
+/** 选择游戏启动入口文件：KRKR 为目录内 xp3 / exe，CatSystem2 为 exe / bin。 */
 @Composable
 private fun LaunchFileDialog(
     game: ScanGame,

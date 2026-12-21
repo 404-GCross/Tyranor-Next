@@ -529,7 +529,7 @@
     <string name="engine_settings_winlator_box64_preset_title">Box64 preset</string>
     <string name="engine_settings_winlator_save_title">Write to container config</string>
     <string name="engine_settings_winlator_save_summary">Persist these parameters into the Winlator container config (save=true) instead of this session only</string>
-    <string name="engine_settings_winlator_note">Applies only to games launched through external Winlator (CatSystem2 / manually added PC games). The parameters are sent when jumping; empty items follow the container config. Explicit WineD3D + OpenGL/GDI presets replace the entire WineD3D config; other sub-options use defaults. Enabling Write to container config also persists the preset.</string>
+    <string name="engine_settings_winlator_note">Applies only to games launched through external Winlator (CatSystem2). The parameters are sent when jumping; empty items follow the container config. Explicit WineD3D + OpenGL/GDI presets replace the entire WineD3D config; other sub-options use defaults. Enabling Write to container config also persists the preset.</string>
     <string name="engine_settings_scoped_save_dir">Isolated save directory</string>
     <string name="engine_settings_skip_startup_dialogs">Block game launch pop-ups</string>
     <string name="engine_settings_skip_startup_dialogs_summary">Block repeated pop-ups before each game launch and enter the game directly</string>
@@ -1353,16 +1353,8 @@
     <string name="game_add_content_description">Add game</string>
     <string name="game_add_dialog_title">Add game</string>
     <string name="game_add_folder_summary">Supported engine games: automatically detected and added</string>
-    <string name="game_add_pc">Add PC game</string>
-    <string name="game_add_pc_summary">Other PC games: launch with an exe</string>
     <string name="game_add_android">Add Android game</string>
     <string name="game_add_android_summary">Installed Android games: add and launch directly</string>
-    <string name="pc_add_dialog_title">Add PC game</string>
-    <string name="pc_add_pick_directory">Choose game folder</string>
-    <string name="pc_add_directory_empty">No folder selected</string>
-    <string name="pc_add_exe_label">Executable</string>
-    <string name="pc_add_exe_empty">No runnable .exe found in this folder</string>
-    <string name="pc_add_duplicate">This folder is already in the library</string>
     <string name="android_add_dialog_title">Add Android game</string>
     <string name="android_add_empty">No apps available to add</string>
     <string name="android_add_load_failed">Failed to load the app list, please retry</string>
@@ -1811,7 +1803,7 @@
     <string name="onboarding_coach_games_folder_title">Start by adding a folder</string>
     <string name="onboarding_coach_games_folder_body">On first use, tap Add folder to add a game directory and automatically scan for supported games.</string>
     <string name="onboarding_coach_games_title">Ways to add games</string>
-    <string name="onboarding_coach_games_body">The top plus dialog can add a folder and scan it, or add a PC game with an exe / an installed Android app manually. For supported engine games, prefer Add folder.</string>
+    <string name="onboarding_coach_games_body">Tap + at the top to scan a folder for supported games or add an installed Android app.</string>
     <string name="onboarding_coach_games_search_title">Find a game</string>
     <string name="onboarding_coach_games_search_body">Use search to filter the games in your library by name.</string>
     <string name="onboarding_coach_games_filter_title">Filters, sort and layout</string>

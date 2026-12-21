@@ -368,7 +368,6 @@ Column(fillMaxSize)                                // 页面根
 | --- | --- | --- |
 | Winlator / Web 端口等文本值弹窗（全局） | `ui/settings/SettingsScreen.kt` | `DialogActionButton` + 输入区包 `NoIndication` |
 | 单游戏覆盖文本弹窗（Winlator 容器、Web 端口等） | `ui/settings/PerGameSettingsScreen.kt`（`OverrideText`） | `DialogActionButton` + 输入区包 `NoIndication` |
-| 添加 PC 游戏弹窗 | `ui/game/PcGameAddDialog.kt` | `DialogActionButton` + 行内 `indication = null` |
 
 ### 3. 页内按钮（同一意图，非弹窗）
 

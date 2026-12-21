@@ -107,7 +107,7 @@ object EngineSettingsStore {
     const val KEY_XSYS4_JOYPAD = "xsys4_joypad"
     const val KEY_XSYS4_MSGSKIP_DELAY = "xsys4_msgskip_delay"
 
-    // Winlator 外置启动（YU-RIS / CatSystem2 / PC 经 Winlator 跳转时的下发参数）
+    // Winlator 外置启动（CatSystem2 经 Winlator 跳转时的下发参数）
     const val KEY_WINLATOR_CONTAINER_ID = "winlator_container_id"
     const val KEY_WINLATOR_CONTAINER_NAME = "winlator_container_name"
     const val KEY_WINLATOR_GRAPHICS_DRIVER = "winlator_graphics_driver"
@@ -1171,7 +1171,7 @@ object EngineSettingsStore {
     // ---------- Winlator 外置启动 ----------
 
     /**
-     * Winlator 外置启动下发参数（YU-RIS / CatSystem2 / PC 共用）。
+     * Winlator 外置启动下发参数（CatSystem2）。
      * 空串/0/false 表示不下发对应 extra，交由 Winlator 按容器配置与回退链处理。
      */
     data class Winlator(

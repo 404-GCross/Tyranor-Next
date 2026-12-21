@@ -2,6 +2,8 @@
 
 ## 未发布
 
+- 移除手动指定 EXE 添加电脑游戏的入口和引擎页的 PC 卡片。Winlator 仅用于扫描入库的 CatSystem2 游戏。旧 PC 记录保留，请通过「添加文件夹」重新扫描。
+
 - KRKR 默认使用 krkrwgpu3，已有自动设置也优先使用该内核。API 28 及以下继续使用 Kirikiroid2。两种内核共用按游戏区分的独立存档，首次访问时复制旧存档并保留原件。krkrwgpu3 接入 SD 卡 SAF 镜像，沿用原有镜像存档。
 
 - 内置 SystemNNN（Emberfall）运行库改为按固定版本从 [SIRENA-Core/SystemNNN-Emberfall](https://github.com/SIRENA-Core/SystemNNN-Emberfall) Release 拉取并校验，升级运行库至 0.9.1 单库（`native-arm64-810a494-3`）：`gradle/systemnnn.properties` 锁定 Release 标签与 `libsystemnnn.so` 的 SHA-256，根任务 `fetchSystemNnnRuntime` 下载并校验到 `build/systemnnn-runtime/arm64-v8a/`，旧 `jniLibs` 副本不再参与打包；`tools/check-systemnnn-runtime.py` 复核锁、来源记录与 JNI 导出，Android CI 与 Beta 发版对每个 APK 检查运行库分包。运行时准备阶段按该摘要校验解压缓存，stamp 含摘要，升级或缓存损坏时自动从 APK 重解压；整包升级或回退需同步切换锁文件、来源记录与运行库。

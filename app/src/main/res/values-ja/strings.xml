@@ -529,7 +529,7 @@
     <string name="engine_settings_winlator_box64_preset_title">Box64 プリセット</string>
     <string name="engine_settings_winlator_save_title">コンテナ設定に書き込む</string>
     <string name="engine_settings_winlator_save_summary">今回のパラメータを Winlator のコンテナ設定に書き込み（save=true）、恒久的に適用します</string>
-    <string name="engine_settings_winlator_note">外部 Winlator で起動するゲーム（CatSystem2 / 手動追加の PC）にのみ適用されます。パラメータはジャンプ時に送信され、空欄の項目はコンテナ設定に従います。 WineD3D + OpenGL/GDI を明示的に選ぶと WineD3D 設定全体が置き換わり、他の詳細項目は既定値になります。「コンテナ設定に書き込む」が有効なら、このプリセットも保存されます。</string>
+    <string name="engine_settings_winlator_note">外部 Winlator で起動するゲーム（CatSystem2）にのみ適用されます。パラメータはジャンプ時に送信され、空欄の項目はコンテナ設定に従います。 WineD3D + OpenGL/GDI を明示的に選ぶと WineD3D 設定全体が置き換わり、他の詳細項目は既定値になります。「コンテナ設定に書き込む」が有効なら、このプリセットも保存されます。</string>
     <string name="engine_settings_scoped_save_dir">個別セーブフォルダ</string>
     <string name="engine_settings_skip_startup_dialogs">ゲーム起動時のポップアップを非表示</string>
     <string name="engine_settings_skip_startup_dialogs_summary">ゲームを起動するたびに表示される重複ポップアップを非表示にして、すぐにゲームを開始します</string>
@@ -1353,16 +1353,8 @@
     <string name="game_add_content_description">ゲームを追加</string>
     <string name="game_add_dialog_title">ゲームを追加</string>
     <string name="game_add_folder_summary">対応エンジンのゲーム：自動認識して登録</string>
-    <string name="game_add_pc">PC ゲームを追加</string>
-    <string name="game_add_pc_summary">その他の PC ゲーム：exe を指定して起動</string>
     <string name="game_add_android">Android ゲームを追加</string>
     <string name="game_add_android_summary">インストール済み Android ゲーム：追加して起動</string>
-    <string name="pc_add_dialog_title">PC ゲームを追加</string>
-    <string name="pc_add_pick_directory">ゲームフォルダーを選択</string>
-    <string name="pc_add_directory_empty">フォルダー未選択</string>
-    <string name="pc_add_exe_label">起動プログラム</string>
-    <string name="pc_add_exe_empty">起動可能な .exe が見つかりません</string>
-    <string name="pc_add_duplicate">このフォルダーは既に追加済みです</string>
     <string name="android_add_dialog_title">Android ゲームを追加</string>
     <string name="android_add_empty">追加できるアプリがありません</string>
     <string name="android_add_load_failed">アプリ一覧の読み込みに失敗しました。もう一度お試しください</string>
@@ -1811,7 +1803,7 @@
     <string name="onboarding_coach_games_folder_title">まずフォルダーを追加</string>
     <string name="onboarding_coach_games_folder_body">初めて使うときは「フォルダーを追加」でゲームフォルダーを追加すると、対応ゲームを自動スキャンします。</string>
     <string name="onboarding_coach_games_title">ゲーム追加の入口</string>
-    <string name="onboarding_coach_games_body">上部のプラスではフォルダを追加してスキャンでき、exe を指定した PC ゲームやインストール済み Android アプリの手動追加も行えます。対応エンジンのゲームは「フォルダを追加」でのスキャンを推奨します。</string>
+    <string name="onboarding_coach_games_body">上部の＋からフォルダをスキャンして対応ゲームを登録するか、インストール済みの Android アプリを追加できます。</string>
     <string name="onboarding_coach_games_search_title">ゲームを探す</string>
     <string name="onboarding_coach_games_search_body">検索欄でライブラリ内のゲームを名前から絞り込めます。</string>
     <string name="onboarding_coach_games_filter_title">絞り込み・並び替え・レイアウト</string>

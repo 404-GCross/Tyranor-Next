@@ -573,7 +573,7 @@ data class ResolvedEngineSettings(
     val easyRpg: EngineSettingsStore.EasyRpg = EngineSettingsStore.EasyRpg(),
     /** YU-RIS 外置宿主生效配置（三级合并结果，启动时经 settings extra 下发）。 */
     val yuris: EngineSettingsStore.Yuris = EngineSettingsStore.Yuris(),
-    /** Winlator 外置启动下发参数（三级合并结果；跳转 CatSystem2 / PC 时消费）。 */
+    /** Winlator 外置启动下发参数（三级合并结果；跳转 CatSystem2 时消费）。 */
     val winlator: EngineSettingsStore.Winlator,
     val systemNnnFullscreen: Boolean = SystemNnnHost.DEFAULT_FULLSCREEN,
     val systemNnnReadingSize: Int = SystemNnnHost.DEFAULT_READING_SIZE,

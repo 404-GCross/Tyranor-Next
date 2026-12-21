@@ -70,7 +70,7 @@ internal object LaunchFileCandidates {
         }?.name
     }
 
-    /** Windows（PC / CatSystem2）「启动文件」弹窗数据：候选名（排序规则见 [YurisLaunchFiles.candidatesOf]）+ 当前入口名。 */
+    /** CatSystem2 「启动文件」弹窗数据：候选名（排序规则见 [YurisLaunchFiles.candidatesOf]）+ 当前入口名。 */
     fun windowsOptions(
         entries: List<LaunchFileEntry>,
         dirName: String,
@@ -85,7 +85,7 @@ internal object LaunchFileCandidates {
     }
 
     /**
-     * Windows（PC / CatSystem2）当前入口名：手动（可含子目录）优先，其次自动首选项。
+     * CatSystem2 当前入口名：手动（可含子目录）优先，其次自动首选项。
      * 子目录手动项不在根目录候选内，原样返回（弹窗不预选）。
      */
     fun windowsCurrentName(

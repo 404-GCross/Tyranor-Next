@@ -29,7 +29,7 @@
 - [Ethornell / BGI 宿主重构计划方案](Ethornell-BGI-宿主重构计划方案.md)
 - [FVPEngine（rfvp）内置引擎接入方案](FVP引擎接入方案.md)
 - [FVP 自定义字体（用户更换字体）接入方案](FVP自定义字体接入方案.md)
-- [PC 游戏类型接入方案（手动添加 + 外置 Winlator 启动）](PC游戏类型接入方案.md)
+- [PC 游戏类型接入方案（历史，手动添加已移除）](PC游戏类型接入方案.md)
 - [SiglusEngine（siglus_rs）内置引擎接入方案](Siglus引擎接入方案.md)
 - [SoftPAL（sena-rs）引擎接入方案](SoftPAL-sena-rs引擎接入方案.md)
 - [System3.x（xsystem35-sdl2）内置引擎接入方案](System35-xsystem35-引擎接入方案.md)

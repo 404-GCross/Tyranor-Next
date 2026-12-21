@@ -73,14 +73,13 @@ class EngineSettingsKindGraphicsTest {
             }
         }
         // 至少确认那几个已知无设置入口的引擎确实落在这个分支里，防止判据被改成恒真。
-        // （`PC` 有设置入口 —— WINLATOR —— 只是没有滤镜族，不在此列。）
-        for (engine in listOf(EngineType.UNKNOWN, EngineType.ANDROID_APP,
+        for (engine in listOf(EngineType.UNKNOWN, EngineType.ANDROID_APP, EngineType.PC,
                 EngineType.NINTENDO_SWITCH, EngineType.RUNTIME_MODULE)) {
             assertNull("$engine must remain familyless", engineSettingsKindOf(engine))
             assertNull("$engine must remain familyless", engine.graphicsFamily())
         }
         // 有设置入口但确实没有滤镜族的引擎：它们不进 familyless 计数，但族必须为空。
-        for (engine in listOf(EngineType.PC, EngineType.TYRANO, EngineType.RENPY)) {
+        for (engine in listOf(EngineType.CATSYSTEM2, EngineType.TYRANO, EngineType.RENPY)) {
             assertNotNull("$engine keeps a settings entry", engineSettingsKindOf(engine))
             assertNull("$engine has no graphics family", engine.graphicsFamily())
         }

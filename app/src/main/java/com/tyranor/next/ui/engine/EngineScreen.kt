@@ -197,7 +197,7 @@ fun EngineScreen(
     }
     var ppssppVersion by remember { mutableStateOf(EngineSettingsStore.getPpssppVersion(context)) }
     var moduleDialogEngine by rememberSaveable { mutableStateOf<EngineType?>(null) }
-    // YU-RIS 等「引擎专属外置运行时」弹窗：只列该引擎的目标（如 Winlator），标题与内置版本弹窗同构
+    // CatSystem2 等「引擎专属外置运行时」弹窗：只列该引擎的目标（如 Winlator），标题与内置版本弹窗同构
     var emulatorDialogEngine by rememberSaveable { mutableStateOf<EngineType?>(null) }
     // 每次呼出弹窗都换一个编号。弹窗退场期间窗口已放行触摸，此时再点引擎会写入新的目标，
     // 随后上一个弹窗退场结束才交付关闭回调：若回调无条件清空状态，新弹窗刚呼出就被吞掉（单点概率呼不出）。
@@ -437,7 +437,7 @@ fun EngineScreen(
                     showIcon = showEngineCardIcon,
                     onClick = {
                         when {
-                            // 外置 APK 模块优先：YU-RIS 同时登记了 Winlator，但原生宿主才是当前启动路径
+                            // 外置 APK 模块优先：YU-RIS 等由专属宿主承载
                             module != null -> {
                                 moduleDialogEngine = engine
                                 moduleDialogSeq++
@@ -1154,7 +1154,7 @@ private fun engineTabOf(engine: EngineType): EngineTab = when (engine) {
     EngineType.ETHORNELL, EngineType.CMVS, EngineType.SYSTEMNNN,
     EngineType.SOFTPAL,
     EngineType.RENPY, EngineType.YURIS, EngineType.CATSYSTEM2, EngineType.IMPACTO, EngineType.SHIINARIO, EngineType.AGE, EngineType.MINORI, EngineType.MAJIRO -> EngineTab.GAL
-    // PC（手动添加，经 Winlator 运行）与主机模拟器同属「主机」分类
+    // PC 仅保留旧记录的分类，不再列入引擎页
     EngineType.PSP, EngineType.NINTENDO_SWITCH, EngineType.PC,
     EngineType.GODOT3, EngineType.GODOT4 -> EngineTab.CONSOLE
     // 手动添加的安卓应用不进入引擎页（supportedEngines 未收录），此处仅为 when 完备性

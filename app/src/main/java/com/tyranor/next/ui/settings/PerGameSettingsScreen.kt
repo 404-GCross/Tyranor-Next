@@ -2418,7 +2418,8 @@ private fun PerGameSettingsView(
                             ) { yurisOverride = yuris.copy(debugLog = it) }
                         }
                     }
-                    EngineType.PC, EngineType.CATSYSTEM2 -> item {
+                    EngineType.PC -> Unit // 旧版手动添加记录没有可用的外置启动设置。
+                    EngineType.CATSYSTEM2 -> item {
                         SectionCard(game.engine.displayName) {
                             Text(
                                 stringResource(R.string.engine_settings_pc_hint),
@@ -2982,7 +2983,7 @@ private fun OverrideFontPreference(
     }
 }
 
-/** 经外置 Winlator 启动的引擎（CatSystem2 / 手动添加的 PC）：展示 Winlator 覆盖卡片。 */
+/** 经外置 Winlator 启动的引擎（CatSystem2）：展示 Winlator 覆盖卡片。 */
 private val WINLATOR_LAUNCH_ENGINES: Set<EngineType> = EngineType.entries
     .filter {
         ExternalEmulatorRegistry.forEngine(it)?.launchStyle == EmulatorLaunchStyle.WINLATOR_EXTERNAL &&
