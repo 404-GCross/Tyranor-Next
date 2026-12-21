@@ -144,7 +144,7 @@
 - 组件统一圆角由应用设置「应用圆角调整」控制（**5–50dp，十档：5/10/15/20/25/30/35/40/45/50，默认 15dp**），默认外观、复古玻璃、白雾玻璃、流光玻璃与游戏画框共用该值；弹窗、抽屉、按钮、导航、标签栏等其它圆角组件统一引用 `theme/AppShapes.kt`：
   `AppComponentShape`、Miuix 组件用 `AppComponentCornerRadius`、
   抽屉顶部用 `AppSheetTopShape`；禁止再散落圆角字面量。外观风格不得自带圆角默认值或按风格覆盖该设置。
-  **例外（游戏画框页面条目直角）**：页面内条目 / 卡片（MiuixCard 设置卡、`AppNavItem`、入口卡、游戏卡片、各页面卡片等）统一使用
+  **例外（游戏画框页面条目直角）**：页面内条目 / 卡片（MiuixCard 设置卡、`AppSectionCard` 分组卡、`AppNavItem`、入口卡、游戏卡片、各页面卡片等）统一使用
   `AppItemShape`（Miuix 用 `AppItemCornerRadius`）——游戏画框外观下为直角（`RectangleShape` / 0dp），
   其余外观下等于 `AppComponentShape` / `AppComponentCornerRadius`；弹窗、抽屉、按钮、导航、标签栏等其它组件不得援引。
 - 游戏页的瀑布、网格和封面流卡片经 `AppShapes.kt` 的 `gameCardShape` 取值，裁切与玻璃描边共用该形状。「游戏卡片单独圆角」默认关闭，跟随应用圆角；开启后使用保存的独立值。

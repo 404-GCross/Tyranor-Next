@@ -362,7 +362,7 @@ _Avoid_: 乳白玻璃（旧显示名）、Milk glass（旧英文名）
 _Avoid_: 流光、玻光（单独出现时指本档）
 
 **游戏画框（Game Frame）**:
-外观风格第五档（持久化值 `game_frame`）：以 `drawable-nodpi/bg_game_frame.jpg` 为白雾化淡灰场景底图，叠加顶部深蓝灰画框带、左上深蓝灰楔形、全屏细颗粒与轻暗角（`GameFramePageBackgroundLayer`，静态无动画）；页面条目为近白纸面（`FrameSurface`，约 95%）+ 深蓝灰油墨（`FrameText`），`glassBorder` 为相框描边（纸白外框 + 内细缝 + 四角深蓝灰切角缺口）；顶栏前景色用 `TopBarContentColor`（画框带上的近白），内容区页面级文字用 `PageTextColor`（深蓝灰）；弹窗/抽屉/侧栏面板用与页面同源的场景底图作样式背景（`GameFramePanelBackground`，12% 白纱 + 细颗粒，不画顶部画框带），弹窗面板四周不加相框描边（`dialogPanelBorder()` 原样返回），面板内条目用 `DialogItemSurface`（`FrameSurface` 纸白相框卡）；页面内条目/卡片改为直角（`AppItemShape` / `AppItemCornerRadius`），弹窗、抽屉、按钮、导航、标签栏等其它组件仍取统一应用圆角；页面背景（场景底图与自定义背景图）带轻微缓慢晃动（`GameFrameSwayLayer`，约 30fps 绘制阶段更新图层变换，系统关闭动画时静止；画框叠层与弹窗/抽屉面板静止）；固定浅色内容、禁用深浅色切换。
+外观风格第五档（持久化值 `game_frame`）：以 `drawable-nodpi/bg_game_frame.jpg` 为白雾化淡灰场景底图，叠加顶部深蓝灰画框带、左上深蓝灰楔形、全屏细颗粒与轻暗角（`GameFramePageBackgroundLayer`，静态无动画）；页面条目为近白纸面（`FrameSurface`，约 95%）+ 深蓝灰油墨（`FrameText`），`glassBorder` 为相框描边（纸白外框 + 内细缝 + 四角深蓝灰切角缺口）；顶栏前景色用 `TopBarContentColor`（画框带上的近白），内容区页面级文字用 `PageTextColor`（深蓝灰）；弹窗/抽屉/侧栏面板用与页面同源的场景底图作样式背景（`GameFramePanelBackground`，12% 白纱 + 细颗粒，不画顶部画框带），弹窗面板四周不加相框描边（`dialogPanelBorder()` 原样返回），面板内条目用 `DialogItemSurface`（`FrameSurface` 纸白相框卡）；页面内条目/卡片（含二级页的 `AppSectionCard` 分组卡）改为直角（`AppItemShape` / `AppItemCornerRadius`），弹窗、抽屉、按钮、导航、标签栏等其它组件仍取统一应用圆角；页面背景（场景底图与自定义背景图）带轻微缓慢晃动（`GameFrameSwayLayer`，约 30fps 绘制阶段更新图层变换，系统关闭动画时静止；画框叠层与弹窗/抽屉面板静止）；固定浅色内容、禁用深浅色切换。
 _Avoid_: 画框主题、游戏边框（单独出现时指本档）
 
 **工具页（Tools Page）**:
