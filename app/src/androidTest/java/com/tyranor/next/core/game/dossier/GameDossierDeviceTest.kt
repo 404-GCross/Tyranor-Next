@@ -1,0 +1,380 @@
+package com.tyranor.next.core.game.dossier
+
+import android.content.Context
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.core.engine.EnginePrefs
+import com.tyranor.next.core.cover.persistentCoverDir
+import com.tyranor.next.core.engine.EngineType
+import com.tyranor.next.core.game.cleanupDeletedGame
+import com.tyranor.next.core.game.model.ScanGame
+import com.tyranor.next.core.game.notes.GameNotesStore
+import com.tyranor.next.core.game.playtime.GamePlaytimeDatabase
+import com.tyranor.next.core.game.playtime.GamePlaytimeRepository
+import com.tyranor.next.core.game.playtime.PlaytimeDayEntity
+import com.tyranor.next.core.game.playtime.PlaytimeRecordEntity
+import com.tyranor.next.core.game.save.GameSaveManager
+import com.tyranor.next.core.game.storage.GameEntity
+import com.tyranor.next.core.game.storage.GameLibraryDatabase
+import com.tyranor.next.core.game.storage.GameLibraryFacade
+import com.tyranor.next.core.game.storage.GameLibraryRepository
+import com.tyranor.next.core.settings.AppStorageNames
+import com.tyranor.next.core.settings.PerGameSettingsStore
+import java.io.File
+import java.util.zip.ZipFile
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * 游戏档案端到端回归：真实 Room、SharedPreferences 与文件系统。会清空应用数据库和档案目录，
+ * 只在隔离包 `com.tyranor.next.dossiertest` 中运行，并需要「所有文件访问」。
+ */
+@RunWith(AndroidJUnit4::class)
+class GameDossierDeviceTest {
+    private val context: Context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val root = File(Environment.getExternalStorageDirectory(), "Download/tyn-dossier-test")
+
+    @Before
+    fun setUp() {
+        assumeTrue(context.packageName == "com.tyranor.next.dossiertest")
+        assumeTrue(Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager())
+        reset()
+    }
+
+    @After
+    fun tearDown() {
+        if (context.packageName == "com.tyranor.next.dossiertest") reset()
+    }
+
+    private fun reset() = runBlocking {
+        GameLibraryRepository.cancelPendingMirrorAndAwaitWritesForTest()
+        GameLibraryDatabase.get(context).openHelper.writableDatabase.run {
+            for (table in listOf("quick_launch", "games", "scan_roots", "game_overrides", "game_dossiers")) execSQL("DELETE FROM $table")
+        }
+        GamePlaytimeRepository.totals(context).keys.forEach { GamePlaytimeRepository.delete(context, it) }
+        GameNotesStore.savedKeys(context).forEach { GameNotesStore.delete(context, it) }
+        context.getSharedPreferences(EnginePrefs.GAME_OVERRIDES_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences(AppStorageNames.GAME_SCANNER_PREFS, Context.MODE_PRIVATE).edit().clear()
+            .putBoolean("storage_migration_v1_done", true).commit()
+        GameLibraryFacade.resetCachesForTest()
+        for (base in listOfNotNull(context.filesDir, context.getExternalFilesDir(null))) {
+            File(base, DossierSaveVault.ROOT).deleteRecursively()
+            File(base, "save").deleteRecursively()
+        }
+        root.deleteRecursively()
+        Unit
+    }
+
+    private fun game(name: String, engine: EngineType = EngineType.ONS): ScanGame {
+        val directory = File(root, name).apply { mkdirs() }
+        File(directory, "arc.nsa").writeText("game-data")
+        return ScanGame(name.substringAfterLast('/'), directory.absolutePath, engine, "arc.nsa")
+    }
+
+    private suspend fun add(vararg games: ScanGame) {
+        GameLibraryFacade.registerGames(context) { it + games }
+        GameLibraryRepository.awaitPendingWrites()
+    }
+
+    private suspend fun remove(game: ScanGame) {
+        GameLibraryFacade.removeGame(context, game.uri)
+        cleanupDeletedGame(context, game)
+    }
+
+    private suspend fun play(key: String, id: String, millis: Long) {
+        val database = GamePlaytimeDatabase.get(context)
+        database.records().upsert(listOf(PlaytimeRecordEntity(id, "s-$id", key, millis, 1_000L, 1_000L, 1_000L + millis)))
+        database.days().upsert(listOf(PlaytimeDayEntity(id, key, 1L, millis)))
+    }
+
+    private suspend fun writeNotes(uri: String, text: String) {
+        GameNotesStore.submitText(context, uri, text)
+        GameNotesStore.current(context, uri)
+    }
+
+    private fun saves(game: ScanGame) = checkNotNull(GameSaveManager(context).appManagedSaveDirectory(game))
+
+    private fun writeSave(game: ScanGame, text: String) =
+        File(saves(game), "save1.dat").apply { parentFile!!.mkdirs(); writeText(text) }
+
+    private suspend fun linkedTo(uri: String) = GameDossiers.list(context).single { it.linked && it.game.uri == uri }
+
+    private fun current(uri: String) = GameLibraryFacade.loadGames(context).single { it.uri == uri }
+
+    private fun <T> DossierResult<T>.value(): T = when (this) {
+        is DossierResult.Success -> value
+        is DossierResult.Failure -> throw AssertionError("unexpected $error")
+    }
+
+    private fun DossierResult<*>.error() = (this as DossierResult.Failure).error
+
+    /** 一款积累了全部应用管理数据的游戏。 */
+    private suspend fun playedGame(name: String): ScanGame {
+        val cover = File(persistentCoverDir(context).apply { mkdirs() }, "dossier-$name.jpg".replace('/', '_'))
+            .apply { writeText("cover") }
+        val game = game(name).copy(
+            title = "自定义名称", coverUri = Uri.fromFile(cover).toString(), coverSource = "custom", vndbId = "v1",
+            launchFile = "0.txt", openTime = 5_000L,
+        )
+        add(game)
+        play(game.uri, "r-$name", 60_000L)
+        PerGameSettingsStore.setStr(context, game.uri, PerGameSettingsStore.F_DEFAULT_FONT, "font-a")
+        writeNotes(game.uri, "心得")
+        writeSave(game, "saved")
+        return game
+    }
+
+    @Test
+    fun upgradedLibraryGetsStableIdsAndRecoversOrphanedPlaytime() = runBlocking {
+        val existing = game("existing")
+        // 模拟从 v6 升级：库里有游戏，档案表为空；另有一款早已移除的游戏留下了时长。
+        GameLibraryDatabase.get(context).gameLibraryDao().upsertGames(listOf(GameEntity.from(existing, 1L, 1L)))
+        play("/storage/emulated/0/games/早已移除", "orphan", 30_000L)
+        GameLibraryRepository.resetMigrationForTest(false)
+        GameLibraryFacade.resetCachesForTest()
+        GameLibraryRepository.ensureMigrated(context)
+        GameDossiers.adoptOrphans(context)
+
+        val dossiers = GameDossiers.list(context)
+        val linked = dossiers.single { it.linked }
+        assertEquals(existing.uri, linked.game.uri)
+        val orphan = dossiers.single { !it.linked }
+        assertEquals("早已移除", orphan.game.title)
+        assertEquals(30_000L, orphan.playtimeMillis)
+
+        // 再次启动不会重复建档，id 也不变。
+        GameLibraryRepository.resetMigrationForTest(false)
+        GameLibraryRepository.ensureMigrated(context)
+        GameDossiers.adoptOrphans(context)
+        assertEquals(dossiers.map { it.id }.toSet(), GameDossiers.list(context).map { it.id }.toSet())
+
+        // 恢复备份：数据库不在备份内，只剩镜像。
+        GameLibraryRepository.flushPrefsMirrorForTest(context)
+        GameLibraryDatabase.get(context).openHelper.writableDatabase.run {
+            execSQL("DELETE FROM games")
+            execSQL("DELETE FROM game_dossiers")
+        }
+        GameLibraryRepository.resetMigrationForTest(false)
+        GameLibraryFacade.resetCachesForTest()
+        assertEquals(dossiers.map { it.id }.toSet(), GameDossiers.list(context).map { it.id }.toSet())
+        assertEquals(linked.id, linkedTo(existing.uri).id)
+    }
+
+    @Test
+    fun removedGameKeepsItsDossierAndMovedCopyCanTakeEverythingBack() = runBlocking {
+        val old = playedGame("old/Game")
+        val id = linkedTo(old.uri).id
+        val gameFile = File(old.uri, "arc.nsa")
+        remove(old)
+
+        val detached = GameDossiers.details(context, id).value()
+        assertFalse(detached.dossier.linked)
+        assertEquals("自定义名称", detached.dossier.game.title)
+        assertEquals(60_000L, detached.history.totalMillis)
+        assertEquals(1, detached.settingCount)
+        assertEquals("心得", detached.notes.text)
+        assertEquals(1, detached.saveCount)
+        assertFalse(saves(old).exists())
+        assertEquals("game-data", gameFile.readText())
+
+        val moved = game("renamed/New Name")
+        add(moved)
+        assertNotEquals(id, linkedTo(moved.uri).id)
+        assertEquals(0L, linkedTo(moved.uri).playtimeMillis)
+        assertNull(current(moved.uri).coverUri)
+
+        val preview = GameDossiers.preview(context, id, moved.uri).value()
+        assertTrue(preview.conflicts.isEmpty())
+        assertEquals(
+            setOf(DossierField.PROFILE, DossierField.SETTINGS, DossierField.NOTES, DossierField.SAVES), preview.restores,
+        )
+        GameDossiers.link(context, id, moved.uri, emptyMap()).value()
+
+        val linked = linkedTo(moved.uri)
+        assertEquals(id, linked.id)
+        assertEquals(60_000L, linked.playtimeMillis)
+        assertFalse(linked.incomplete)
+        val restored = current(moved.uri)
+        assertEquals("自定义名称", restored.title)
+        assertEquals("v1", restored.vndbId)
+        assertEquals("0.txt", restored.launchFile)
+        assertEquals(old.coverUri, restored.coverUri)
+        assertEquals(5_000L, restored.openTime)
+        assertEquals("font-a", PerGameSettingsStore.getStr(context, moved.uri, PerGameSettingsStore.F_DEFAULT_FONT))
+        assertFalse(PerGameSettingsStore.hasOverride(context, old.uri))
+        assertEquals("心得", GameNotesStore.observe(context, moved.uri).first().text)
+        assertEquals("saved", File(saves(moved), "save1.dat").readText())
+        // 新条目自带的空档案没有保留价值，不留在档案库里。
+        assertEquals(listOf(id), GameDossiers.list(context).map { it.id })
+        // 重新加载后仍然一致，说明资料已经落库而不只在缓存里。
+        GameLibraryFacade.resetCachesForTest()
+        assertEquals(restored, current(moved.uri))
+        assertEquals(DossierError.IN_USE, GameDossiers.link(context, id, moved.uri, emptyMap()).error())
+        assertEquals(60_000L, linkedTo(moved.uri).playtimeMillis)
+    }
+
+    @Test
+    fun reimportingTheSamePathRestoresTheDossierAutomatically() = runBlocking {
+        val original = playedGame("same/Game")
+        val id = linkedTo(original.uri).id
+        remove(original)
+        add(game("same/Game"))
+        // 存档在后台放回；直接等同一流程完成。
+        GameDossiers.onLibraryReady(context)
+        repeat(50) { if (File(saves(original), "save1.dat").exists()) return@repeat else Thread.sleep(100) }
+
+        assertEquals(id, linkedTo(original.uri).id)
+        assertEquals("自定义名称", current(original.uri).title)
+        assertEquals("0.txt", current(original.uri).launchFile)
+        assertEquals("font-a", PerGameSettingsStore.getStr(context, original.uri, PerGameSettingsStore.F_DEFAULT_FONT))
+        assertEquals("saved", File(saves(original), "save1.dat").readText())
+    }
+
+    @Test
+    fun conflictsNeedAChoiceAndTheLosingSideSurvives() = runBlocking {
+        val old = playedGame("first/Alpha")
+        val id = linkedTo(old.uri).id
+        remove(old)
+        val live = playedGame("second/Beta").let { it.copy(title = "当前名称", vndbId = "v2", launchFile = "1.txt") }
+        GameLibraryFacade.updateGames(context) { games -> games.map { if (it.uri == live.uri) live else it } }
+        PerGameSettingsStore.setStr(context, live.uri, PerGameSettingsStore.F_DEFAULT_FONT, "font-b")
+        writeNotes(live.uri, "新的心得")
+        writeSave(live, "current")
+
+        val conflicts = GameDossiers.preview(context, id, live.uri).value().conflicts
+        assertEquals(setOf(DossierField.PROFILE, DossierField.SETTINGS, DossierField.NOTES, DossierField.SAVES), conflicts)
+        assertEquals(DossierError.UNRESOLVED_CONFLICT, GameDossiers.link(context, id, live.uri, emptyMap()).error())
+        assertEquals("当前名称", current(live.uri).title)
+        assertEquals("current", File(saves(live), "save1.dat").readText())
+
+        GameDossiers.link(
+            context, id, live.uri,
+            mapOf(
+                DossierField.PROFILE to DossierSide.DOSSIER, DossierField.SETTINGS to DossierSide.GAME,
+                DossierField.NOTES to DossierSide.GAME, DossierField.SAVES to DossierSide.DOSSIER,
+            ),
+        ).value()
+
+        assertEquals("自定义名称", current(live.uri).title)
+        assertEquals("v1", current(live.uri).vndbId)
+        assertEquals("1.txt", current(live.uri).launchFile)
+        assertEquals("font-b", PerGameSettingsStore.getStr(context, live.uri, PerGameSettingsStore.F_DEFAULT_FONT))
+        assertEquals("新的心得", GameNotesStore.current(context, live.uri).text)
+        assertEquals("saved", File(saves(live), "save1.dat").readText())
+        // 两边各玩 60 秒：合并一次，不多不少。
+        assertEquals(120_000L, linkedTo(live.uri).playtimeMillis)
+
+        val replaced = GameDossiers.list(context).single { !it.linked }
+        assertTrue(replaced.replaced)
+        assertEquals("当前名称", replaced.game.title)
+        assertEquals("0.txt", replaced.game.launchFile)
+        assertEquals(0L, replaced.playtimeMillis)
+        val details = GameDossiers.details(context, replaced.id).value()
+        assertEquals("心得", details.notes.text)
+        assertEquals(1, details.settingCount)
+        assertEquals("current", DossierData(context).saves.vault.saves(replaced.id).single().data.resolve("save1.dat").readText())
+    }
+
+    @Test
+    fun unlinkingAWrongMatchReturnsEverythingToTheDossier() = runBlocking {
+        val game = playedGame("wrong/Match")
+        val id = linkedTo(game.uri).id
+        GameDossiers.unlink(context, id).value()
+
+        val fresh = linkedTo(game.uri)
+        assertNotEquals(id, fresh.id)
+        assertEquals(0L, fresh.playtimeMillis)
+        assertEquals("Match", current(game.uri).title)
+        assertNull(current(game.uri).vndbId)
+        assertNull(current(game.uri).launchFile)
+        assertFalse(PerGameSettingsStore.hasOverride(context, game.uri))
+        assertFalse(File(saves(game), "save1.dat").exists())
+        val details = GameDossiers.details(context, id).value()
+        assertEquals(60_000L, details.history.totalMillis)
+        assertEquals(1, details.saveCount)
+
+        // 同一路径重新进库也不会自动接回被解除的档案。
+        remove(current(game.uri))
+        add(game("wrong/Match"))
+        assertNotEquals(id, linkedTo(game.uri).id)
+
+        GameDossiers.link(context, id, game.uri, emptyMap()).value()
+        assertEquals(id, linkedTo(game.uri).id)
+        assertEquals("saved", File(saves(game), "save1.dat").readText())
+        assertEquals(60_000L, linkedTo(game.uri).playtimeMillis)
+    }
+
+    @Test
+    fun brokenPathCanBeRelinkedButReachableGameKeepsItsDossier() = runBlocking {
+        val old = playedGame("before/Folder")
+        val id = linkedTo(old.uri).id
+        // 建档之后又改过的资料也要带走，而不是建档时的快照。
+        GameLibraryFacade.updateGames(context) { games ->
+            games.map { if (it.uri == old.uri) it.copy(title = "后来改的名称", launchFile = "2.txt") else it }
+        }
+        val other = game("somewhere/Else")
+        add(other)
+        assertTrue(GameDossiers.candidates(context, other.uri).isEmpty())
+        assertEquals(DossierError.IN_USE, GameDossiers.link(context, id, other.uri, emptyMap()).error())
+
+        assertTrue(File(old.uri).renameTo(File(root, "before/Renamed")))
+        val renamed = game("before/Renamed")
+        add(renamed)
+        val candidate = GameDossiers.candidates(context, renamed.uri).single()
+        assertTrue(candidate.pathMissing)
+        assertEquals("后来改的名称", GameDossiers.preview(context, id, renamed.uri).value().dossierTitle)
+        GameDossiers.link(context, id, renamed.uri, emptyMap()).value()
+
+        assertTrue(GameLibraryFacade.loadGames(context).none { it.uri == old.uri })
+        assertEquals(id, linkedTo(renamed.uri).id)
+        assertEquals("后来改的名称", current(renamed.uri).title)
+        assertEquals("2.txt", current(renamed.uri).launchFile)
+        assertEquals("saved", File(saves(renamed), "save1.dat").readText())
+        assertEquals("game-data", File(renamed.uri, "arc.nsa").readText())
+    }
+
+    @Test
+    fun detachedDossierExportsAndDeletesOnlyAppManagedData() = runBlocking {
+        val game = playedGame("gone/Export")
+        val inGameSave = File(game.uri, "save/own.dat").apply { parentFile!!.mkdirs(); writeText("mine") }
+        val id = linkedTo(game.uri).id
+        assertEquals(DossierError.IN_USE, GameDossiers.delete(context, id).error())
+        remove(game)
+
+        val zip = File(context.cacheDir, "dossier-export.zip")
+        GameDossiers.export(context, id, Uri.fromFile(zip)).value()
+        ZipFile(zip).use { file ->
+            fun text(name: String) = file.getInputStream(checkNotNull(file.getEntry(name))).use { it.readBytes().decodeToString() }
+            assertEquals(id, JSONObject(text("dossier.json")).getString("id"))
+            assertEquals(60_000L, JSONObject(text("dossier.json")).getLong("playtime_ms"))
+            assertEquals("saved", text("saves/1-ONS/data/save1.dat"))
+            assertEquals("cover", text("cover.jpg"))
+            assertNotNull(file.getEntry("settings.json"))
+            assertNotNull(file.getEntry("notes.json"))
+        }
+        zip.delete()
+
+        GameDossiers.delete(context, id).value()
+        assertTrue(GameDossiers.list(context).isEmpty())
+        assertTrue(GamePlaytimeRepository.totals(context).isEmpty())
+        assertTrue(GameNotesStore.savedKeys(context).isEmpty())
+        assertNull(managedCoverFile(context, game.coverUri))
+        assertEquals("mine", inGameSave.readText())
+        assertEquals("game-data", File(game.uri, "arc.nsa").readText())
+    }
+}

@@ -104,6 +104,17 @@ adb -s '<serial>' shell am instrument -w -r \
 
 PowerShell 构建时先设 `$env:TYRANOR_APPLICATION_ID = 'com.tyranor.next.perftest'`，运行 `./gradlew.bat :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon` 后恢复原环境变量。该测试仅用于大游戏库排序性能与 UI 压测夹具准备，不证明任何游戏引擎的兼容性。
 
+## 游戏档案回归
+
+`GameDossierDeviceTest` 用真实 Room、SharedPreferences 与文件系统覆盖升级建档、备份恢复、移除后重新关联、同路径自动接回、冲突选择、解除关联、失效路径、导出与删除。测试会清空应用数据，只在隔离包 `com.tyranor.next.dossiertest` 中运行，并需要「所有文件访问」；条件不足时跳过，不计入通过数量。游戏文件是占位夹具，不证明引擎兼容性。
+
+```bash
+TYRANOR_APPLICATION_ID=com.tyranor.next.dossiertest ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+# 核对并分别安装上述两个 APK 后执行
+adb -s '<serial>' shell appops set com.tyranor.next.dossiertest MANAGE_EXTERNAL_STORAGE allow
+adb -s '<serial>' shell am instrument -w -r -e class com.tyranor.next.core.game.dossier.GameDossierDeviceTest com.tyranor.next.dossiertest.test/androidx.test.runner.AndroidJUnitRunner
+```
+
 ## 内置引擎时长记录
 
 `GamePlaytimeDeviceTest` 使用独立包与原创 HTML 夹具，启动真实的 `:tyrano` 私有宿主，验证前台片段落盘、后台不累计、重复导入幂等，以及同一运行游戏收到新启动 UUID 后仍沿用原会话与排序起点。它不证明原生游戏兼容性，也不覆盖全部引擎的真实游戏验收。

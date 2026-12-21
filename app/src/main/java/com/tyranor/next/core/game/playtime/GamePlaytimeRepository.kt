@@ -145,6 +145,49 @@ object GamePlaytimeRepository {
         }
     }
 
+    /** 每个游戏键的累计时长；键不一定还在游戏库里。 */
+    internal suspend fun totals(context: Context): Map<String, Long> = withContext(Dispatchers.IO) {
+        GamePlaytimeDatabase.get(context).records().totals().associate { it.gameUri to it.totalMillis }
+    }
+
+    /** 某个键下的全部记录（含按天明细），供档案详情与导出使用。 */
+    internal suspend fun snapshots(context: Context, key: String): List<PlaytimeRecordSnapshot> =
+        withContext(Dispatchers.IO) {
+            val database = GamePlaytimeDatabase.get(context)
+            database.withTransaction {
+                val days = database.days().readGame(key).groupBy(PlaytimeDayEntity::recordId)
+                database.records().readGame(key).map { record ->
+                    record.toSnapshot().copy(
+                        days = days[record.recordId].orEmpty().map { PlaytimeDay(it.epochDay, it.durationMillis) },
+                    )
+                }
+            }
+        }
+
+    /**
+     * 把 [from] 的记录并入 [to]。记录 id 是合并依据：同一段游玩已经在 [to] 里时取较大值，不会重复累计。
+     * 先归档日志检查点，之后仍写着旧键的检查点会按记录 id 续到新位置。
+     */
+    internal suspend fun transfer(context: Context, from: String, to: String, packageName: String) {
+        if (from == to) return
+        refresh(context)
+        withContext(Dispatchers.IO) {
+            refreshMutex.withLock {
+                GamePlaytimeDatabase.get(context).transferGame(from, to, packageName)
+            }
+        }
+    }
+
+    internal suspend fun delete(context: Context, key: String) = withContext(Dispatchers.IO) {
+        refreshMutex.withLock {
+            val database = GamePlaytimeDatabase.get(context)
+            database.withTransaction {
+                database.days().deleteGame(key)
+                database.records().deleteGame(key)
+            }
+        }
+    }
+
     /** [isCurrentBinding] must be an in-memory check. Document reads happen before this call. */
     internal suspend fun importRuntimeModule(
         context: Context,

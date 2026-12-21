@@ -23,7 +23,7 @@ import org.junit.runner.RunWith
 /**
  * 真机/模拟器 SQLite 实库迁移验证：
  * 覆盖从真实 v2、v3（含存量 `runtime_module_package`）、v4（含存量 `bangumi_id`）、
- * v5（含存量 `hikarinagi_id`）四条起点迁移至 v6，验证 Room schema 校验通过、索引建立、
+ * v5（含存量 `hikarinagi_id`）四条起点迁移至当前版本（含 v7 的 `game_dossiers`），验证 Room schema 校验通过、索引建立、
  * `getRecentGames` / `getQuickLaunchGames` / `updateCover` 读写正常。
  */
 @RunWith(AndroidJUnit4::class)

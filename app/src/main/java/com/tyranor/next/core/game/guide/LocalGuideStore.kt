@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
@@ -170,6 +171,38 @@ object LocalGuideStore {
                 stateOf(gameUri).value = LocalGuideSlot(null)
                 removeUncommittedBodies(filesDir, gameUri, report)
             }
+        }
+    }
+
+    /** 当前导入的攻略；没有或无法读取时为 null。 */
+    internal suspend fun current(context: Context, gameUri: String): LocalGuide? = withContext(Dispatchers.IO) {
+        writeLock.withLock { read(context.applicationContext, gameUri) }
+    }
+
+    /** 攻略副本的正文，供导出使用；读不到时为 null。 */
+    internal suspend fun text(context: Context, gameUri: String, guide: LocalGuide): String? = withContext(Dispatchers.IO) {
+        val file = localGuideFile(context.applicationContext.filesDir, gameUri, guide.bodyExtension)
+        writeLock.withLock { if (file.isFile) file.readText(StandardCharsets.UTF_8) else null }
+    }
+
+    /** 把 [from] 的攻略副本改挂到 [to]。目标已有另一份攻略时不覆盖，抛出 [IOException]。 */
+    internal suspend fun transfer(context: Context, from: String, to: String) = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        writeLock.withLock {
+            // 元数据损坏的副本本来就打不开，按没有攻略处理。
+            fun meta(uri: String) = try { readMeta(app, uri) } catch (_: JSONException) { null }
+            val source = meta(from) ?: return@withLock
+            val target = meta(to)
+            if (target != source) {
+                if (target != null) throw IOException("Target guide already exists")
+                val body = localGuideFile(app.filesDir, from, source.bodyExtension).readText(StandardCharsets.UTF_8)
+                replace(localGuideFile(app.filesDir, to, source.bodyExtension), body)
+                replace(metaFile(app, to), LocalGuideCodec.encode(source, to).toString())
+            }
+            stateOf(to).value = LocalGuideSlot(read(app, to))
+            Files.deleteIfExists(metaFile(app, from).toPath())
+            stateOf(from).value = LocalGuideSlot(null)
+            removeUncommittedBodies(app.filesDir, from, ::reportBodyCleanupFailure)
         }
     }
 

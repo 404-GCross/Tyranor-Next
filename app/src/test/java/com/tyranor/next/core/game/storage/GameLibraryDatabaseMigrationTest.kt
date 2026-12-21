@@ -57,6 +57,31 @@ class GameLibraryDatabaseMigrationTest {
     }
 
     @Test
+    fun dossierMigrationCreatesExactlyTheExportedTable() {
+        val sqls = mutableListOf<String>()
+        val db = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader, arrayOf(SupportSQLiteDatabase::class.java),
+        ) { _, method, args ->
+            if (method.name == "execSQL") sqls.add(args[0] as String)
+            null
+        } as SupportSQLiteDatabase
+        val migration = GameLibraryDatabase.MIGRATION_6_7
+        assertEquals(6 to 7, migration.startVersion to migration.endVersion)
+        migration.migrate(db)
+
+        val entities = readSchemaJson("7.json").getJSONObject("database").getJSONArray("entities")
+        val table = (0 until entities.length()).map { entities.getJSONObject(it) }
+            .single { it.getString("tableName") == "game_dossiers" }
+        val indices = table.getJSONArray("indices")
+        fun expand(sql: String) = sql.replace("\${TABLE_NAME}", "game_dossiers")
+        val expected = listOf(expand(table.getString("createSql"))) +
+            (0 until indices.length()).map { expand(indices.getJSONObject(it).getString("createSql")) }
+        assertEquals(expected, sqls)
+        // 其余表不变：旧库条目与设置原样保留。
+        assertEquals(gamesColumnNames(readSchemaJson("6.json")), gamesColumnNames(readSchemaJson("7.json")))
+    }
+
+    @Test
     fun exportedSchemasMatchMigrationColumnsAndEntityRoundTripsBindings() {
         val schema2 = readSchemaJson("2.json")
         val schema3 = readSchemaJson("3.json")

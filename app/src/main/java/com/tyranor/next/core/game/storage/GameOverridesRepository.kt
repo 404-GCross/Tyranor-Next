@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.IOException
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.engine.runtime.RuntimeModuleSettingsSpec
 import com.tyranor.next.core.engine.runtime.RuntimeModuleRegistry
@@ -110,7 +111,7 @@ object GameOverridesRepository {
     }
 
     /** 按键集合与值比较（顶层；值经 toString 比较，对象值来自同一序列化链路、键序稳定）。 */
-    private fun sameContent(a: JSONObject, b: JSONObject): Boolean {
+    internal fun sameContent(a: JSONObject, b: JSONObject): Boolean {
         if (a.length() != b.length()) return false
         for (key in a.keys()) {
             if (!b.has(key)) return false
@@ -215,6 +216,45 @@ object GameOverridesRepository {
             pendingRecords.clear()
             pendingClears.clear()
             syncDone = false
+        }
+    }
+
+    /**
+     * 把 [from] 的整份覆盖改挂到 [to]，prefs 镜像先同步提交，引擎进程随即可读。
+     * 目标已有不同内容时不覆盖，抛出 [IOException]。
+     */
+    internal suspend fun transfer(context: Context, from: String, to: String) {
+        if (from == to) return
+        GameLibraryRepository.writeAwaited(context) { app, control ->
+            ensureSynced(app)
+            control.beginCommit()
+            val prefs = app.getSharedPreferences(EnginePrefs.GAME_OVERRIDES_PREFS, Context.MODE_PRIVATE)
+            val record = synchronized(runtimeModuleSettingsMirrorLock) {
+                val source = prefs.all[from] as? String ?: return@synchronized null
+                // 解析失败说明镜像已损坏：在改动任何一侧之前就中止。
+                val parsed = JSONObject(source)
+                val target = prefs.all[to] as? String
+                if (target != null && !sameContent(JSONObject(target), parsed)) throw IOException("Target game settings are not empty")
+                if (!prefs.edit().putString(to, source).remove(from).commit()) {
+                    // SharedPreferences 先改内存再写盘；写盘失败时把内存恢复原样。
+                    prefs.edit().putString(from, source).apply { if (target == null) remove(to) }.apply()
+                    throw IOException("Game settings mirror commit failed")
+                }
+                parsed
+            }
+            val dao = GameLibraryDatabase.get(app).gameLibraryDao()
+            val row = record?.let { GameOverridePartitions.split(to, it, System.currentTimeMillis()) }
+            if (row != null) dao.upsertOverrideRows(listOf(row))
+            dao.deleteOverrideRow(from)
+            synchronized(cacheLock) {
+                cacheGeneration++
+                if (row != null) {
+                    pendingRecords.remove(to)
+                    rowCache[to] = row
+                }
+                pendingRecords.remove(from)
+                rowCache[from] = null
+            }
         }
     }
 

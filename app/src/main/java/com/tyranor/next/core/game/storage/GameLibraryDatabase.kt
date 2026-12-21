@@ -16,6 +16,7 @@ import com.tyranor.next.core.settings.AppStorageNames
  * - v4 新增 `games.bangumi_id`（Bangumi 条目绑定）。
  * - v5 新增 `games.hikarinagi_id`（Hikarinagi 条目绑定）。
  * - v6 新增 `games.nextmoe_id`（未萌 NextMoe 条目绑定）。
+ * - v7 新增 `game_dossiers`（与路径无关的游戏档案；现有游戏的档案由启动流程补建）。
  * 降级（用户回滚旧版本后再次升级）无迁移路径可走时破坏性重建是安全的：games/scan_roots/
  * quick_launch 由 prefs 镜像 + 启动修复导入恢复，game_overrides 由 syncFromPrefs 恢复；
  * engine_detection_cache 为可重建缓存，Artemis 记忆丢失后经一次特征识别 + 一次成功启动
@@ -23,7 +24,7 @@ import com.tyranor.next.core.settings.AppStorageNames
  *
  * 升级路径（m7）：已启用 exportSchema 并导出到 `app/schemas`。破坏性升级**仅对从 v1 起的旧安装
  * 历史过渡开放**（`.fallbackToDestructiveMigrationFrom(1)`，老安装可重建后直升当前版本）；
- * v2→v3、v3→v4、v4→v5、v5→v6 均有显式 Migration；未来任何 version+n 变更必须注册显式
+ * v2→v3、v3→v4、v4→v5、v5→v6、v6→v7 均有显式 Migration；未来任何 version+n 变更必须注册显式
  * Migration，缺失时启动即抛异常（在开发/CI 阶段暴露），不再静默清空整库。
  */
 @Database(
@@ -33,13 +34,16 @@ import com.tyranor.next.core.settings.AppStorageNames
         QuickLaunchEntity::class,
         GameOverrideEntity::class,
         EngineDetectionEntity::class,
+        GameDossierEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 internal abstract class GameLibraryDatabase : RoomDatabase() {
 
     abstract fun gameLibraryDao(): GameLibraryDao
+
+    abstract fun gameDossierDao(): GameDossierDao
 
     companion object {
         private const val DB_NAME = AppStorageNames.GAME_LIBRARY_DATABASE
@@ -76,6 +80,29 @@ internal abstract class GameLibraryDatabase : RoomDatabase() {
             }
         }
 
+        /** v6→v7：新增游戏档案表。这里只建表，补建统一走 GameLibraryRepository，回滚和恢复备份后也用同一入口。 */
+        internal val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `game_dossiers` (`dossier_id` TEXT NOT NULL, `bound_uri` TEXT, " +
+                        "`data_key` TEXT NOT NULL, `last_uri` TEXT NOT NULL, `title` TEXT NOT NULL, " +
+                        "`engine` TEXT NOT NULL, `launch_target` TEXT NOT NULL, `launch_file` TEXT, " +
+                        "`cover_uri` TEXT, `cover_source` TEXT, `vndb_id` TEXT, `bangumi_id` TEXT, " +
+                        "`hikarinagi_id` TEXT, `nextmoe_id` TEXT, `metadata_title` TEXT, " +
+                        "`external_module_alias` TEXT, `detected_renpy_version` TEXT, " +
+                        "`runtime_module_package` TEXT, `last_opened_at` INTEGER NOT NULL, " +
+                        "`created_at` INTEGER NOT NULL, `detached_at` INTEGER, `replaced_by` TEXT, " +
+                        "`pending_moves` TEXT, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`dossier_id`))",
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_game_dossiers_bound_uri` ON `game_dossiers` (`bound_uri`)",
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_game_dossiers_data_key` ON `game_dossiers` (`data_key`)",
+                )
+            }
+        }
+
         @Volatile
         private var instance: GameLibraryDatabase? = null
 
@@ -93,7 +120,7 @@ internal abstract class GameLibraryDatabase : RoomDatabase() {
                 .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                 // 仅 v1→v2 历史过渡允许破坏性重建；未来版本缺 Migration 必须显式暴露（m7）。
                 .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1)
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                 .build()
 
         @VisibleForTesting

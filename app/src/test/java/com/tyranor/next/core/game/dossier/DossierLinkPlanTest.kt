@@ -1,0 +1,167 @@
+package com.tyranor.next.core.game.dossier
+
+import com.tyranor.next.core.engine.EngineType
+import com.tyranor.next.core.game.model.ScanGame
+import com.tyranor.next.core.game.storage.GameDossierEntity
+import com.tyranor.next.core.game.storage.dossierDataKey
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DossierLinkPlanTest {
+    private val saved = ScanGame(
+        title = "旧标题", uri = "/old/game", engine = EngineType.ONS, launchTarget = "arc.nsa",
+        coverUri = "file:///covers/saved.jpg", vndbId = "v1", launchFile = "old.exe", openTime = 50L,
+    )
+    private val live = ScanGame(
+        title = "game", uri = "/new/game", engine = EngineType.ONS, launchTarget = "arc.nsa",
+        coverUri = "file:///covers/live.jpg", vndbId = "v2", launchFile = "new.exe", openTime = 80L,
+    )
+    private val dossier = GameDossierEntity.create("saved", saved, now = 1L, boundUri = null, detachedAt = 2L)
+
+    private fun plan(presence: DossierPresence, side: DossierSide? = null) = DossierLinkPlan(
+        DossierField.entries.associateWith { presence },
+        if (side == null) emptyMap() else DossierField.entries.associateWith { side },
+    )
+
+    private fun DossierLinkPlan.steps(key: String = saved.uri) =
+        moves("saved", key, "current", live.uri, saved, live)
+
+    /** 与真实执行方同样的约束：目标有内容就拒绝，源为空视为已完成。 */
+    private class FakeStores(initial: Map<Pair<DossierStore, String>, String>) {
+        val data = initial.toMutableMap()
+
+        fun run(moves: List<DossierMove>) = moves.forEach { move ->
+            val value = data[move.store to move.from] ?: return@forEach
+            if (move.store == DossierStore.PLAYTIME) {
+                data.merge(move.store to move.to, value) { a, b -> "$a+$b" }
+            } else {
+                val target = data[move.store to move.to]
+                check(target == null || target == value) { "overwrote ${move.store} at ${move.to}" }
+                data[move.store to move.to] = value
+            }
+            data.remove(move.store to move.from)
+        }
+
+        fun at(key: String, store: DossierStore) = data[store to key]
+    }
+
+    private fun bothSides() = FakeStores(
+        buildMap {
+            for (store in listOf(DossierStore.PLAYTIME, DossierStore.SETTINGS, DossierStore.NOTES, DossierStore.GUIDE, DossierStore.SAVES)) {
+                put(store to saved.uri, "dossier")
+                put(store to live.uri, "game")
+            }
+        },
+    )
+
+    @Test
+    fun conflictsRequireAnExplicitChoice() {
+        assertFalse(plan(DossierPresence.CONFLICT).complete)
+        assertTrue(plan(DossierPresence.CONFLICT, DossierSide.GAME).complete)
+        assertTrue(plan(DossierPresence.DOSSIER_ONLY).complete)
+        // 冲突没有选择时不会默认使用档案。
+        assertFalse(plan(DossierPresence.CONFLICT).takesDossier(DossierField.SETTINGS))
+    }
+
+    @Test
+    fun choosingTheDossierKeepsTheReplacedDataAndMergesPlaytimeOnce() {
+        val stores = bothSides()
+        stores.run(plan(DossierPresence.CONFLICT, DossierSide.DOSSIER).steps())
+        val replaced = dossierDataKey("current")
+        for (store in listOf(DossierStore.SETTINGS, DossierStore.NOTES, DossierStore.GUIDE, DossierStore.SAVES)) {
+            assertEquals("dossier", stores.at(live.uri, store))
+            assertEquals("game", stores.at(replaced, store))
+            assertNull(stores.at(saved.uri, store))
+        }
+        assertEquals("game+dossier", stores.at(live.uri, DossierStore.PLAYTIME))
+        assertNull(stores.at(replaced, DossierStore.PLAYTIME))
+    }
+
+    @Test
+    fun keepingTheGameLeavesItsDataUntouchedAndPreservesTheDossierSide() {
+        val stores = bothSides()
+        stores.run(plan(DossierPresence.CONFLICT, DossierSide.GAME).steps())
+        for (store in listOf(DossierStore.SETTINGS, DossierStore.NOTES, DossierStore.GUIDE)) {
+            assertEquals("game", stores.at(live.uri, store))
+            assertEquals("dossier", stores.at(dossierDataKey("current"), store))
+        }
+        assertEquals("game", stores.at(live.uri, DossierStore.SAVES))
+        assertEquals("dossier", stores.at(dossierDataKey("saved"), DossierStore.SAVES))
+    }
+
+    @Test
+    fun interruptedMovesCanBeReplayedFromAnyStep() {
+        for (side in DossierSide.entries) {
+            val moves = plan(DossierPresence.CONFLICT, side).steps()
+            val expected = bothSides().apply { run(moves) }.data
+            for (executed in moves.indices) {
+                // 第 executed 步已经生效但还没记进日志：续做时会重复这一步。
+                val stores = bothSides()
+                stores.run(moves.take(executed + 1))
+                stores.run(DossierMove.decode(DossierMove.encode(moves.drop(executed))))
+                assertEquals("$side after step $executed", expected, stores.data)
+            }
+        }
+    }
+
+    @Test
+    fun heldSavesStayInTheDossier() {
+        val presence = DossierField.entries.associateWith {
+            if (it == DossierField.SAVES) DossierPresence.NEITHER else DossierPresence.DOSSIER_ONLY
+        }
+        val moves = DossierLinkPlan(presence, emptyMap()).steps()
+        assertTrue(moves.none { it.store == DossierStore.SAVES && it.to == live.uri })
+    }
+
+    @Test
+    fun sameFolderNameDoesNotMoveSharedSaves() {
+        val presence = DossierField.entries.associateWith { DossierPresence.NEITHER }
+        val moves = DossierLinkPlan(presence, emptyMap())
+            .moves("saved", saved.uri, "current", live.uri, saved, live, sameSaveDirectory = true)
+        assertTrue(moves.none { it.store == DossierStore.SAVES })
+    }
+
+    @Test
+    fun profileAndLaunchFileFollowTheirOwnChoices() {
+        val choices = mapOf(DossierField.PROFILE to DossierSide.DOSSIER, DossierField.SETTINGS to DossierSide.GAME)
+        val plan = DossierLinkPlan(choices.mapValues { DossierPresence.CONFLICT }, choices)
+        val linked = plan.mergedProfile(dossier, live) { true }
+        assertEquals(live.uri, linked.uri)
+        assertEquals("旧标题", linked.title)
+        assertEquals("v1", linked.vndbId)
+        assertEquals("file:///covers/saved.jpg", linked.coverUri)
+        assertEquals("new.exe", linked.launchFile)
+        assertEquals(80L, linked.openTime)
+
+        val replaced = plan.replacedProfile(dossier, live)
+        assertEquals("game", replaced.title)
+        assertEquals("v2", replaced.vndbId)
+        assertEquals("old.exe", replaced.launchFile)
+        assertTrue(plan.keepsReplacedProfile)
+    }
+
+    @Test
+    fun linkingAFreshGameRestoresEverythingWithoutLeftovers() {
+        val plan = plan(DossierPresence.DOSSIER_ONLY)
+        val fresh = live.copy(coverUri = null, vndbId = null, launchFile = null, openTime = 0L)
+        val linked = plan.mergedProfile(dossier, fresh) { true }
+        assertEquals("old.exe", linked.launchFile)
+        assertEquals(50L, linked.openTime)
+        assertFalse(plan.keepsReplacedProfile)
+        assertTrue(plan.steps().none { it.to == dossierDataKey("current") })
+    }
+
+    @Test
+    fun matchingOnlyRanksCandidates() {
+        val folder = { uri: String -> uri.substringAfterLast('/') }
+        assertEquals(DossierMatch.SAME_WORK, matchDossier(live, live.copy(uri = "/x", title = "y"), folder))
+        assertEquals(DossierMatch.SAME_NAME, matchDossier(live, saved, folder))
+        val unrelated = ScanGame("其他", "/other", EngineType.ONS, "arc.nsa")
+        assertEquals(DossierMatch.NONE, matchDossier(live, unrelated, folder))
+        // 两边都没有绑定时不能因为空值相等而算作同一部作品。
+        assertEquals(DossierMatch.NONE, matchDossier(unrelated, unrelated.copy(title = "z", uri = "/z"), folder))
+    }
+}

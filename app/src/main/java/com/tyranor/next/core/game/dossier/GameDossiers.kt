@@ -1,0 +1,441 @@
+package com.tyranor.next.core.game.dossier
+
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import androidx.room.withTransaction
+import com.core.engine.EnginePrefs
+import com.tyranor.next.core.cover.CoverImageCache
+import com.tyranor.next.core.diagnostics.AppDiagnosticOperation
+import com.tyranor.next.core.diagnostics.AppDiagnostics
+import com.tyranor.next.core.game.guide.LocalGuideStore
+import com.tyranor.next.core.game.guide.WorkGuideService
+import com.tyranor.next.core.game.model.ScanGame
+import com.tyranor.next.core.game.notes.GameNotes
+import com.tyranor.next.core.game.notes.GameNotesStore
+import com.tyranor.next.core.game.playtime.GamePlaytimeRepository
+import com.tyranor.next.core.game.playtime.PlaytimeRecordLogic
+import com.tyranor.next.core.game.save.GameSaveException
+import com.tyranor.next.core.game.save.SaveErrorCode
+import com.tyranor.next.core.game.save.SavePathSafety
+import com.tyranor.next.core.game.save.sync.SaveSyncError
+import com.tyranor.next.core.game.save.sync.SaveSyncException
+import com.tyranor.next.core.game.save.sync.SaveSyncRuntime
+import com.tyranor.next.core.game.storage.GameDossierDao
+import com.tyranor.next.core.game.storage.GameDossierEntity
+import com.tyranor.next.core.game.storage.GameEntity
+import com.tyranor.next.core.game.storage.GameLibraryDatabase
+import com.tyranor.next.core.game.storage.GameLibraryFacade
+import com.tyranor.next.core.game.storage.GameLibraryRepository
+import com.tyranor.next.core.game.storage.dossierDataKey
+import com.tyranor.next.core.settings.PerGameSettingsStore
+import java.io.File
+import java.time.ZoneId
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/**
+ * 游戏档案的业务入口。档案 id 与路径无关；游戏离库后档案转为离线，数据原样保留，直到用户在档案库里删除。
+ *
+ * 关联、解除、删除、导出串行执行。数据搬动先写日志再动手，任何一步中断都能续做，且从不覆盖目标已有的内容。
+ */
+object GameDossiers {
+    private const val TAG = "GameDossiers"
+    private val operations = Mutex()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    @Volatile
+    private var retainedCovers: Set<String> = emptySet()
+
+    // ============ 库生命周期 ============
+
+    /** 库预热完成后：给旧版本遗留的数据补建离线档案，并续做上次没搬完的数据。 */
+    internal fun onLibraryReady(context: Context) {
+        val app = context.applicationContext
+        scope.launch {
+            maintain("RECOVER") {
+                adoptOrphans(app)
+                refreshRetainedCovers(app)
+                operations.withLock { resumePending(app) }
+            }
+        }
+    }
+
+    /** 条目增减后：接回的档案把保管的存档放回原位，让出路径的档案收走自己的数据。失败留待下次启动。 */
+    internal fun onLibraryChanged(context: Context) {
+        val app = context.applicationContext
+        scope.launch {
+            maintain("TRANSFER") {
+                GameLibraryRepository.awaitPendingWrites()
+                refreshRetainedCovers(app)
+                operations.withLock { resumePending(app) }
+            }
+        }
+    }
+
+    private suspend fun maintain(stage: String, action: suspend () -> Unit) = try {
+        action()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        AppDiagnostics.record(AppDiagnosticOperation.GAME_LIBRARY, "DOSSIER_$stage", error = failure)
+        Log.w(TAG, "Dossier maintenance failed: $stage", failure)
+        Unit
+    }
+
+    private suspend fun resumePending(context: Context) {
+        for (row in dao(context).pending()) DossierTransfers(context).run(row.dossierId)
+    }
+
+    internal suspend fun adoptOrphans(context: Context) {
+        val overrides = context.getSharedPreferences(EnginePrefs.GAME_OVERRIDES_PREFS, Context.MODE_PRIVATE)
+        val keys = GamePlaytimeRepository.totals(context).keys + overrides.all.keys + GameNotesStore.savedKeys(context)
+        fun missing(rows: List<GameDossierEntity>) =
+            orphanDossiers(keys, rows, System.currentTimeMillis(), ::dossierFolderName)
+        // 平常启动没有遗留数据，不为此触发一次整库镜像写回。
+        if (missing(dao(context).all()).isEmpty() && GameLibraryRepository.hasDossierMirror(context)) return
+        GameLibraryRepository.writeAwaited(context) { app, control ->
+            val rows = missing(dao(app).all())
+            control.beginCommit()
+            if (rows.isNotEmpty()) dao(app).upsert(rows)
+        }
+    }
+
+    internal suspend fun refreshRetainedCovers(context: Context) {
+        retainedCovers = dao(context).retainedCovers().toSet()
+    }
+
+    /** 离线档案仍在使用的封面；更换或清理其他游戏的封面时不得删除同一个文件。 */
+    internal fun retainsCover(coverUri: String): Boolean = coverUri in retainedCovers
+
+    /** 库条目删除后接管其数据的档案 id。没有档案时返回 null，调用方应保留全部数据。 */
+    internal suspend fun detachedIdFor(context: Context, uri: String): String? {
+        GameLibraryRepository.awaitPendingWrites()
+        return dao(context).detached().firstOrNull { it.dataKey == uri }?.dossierId
+    }
+
+    // ============ 查询 ============
+
+    suspend fun list(context: Context): List<GameDossier> = withContext(Dispatchers.IO) {
+        GameLibraryRepository.awaitPendingWrites()
+        GamePlaytimeRepository.refresh(context)
+        val totals = GamePlaytimeRepository.totals(context)
+        val games = GameLibraryFacade.loadGames(context).associateBy(ScanGame::uri)
+        dao(context).all().map { it.toDossier(games, totals) }
+            .sortedWith(compareByDescending(GameDossier::lastActivityAt).thenBy { it.game.title })
+    }
+
+    /** 关联中但游戏目录已经不在的档案 id。需要访问存储，列表先显示、再补上这个状态。 */
+    suspend fun missingPaths(context: Context, dossiers: List<GameDossier>): Set<String> = withContext(Dispatchers.IO) {
+        val data = DossierData(context)
+        dossiers.filter { it.linked && data.isPathMissing(it.game) }.mapTo(HashSet()) { it.id }
+    }
+
+    suspend fun details(context: Context, id: String): DossierResult<GameDossierDetails> = withContext(Dispatchers.IO) {
+        attempt {
+            val row = find(context, id)
+            val data = DossierData(context)
+            val games = GameLibraryFacade.loadGames(context).associateBy(ScanGame::uri)
+            val snapshots = GamePlaytimeRepository.snapshots(context, row.dataKey)
+            val history = PlaytimeRecordLogic.historyFor(row.dataKey, snapshots, ZoneId.systemDefault())
+            val dossier = row.toDossier(games, mapOf(row.dataKey to history.totalMillis))
+            val files = data.saveFiles(row).flatMap { it.second }
+            GameDossierDetails(
+                dossier = dossier,
+                history = history,
+                settingCount = data.settings(row.dataKey)?.length() ?: 0,
+                notes = data.notes(row.dataKey) ?: GameNotes(),
+                guide = LocalGuideStore.current(context, row.dataKey),
+                saveCount = files.size,
+                saveBytes = files.sumOf(File::length),
+                versionCount = data.versionFiles(row).size,
+                work = dossier.game.nextmoeId?.let { WorkGuideService.cachedWork(context, it) },
+            )
+        }
+    }
+
+    /** 可关联到 [gameUri] 的档案：离线档案，以及目录已经不在的条目所用的档案。相似的排在前面，但不自动关联。 */
+    suspend fun candidates(context: Context, gameUri: String): List<GameDossierCandidate> = withContext(Dispatchers.IO) {
+        val game = GameLibraryFacade.loadGames(context).firstOrNull { it.uri == gameUri }
+            ?: return@withContext emptyList()
+        val data = DossierData(context)
+        list(context).mapNotNull { dossier ->
+            val missing = dossier.linked && dossier.game.uri != gameUri && data.isPathMissing(dossier.game)
+            if (dossier.linked && !missing) return@mapNotNull null
+            GameDossierCandidate(dossier, matchDossier(game, dossier.game, ::dossierFolderName), missing)
+        }.sortedWith(
+            compareBy<GameDossierCandidate> { it.match }
+                .thenBy { it.dossier.game.engine != game.engine }
+                .thenBy { it.dossier.replaced }
+                .thenByDescending { it.dossier.lastActivityAt },
+        )
+    }
+
+    suspend fun preview(context: Context, id: String, gameUri: String): DossierResult<DossierLinkPreview> =
+        withContext(Dispatchers.IO) {
+            attempt {
+                GamePlaytimeRepository.refresh(context)
+                requireAvailable(context, id, gameUri)
+                val target = target(context, id, gameUri)
+                val comparison = DossierData(context).compare(target.dossier, target.game)
+                val totals = GamePlaytimeRepository.totals(context)
+                DossierLinkPreview(
+                    dossierId = id,
+                    dossierTitle = target.dossier.title,
+                    dossierEngine = target.dossier.toModel().engine,
+                    game = target.game,
+                    dossierPlaytimeMillis = totals[target.dossier.dataKey] ?: 0L,
+                    gamePlaytimeMillis = totals[gameUri] ?: 0L,
+                    restores = comparison.presence.filterValues { it == DossierPresence.DOSSIER_ONLY }.keys,
+                    conflicts = comparison.presence.filterValues { it == DossierPresence.CONFLICT }.keys,
+                    savesHeld = comparison.savesHeld,
+                )
+            }
+        }
+
+    // ============ 关联、解除与删除 ============
+
+    /**
+     * 把档案 [id] 关联到 [gameUri]：时长合并，其余数据按 [choices] 逐项处理。
+     * 落选的数据留在被换下的档案里；没有落选内容时，那份空档案随即删除。
+     */
+    suspend fun link(
+        context: Context,
+        id: String,
+        gameUri: String,
+        choices: Map<DossierField, DossierSide>,
+    ): DossierResult<Unit> = mutate(context) {
+        val data = DossierData(context)
+        val stale = requireAvailable(context, id, gameUri)
+        val comparison = target(context, id, gameUri).let { data.compare(it.dossier, it.game) }
+        val plan = DossierLinkPlan(comparison.presence, choices)
+        if (!plan.complete) fail(DossierError.UNRESOLVED_CONFLICT)
+        // 全部确认之后才移除旧条目；移除只让档案离线，对比结果不变。
+        if (stale != null) release(context, stale)
+        val (dossier, replaced, game) = target(context, id, gameUri)
+        val linked = plan.mergedProfile(dossier, game, data::isManagedCover)
+        val moves = plan.moves(
+            dossier.dossierId, dossier.dataKey, replaced.dossierId, gameUri, dossier.toModel(), game,
+            comparison.sameSaveDirectory,
+        )
+        val now = System.currentTimeMillis()
+        commit(context, listOf(dossier, replaced), linked, now) {
+            listOf(
+                // 先让出数据键，再由新关联的档案占用。
+                replaced.withSnapshot(plan.replacedProfile(dossier, game), now).copy(
+                    boundUri = null, dataKey = dossierDataKey(replaced.dossierId), detachedAt = now, replacedBy = id,
+                ),
+                dossier.withSnapshot(linked, now).copy(
+                    boundUri = gameUri, dataKey = gameUri, detachedAt = null, replacedBy = null,
+                    pendingMoves = DossierMove.encode(moves),
+                ),
+            )
+        }
+        if (!DossierTransfers(context).run(id)) fail(DossierError.STORAGE)
+        if (!plan.keepsReplacedProfile) {
+            val leftover = find(context, replaced.dossierId)
+            if (data.isEmpty(leftover)) discard(context, data, leftover)
+        }
+    }
+
+    /** 解除错误的关联：档案带走全部数据转为离线，游戏换成一份新的空档案。 */
+    suspend fun unlink(context: Context, id: String): DossierResult<Unit> = mutate(context) {
+        val row = find(context, id)
+        val uri = row.boundUri ?: fail(DossierError.CHANGED)
+        val game = GameLibraryFacade.loadGames(context).firstOrNull { it.uri == uri } ?: fail(DossierError.CHANGED)
+        requireIdle(context, game)
+        if (row.pendingMoves != null) fail(DossierError.STORAGE)
+        GamePlaytimeRepository.refresh(context)
+        val parked = dossierDataKey(id)
+        val fresh = game.copy(
+            title = if (game.engine.isManual) game.title else dossierFolderName(uri).ifBlank { game.title },
+            coverUri = null, coverSource = null, vndbId = null, bangumiId = null, hikarinagiId = null,
+            nextmoeId = null, metadataTitle = null, launchFile = null, openTime = 0L,
+        )
+        val now = System.currentTimeMillis()
+        commit(context, listOf(row), fresh, now) {
+            listOf(
+                row.withSnapshot(game, now).copy(
+                    boundUri = null, dataKey = parked, detachedAt = now,
+                    pendingMoves = DossierMove.encode(DossierMove.all(uri, parked, game)),
+                ),
+                GameDossierEntity.create(DossierLedger.newId(), fresh, now),
+            )
+        }
+        if (!DossierTransfers(context).run(id)) fail(DossierError.STORAGE)
+    }
+
+    /** 永久删除离线档案及其应用内数据，不触碰游戏目录。关联中的档案必须先从库中移除或解除关联。 */
+    suspend fun delete(context: Context, id: String): DossierResult<Unit> = mutate(context) {
+        val row = find(context, id)
+        if (row.boundUri != null) fail(DossierError.IN_USE)
+        if (row.pendingMoves != null) fail(DossierError.STORAGE)
+        if (!row.isParked) requireIdle(context, row.toModel(uri = row.dataKey))
+        discard(context, DossierData(context), row)
+    }
+
+    /** 导出一份完整档案（ZIP）。应用内数据保持不变。 */
+    suspend fun export(context: Context, id: String, destination: Uri): DossierResult<Unit> =
+        withContext(Dispatchers.IO) {
+            operations.withLock {
+                attempt {
+                    val row = find(context, id)
+                    val live = row.boundUri?.let { uri ->
+                        GameLibraryFacade.loadGames(context).firstOrNull { it.uri == uri }
+                    }
+                    if (!row.isParked) requireIdle(context, live ?: row.toModel(uri = row.dataKey))
+                    GameDossierExporter(context).export(row, live ?: row.toModel(), destination)
+                }
+            }
+        }
+
+    private suspend fun mutate(context: Context, action: suspend () -> Unit): DossierResult<Unit> {
+        val result = withContext(Dispatchers.IO) {
+            operations.withLock {
+                // 提交后必须搬完数据再返回；页面关闭不应把操作拦腰截断。
+                withContext(NonCancellable) {
+                    attempt { action() }.also { maintain("COVERS") { refreshRetainedCovers(context) } }
+                }
+            }
+        }
+        GameLibraryFacade.notifyGamesChanged()
+        return result
+    }
+
+    private suspend fun <T> attempt(action: suspend () -> T): DossierResult<T> = try {
+        DossierResult.Success(action())
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: DossierFailure) {
+        DossierResult.Failure(failure.error)
+    } catch (failure: Exception) {
+        AppDiagnostics.record(AppDiagnosticOperation.GAME_LIBRARY, "DOSSIER", error = failure)
+        Log.w(TAG, "Dossier operation failed", failure)
+        val running = (failure as? GameSaveException)?.code == SaveErrorCode.ENGINE_RUNNING ||
+            (failure as? SaveSyncException)?.code == SaveSyncError.GAME_RUNNING
+        DossierResult.Failure(if (running) DossierError.GAME_RUNNING else DossierError.STORAGE)
+    }
+
+    private class DossierFailure(val error: DossierError) : Exception()
+
+    private fun fail(error: DossierError): Nothing = throw DossierFailure(error)
+
+    private fun requireIdle(context: Context, game: ScanGame) {
+        if (SaveSyncRuntime.isGameRunning(context, game)) fail(DossierError.GAME_RUNNING)
+    }
+
+    private fun dao(context: Context): GameDossierDao = GameLibraryDatabase.get(context).gameDossierDao()
+
+    private suspend fun find(context: Context, id: String): GameDossierEntity {
+        GameLibraryRepository.awaitPendingWrites()
+        return dao(context).find(id) ?: fail(DossierError.NOT_FOUND)
+    }
+
+    private data class LinkTarget(
+        val dossier: GameDossierEntity,
+        val current: GameDossierEntity,
+        val game: ScanGame,
+    )
+
+    private suspend fun target(context: Context, id: String, gameUri: String): LinkTarget {
+        val row = find(context, id)
+        val games = GameLibraryFacade.loadGames(context)
+        // 快照只在离线时更新；仍挂在失效条目上的档案以库里的现有资料为准，与移除后的快照一致。
+        val dossier = games.firstOrNull { it.uri == row.boundUri }?.let { row.withSnapshot(it, row.updatedAt) } ?: row
+        val current = dao(context).findBound(gameUri) ?: fail(DossierError.CHANGED)
+        val game = games.firstOrNull { it.uri == gameUri } ?: fail(DossierError.CHANGED)
+        if (current.dossierId == id) fail(DossierError.IN_USE)
+        requireIdle(context, game)
+        if (dossier.pendingMoves != null || current.pendingMoves != null) fail(DossierError.STORAGE)
+        return LinkTarget(dossier, current, game)
+    }
+
+    /** 档案行与库条目在同一事务内更新。[expected] 变过就不再执行，由用户重新确认。 */
+    private suspend fun commit(
+        context: Context,
+        expected: List<GameDossierEntity>,
+        game: ScanGame,
+        now: Long,
+        rows: () -> List<GameDossierEntity>,
+    ) {
+        val committed = GameLibraryRepository.writeAwaited(context) { app, control ->
+            control.beginCommit()
+            val database = GameLibraryDatabase.get(app)
+            database.withTransaction {
+                val dossiers = database.gameDossierDao()
+                if (expected.any { dossiers.find(it.dossierId) != it }) return@withTransaction false
+                val library = database.gameLibraryDao()
+                val existing = library.getGameByUri(game.uri) ?: return@withTransaction false
+                for (row in rows()) dossiers.upsert(listOf(row))
+                library.upsertGames(listOf(GameEntity.from(game, existing.discoveredAt, now, existing.rootUri)))
+                true
+            }
+        }
+        if (!committed) fail(DossierError.CHANGED)
+        GameLibraryFacade.applyDossierProfile(context, game)
+    }
+
+    /**
+     * 档案离线时返回 null；仍挂在目录已不存在的旧条目上时返回该条目，关联前需要先移除它。
+     * 目录还在则拒绝，避免抢走别的游戏的档案。
+     */
+    private suspend fun requireAvailable(context: Context, id: String, gameUri: String): ScanGame? {
+        val bound = find(context, id).boundUri ?: return null
+        val stale = GameLibraryFacade.loadGames(context).firstOrNull { it.uri == bound }
+            ?: fail(DossierError.CHANGED)
+        if (bound == gameUri || !DossierData(context).isPathMissing(stale)) fail(DossierError.IN_USE)
+        requireIdle(context, stale)
+        return stale
+    }
+
+    private suspend fun release(context: Context, stale: ScanGame) {
+        GameLibraryFacade.removeGame(context, stale.uri)
+        GameLibraryFacade.removeRecentGame(context, stale.uri)
+        GameLibraryFacade.removeQuickLaunch(context, stale.uri)
+        GameLibraryRepository.awaitPendingWrites()
+    }
+
+    /** 数据先删、档案行最后删：中途失败时档案仍在列表里，可以再次删除。 */
+    private suspend fun discard(context: Context, data: DossierData, row: GameDossierEntity) {
+        val key = row.dataKey
+        val game = row.toModel(uri = key)
+        val directory = if (row.isParked) null else data.saves.directory(game)
+        // 仍在旧位置的存档先收进保管处再一起删；别的游戏还在用同一个目录时不动它。
+        if (directory != null && !data.saves.sharedWithOthers(directory, key)) {
+            data.saves.move(DossierMove.of(DossierStore.SAVES, key, dossierDataKey(row.dossierId), game))
+        }
+        SavePathSafety.deleteTreeNoFollow(data.saves.versionsDirectory(key))
+        data.saves.vault.delete(row.dossierId)
+        GamePlaytimeRepository.delete(context, key)
+        PerGameSettingsStore.clear(context, key)
+        GameNotesStore.delete(context, key)
+        GameLibraryFacade.cleanupDossierBook(context, row.dossierId, game)
+        GameLibraryRepository.writeAwaited(context) { app, control ->
+            control.beginCommit()
+            dao(app).deleteDetached(row.dossierId)
+        }
+        refreshRetainedCovers(context)
+        val cover = row.coverUri ?: return
+        if (GameLibraryFacade.loadGames(context).none { it.coverUri == cover }) {
+            CoverImageCache.deleteCachedCover(context, cover)
+        }
+    }
+
+    private fun GameDossierEntity.toDossier(games: Map<String, ScanGame>, totals: Map<String, Long>) = GameDossier(
+        id = dossierId,
+        game = boundUri?.let(games::get) ?: toModel(),
+        linked = boundUri != null,
+        createdAt = createdAt,
+        detachedAt = detachedAt,
+        replaced = replacedBy != null && boundUri == null,
+        incomplete = pendingMoves != null,
+        playtimeMillis = totals[dataKey] ?: 0L,
+    )
+}

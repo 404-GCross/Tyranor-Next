@@ -38,6 +38,8 @@ data class GameNotes(
     val reachedEndings: Map<String, Set<String>> = emptyMap(),
 ) {
     fun reached(walkthroughId: String): Set<String> = reachedEndings[walkthroughId].orEmpty()
+
+    fun isEmpty(): Boolean = text.isEmpty() && reachedEndings.isEmpty()
 }
 
 /**
@@ -102,6 +104,55 @@ object GameNotesStore {
         if (state.update(transform) || state.failure.value != null) retry(context, gameUri)
     }
 
+    /** 当前书笺（含尚未落盘的编辑）；读盘失败时抛出 [IOException]。 */
+    internal suspend fun current(context: Context, gameUri: String): GameNotes = withContext(Dispatchers.IO) {
+        writeLock.withLock { settled(context.applicationContext, gameUri) }
+    }
+
+    /** 有书笺文件的全部游戏键；无法识别的文件跳过。 */
+    internal suspend fun savedKeys(context: Context): List<String> = withContext(Dispatchers.IO) {
+        File(context.filesDir, DIR).listFiles { file -> file.isFile && file.extension == "json" }.orEmpty().mapNotNull {
+            try {
+                JSONObject(it.readText(StandardCharsets.UTF_8)).optString("uri").takeIf(String::isNotBlank)
+            } catch (_: IOException) {
+                null
+            } catch (_: org.json.JSONException) {
+                null
+            }
+        }
+    }
+
+    /** 把 [from] 的书笺改挂到 [to]。目标已有不同内容时不覆盖，抛出 [IOException]。 */
+    internal suspend fun transfer(context: Context, from: String, to: String) = withContext(Dispatchers.IO) {
+        val app = context.applicationContext
+        writeLock.withLock {
+            val source = settled(app, from)
+            if (source.isEmpty()) return@withLock
+            val target = settled(app, to)
+            if (target != source) {
+                if (!target.isEmpty()) throw IOException("Target book notes are not empty")
+                write(app, to, source)
+                stateOf(to).replace(source)
+            }
+            write(app, from, GameNotes())
+            stateOf(from).replace(GameNotes())
+        }
+    }
+
+    internal suspend fun delete(context: Context, gameUri: String) = withContext(Dispatchers.IO) {
+        writeLock.withLock {
+            write(context.applicationContext, gameUri, GameNotes())
+            stateOf(gameUri).replace(GameNotes())
+        }
+    }
+
+    private fun settled(context: Context, gameUri: String): GameNotes {
+        val state = stateOf(gameUri)
+        flush(context, gameUri, state)
+        if (state.failure.value != null) throw IOException("Book notes are unavailable")
+        return checkNotNull(state.notes.value)
+    }
+
     private fun flush(context: Context, gameUri: String, state: GameNotesState) {
         if (state.notes.value == null) {
             val loaded = try {
@@ -144,7 +195,7 @@ object GameNotesStore {
 
     private fun write(context: Context, gameUri: String, notes: GameNotes) {
         val file = file(context, gameUri)
-        if (notes.text.isEmpty() && notes.reachedEndings.isEmpty()) {
+        if (notes.isEmpty()) {
             Files.deleteIfExists(file.toPath())
             return
         }
@@ -192,6 +243,14 @@ internal class GameNotesState {
         if (state.value != null) return
         persisted = loaded
         state.value = pending.fold(loaded) { current, transform -> transform(current) ?: current }
+        pending.clear()
+    }
+
+    /** 换键后的内容已经落盘，直接作为当前状态发布。 */
+    @Synchronized
+    fun replace(notes: GameNotes) {
+        persisted = notes
+        state.value = notes
         pending.clear()
     }
 }
