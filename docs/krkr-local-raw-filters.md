@@ -21,13 +21,13 @@ krkrsdl3 的窗口纹理使用不透明句柄，当前库没有完整舞台的�
 
 ## 二进制身份
 
-当前随包版本 [native-arm64-8bd2597-6](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/native-arm64-8bd2597-6)（源提交 `8bd2597`）是无 SDL3 的原生单库，只向宿主提供 wgpu（默认）与 software 渲染入口，不再开放 GLES 舞台或 SDL_GPU Vulkan 路径，因此 krkrsdl3 画质滤镜标记为不支持（保留已保存链）。TYN 使用 `org.tvp.nativehost.NativeEngineActivity` JNI 桥、`org.tvp.wgpu.{EngineOutput,OutputLayer,SoftwareOutput}` 与 `RendererArgs`；GLES 图形桥和 `krkrsdl3_graphics.cpp` 已从构建中移除，`krkrsdl3_stage.h` 仅作为历史实验接口保留。最低要求 Android 10（API 29），更低版本应使用 Kirikiroid2。
+当前随包版本 [native-arm64-28bbe56-7](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/native-arm64-28bbe56-7)（源提交 `28bbe56`）是无 SDL3 的原生单库，只向宿主提供 wgpu（默认）与 software 渲染入口，不再开放 GLES 舞台或 SDL_GPU Vulkan 路径，因此 krkrsdl3 画质滤镜标记为不支持（保留已保存链）。TYN 使用 `org.tvp.nativehost.NativeEngineActivity` JNI 桥、`org.tvp.wgpu.{EngineOutput,OutputLayer,SoftwareOutput}` 与 `RendererArgs`；GLES 图形桥和 `krkrsdl3_graphics.cpp` 已从构建中移除，`krkrsdl3_stage.h` 仅作为历史实验接口保留。最低要求 Android 10（API 29），更低版本应使用 Kirikiroid2。
 
 | 文件 | GNU Build ID | SHA-256 |
 | --- | --- | --- |
-| libkrkrsdl3.so | 913ef2041ac4584c74bdecd7f6c99a82c5ff5044 | 43cd9fbe881d99e6f08093b06a2607c9d7f4b0c418e8fe36f6c8a414a843b4f9 |
+| libkrkrsdl3.so | 187b1968cc7655b3233ce7d6bd5269bb4a862643 | 52d3f85d2006edc4b52dc4ef5b65f34116e3dc3980a58466727dbe09496411bf |
 
-内核侧同源验证（标题动画批量渲染、存档缩略图兼容、AutoPath 回退边界、读档黑屏修复、Emote/Live2D GPU 渲染提速、EngineOutput 绑定与软件回退）见 krsdl3-android 的实施与阶段记录；TYN 已完成单库 Debug/Release 构建与 JNI/资源布局检查，未完成真机游戏回归。
+内核侧同源验证（PackinOne v1 跨块 LZ4 边界修复《天使的骚乱》立绘解析、标题动画批量渲染、存档缩略图兼容、AutoPath 回退边界、读档黑屏修复、Emote/Live2D GPU 渲染提速、EngineOutput 绑定与软件回退）见 krsdl3-android 的实施与阶段记录；TYN 已完成单库 Debug/Release 构建与 JNI/资源布局检查，并已在荣耀 MAA-AN10 真机验证《天使的骚乱》立绘恢复。
 
 ### 旧版对照（tyn-arm64-d81a2b9-5，双库）
 
