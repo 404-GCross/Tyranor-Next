@@ -6,7 +6,6 @@ import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.engine.external.EmulatorLaunchStyle
 import com.tyranor.next.core.engine.external.ExternalEmulatorRegistry
 import com.tyranor.next.core.engine.external.ExternalEngineModuleRegistry
-import com.tyranor.next.core.game.model.GamePathUtils
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.runtime.systemnnn.SystemNnnHost
 import org.json.JSONObject
@@ -52,7 +51,7 @@ object EngineSettingsResolver {
     }
 
 
-    /** 解析单个游戏的生效引擎设置；[gameDir] 用于可移动存储的内核回退判定，未知传 null。 */
+    /** 解析单个游戏的生效引擎设置。 */
     fun resolve(context: Context, game: ScanGame, gameDir: String?): ResolvedEngineSettings {
         val app = context.applicationContext
         val override = PerGameSettingsStore.load(app, game.uri)
@@ -60,7 +59,6 @@ object EngineSettingsResolver {
         fun str(key: String): String? = overrideStr(override, key)
         fun bool(key: String): Boolean? = overrideBool(override, key)
 
-        val removableStorage = gameDir?.let { GamePathUtils.isRemovableStoragePath(it) } == true
         val krFontOverride = str(PerGameSettingsStore.F_DEFAULT_FONT)
         val krForceFontOverride = bool(PerGameSettingsStore.F_FORCE_DEFAULT_FONT)
         val onsGlobal = EngineSettingsStore.loadOns(app)
@@ -69,7 +67,6 @@ object EngineSettingsResolver {
         val krKernel = EffectiveEngineSettings.resolveKrKernel(
             str(PerGameSettingsStore.F_ENGINE_KERNEL),
             EngineSettingsStore.getKrKernel(app),
-            removableStorage,
             sdkInt = android.os.Build.VERSION.SDK_INT,
         )
 

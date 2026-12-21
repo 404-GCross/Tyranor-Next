@@ -454,3 +454,14 @@ adb -s '<PDVM00 serial>' shell am instrument -w -r \
 真实样本用例需要额外传 `-e patch_source_root <存放 base/ 与 patch/ 的目录>`（只接受 `Download/tyn-alicesoft-acceptance/` 之下已存在的目录），因此在 PDVM00 上只跑其余用例时不传该参数即可。
 
 记录设备型号、API、ABI、每项测试通过/跳过情况及 runner 汇总。测试只删除 `Download/tyn-patch-acceptance/<随机名>` 自有夹具；清理失败会使测试失败；进程崩溃时可能残留该夹具，需手工清理。结果仅适用于执行的共享存储与 Android 构建，不能替代 AliceSoft 商业游戏兼容验收。
+
+## Kirikiri 存档与 SAF 镜像
+
+使用 `TYRANOR_APPLICATION_ID=com.tyranor.next.krstoragetest` 构建并安装隔离 Debug 和 androidTest APK。两条命令分开执行，第二条仅在 API 29 及以上的隔离包中加载运行库并绑定原生文件接口。
+
+```sh
+adb shell am instrument -w -e class com.tyranor.next.core.engine.builtin.BuiltinKirikiriContractDeviceTest com.tyranor.next.krstoragetest.test/androidx.test.runner.AndroidJUnitRunner
+adb shell am instrument -w -e class com.tyranor.next.core.engine.builtin.KrMirrorBindingDeviceTest com.tyranor.next.krstoragetest.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+首组覆盖两个内核的启动参数、合成镜像、独立存档迁移和失败分支。第二组检查随包运行库的文件接口绑定。实际 SD 卡的 SAF 授权、资源读取、游戏内跨内核存读档及 WebDAV 远端往返需要另行验收。

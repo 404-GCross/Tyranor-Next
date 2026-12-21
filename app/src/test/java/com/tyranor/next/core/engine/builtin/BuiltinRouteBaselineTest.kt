@@ -66,17 +66,16 @@ class BuiltinRouteBaselineTest {
     }
 
     @Test
-    fun krNativeKernelFallsBackForUnsupportedStorageAndAndroidVersions() {
-        fun kernel(removable: Boolean, sdk: Int) =
-            EffectiveEngineSettings.resolveKrKernel("krkrwgpu3", "kirikiri2", removable, sdk)
-        assertEquals("krkrwgpu3", kernel(false, 29))
-        assertEquals("kirikiri2", kernel(false, 28))
-        assertEquals("kirikiri2", kernel(true, 29))
+    fun krNativeKernelFallsBackForOlderAndroidVersions() {
+        fun kernel(sdk: Int) =
+            EffectiveEngineSettings.resolveKrKernel("krkrwgpu3", "kirikiri2", sdk)
+        assertEquals("krkrwgpu3", kernel(29))
+        assertEquals("kirikiri2", kernel(28))
         // 旧版本持久化的内核取值在读取时迁移到新名称。
         assertEquals("krkrwgpu3",
-            EffectiveEngineSettings.resolveKrKernel("krkrsdl3", "kirikiri2", false, sdkInt = 29))
+            EffectiveEngineSettings.resolveKrKernel("krkrsdl3", "kirikiri2", sdkInt = 29))
         assertEquals("krkrwgpu3",
-            EffectiveEngineSettings.resolveKrKernel(null, "krkrsdl3", false, sdkInt = 29))
+            EffectiveEngineSettings.resolveKrKernel(null, "krkrsdl3", sdkInt = 29))
     }
 
     private fun manifestProcesses(): Map<String, String> {

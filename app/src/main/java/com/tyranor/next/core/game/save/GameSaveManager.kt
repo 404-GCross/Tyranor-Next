@@ -39,7 +39,6 @@ import com.tyranor.next.core.game.scan.EngineScanner
 import com.tyranor.next.core.game.storage.GameLibraryFacade
 import com.tyranor.next.core.game.storage.SystemNnnCopyStore
 import com.tyranor.next.core.settings.EngineSettingsResolver
-import com.tyranor.next.core.settings.EngineSettingsStore
 import com.tyranor.runtime.systemnnn.SystemNnnHost
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -200,6 +199,14 @@ class GameSaveManager(private val context: Context) {
         }
     }
 
+    /** Library-wide lock discovery must not initialize every game's legacy saves. */
+    internal fun directoryForIdentity(game: ScanGame): File? {
+        if (game.engine != EngineType.KIRIKIRI) return resolveSaveLocation(game).directory
+        val root = resolveGameDirectory(game) ?: return null
+        val settings = EngineSettingsResolver.resolve(appContext, game, root)
+        return KrSaveDirectories.location(appContext, game, root, settings.krScopedSaveDir)
+    }
+
     fun resolveSaveLocation(game: ScanGame): SaveLocation {
         if (game.engine == EngineType.RUNTIME_MODULE) {
             runtimeSaveAccess.get()?.takeIf { it.gameUri == game.uri }?.snapshot?.let { pinned ->
@@ -289,37 +296,15 @@ class GameSaveManager(private val context: Context) {
 
         return when (game.engine) {
             EngineType.KIRIKIRI -> {
-                // 可移动存储上启动器强制走 KrSafMirror 镜像（与独立存档开关无关），
-                // 引擎实际读写的是镜像目录内的 savedata，存档管理必须指向同一处。
-                if (GamePathUtils.isRemovableStoragePath(root)) {
-                    return SaveLocation(
-                        File(bridge.KrSafMirror.mirrorRootFor(appContext, game.uri, root), "savedata"),
-                        R.string.save_location_krkr_sd_mirror,
-                        true,
-                        mirrorForced = true,
-                    )
+                val mirror = GamePathUtils.isRemovableStoragePath(root)
+                val directory = KrSaveDirectories.resolve(appContext, game, root, settings.krScopedSaveDir)
+                    ?: return SaveLocation(null, R.string.save_error_save_dir_unavailable, false)
+                val label = when {
+                    mirror -> R.string.save_location_krkr_sd_mirror
+                    settings.krScopedSaveDir -> R.string.save_location_krkr_scoped
+                    else -> R.string.save_location_krkr_game_dir
                 }
-                if (settings.krScopedSaveDir) {
-                    if (settings.krKernel == EngineSettingsStore.KERNEL_KRKRWGPU3) {
-                        val external = appContext.getExternalFilesDir(null)
-                            ?: return SaveLocation(null, R.string.save_error_krkr_wgpu3_external_unavailable, false)
-                        SaveLocation(
-                            File(File(external, "save"), GamePathUtils.safeSaveName(root)),
-                            R.string.save_location_krkr_wgpu3_scoped,
-                            true,
-                        )
-                    } else {
-                        val internal = appContext.filesDir
-                            ?: return SaveLocation(null, R.string.save_error_app_internal_unavailable, false)
-                        SaveLocation(
-                            File(File(File(internal, "krkr_mirror"), GamePathUtils.safeSaveName(root)), "savedata"),
-                            R.string.save_location_krkr_scoped,
-                            true,
-                        )
-                    }
-                } else {
-                    SaveLocation(File(root, "savedata"), R.string.save_location_krkr_game_dir, true)
-                }
+                SaveLocation(directory, label, true, mirrorForced = mirror)
             }
             EngineType.ONS -> {
                 if (settings.ons.scopedSaveDir) {
@@ -1030,36 +1015,8 @@ class GameSaveManager(private val context: Context) {
             val root = resolveGameDirectory(game) ?: return@synchronized
             val targets = when (game.engine) {
                 EngineType.KIRIKIRI -> {
-                    val internal = appContext.filesDir ?: return@synchronized
-                    val targetList = mutableListOf(
-                        File(File(internal, "krkr_mirror"), GamePathUtils.safeSaveName(root)),
-                    )
-                    appContext.getExternalFilesDir(null)?.let { external ->
-                        targetList += File(File(external, "save"), GamePathUtils.safeSaveName(root))
-                    }
-                    if (GamePathUtils.isRemovableStoragePath(root)) {
-                        // 可移动存储走 KrSafMirror：清理镜像树与 SAF 索引，避免内部存储持续膨胀；
-                        // 根定位失败（锁/IO）不得中断整个清理而遗留孤儿数据（审查第十轮 #4）；
-                        // 取消不是失败，必须原样向上传播（本地审计 df6984c P3-3）
-                        runCatching { bridge.KrSafMirror.mirrorRootFor(appContext, game.uri, root) }
-                            .onSuccess { targetList += it }
-                            .onFailure { error ->
-                                if (error is kotlin.coroutines.cancellation.CancellationException) throw error
-                                android.util.Log.w("GameSaveManager", "mirror root locate failed during cleanup", error)
-                            }
-                        val mirrorKey = bridge.KrSafMirror.mirrorKey(game.uri, root)
-                        targetList += File(
-                            File(appContext.noBackupFilesDir, "krkr_saf_index"),
-                            "$mirrorKey.idx",
-                        )
-                        // sticky root 选择标记必须随游戏一起删除，否则同名 key 的旧标记
-                        // 会让重新添加的游戏绑定到已删除的目录名（校验失效后重选）
-                        targetList += File(
-                            File(appContext.noBackupFilesDir, "krkr_saf_index"),
-                            "root-$mirrorKey.txt",
-                        )
-                    }
-                    targetList
+                    // Only clean the active private save, never the resource mirror or legacy sources.
+                    listOf(KrSaveDirectories.location(appContext, game, root, isolated = true))
                 }
                 EngineType.ONS -> {
                     val external = appContext.getExternalFilesDir(null) ?: return@synchronized

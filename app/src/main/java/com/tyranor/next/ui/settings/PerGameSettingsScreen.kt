@@ -57,7 +57,6 @@ import com.tyranor.next.core.engine.external.ExternalEmulatorRegistry
 import com.tyranor.next.core.engine.external.ExternalEngineModuleRegistry
 import com.tyranor.next.core.engine.external.RpgMakerRuntimeEnvironment
 import com.tyranor.next.core.game.launch.EngineLauncher
-import com.tyranor.next.core.game.model.GamePathUtils
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.save.GameSaveManager
 import com.tyranor.next.core.game.scan.ImpactoGameCatalog
@@ -825,10 +824,8 @@ private fun PerGameSettingsView(
     val auto = stringResource(R.string.common_auto)
     val perGameSettingsSavedMessage = stringResource(R.string.engine_settings_per_game_saved)
 
-    val krRemovableStorage =
-        GamePathUtils.safUriToPath(game.uri)?.let(GamePathUtils::isRemovableStoragePath) == true
     val effectiveKrKernel = EffectiveEngineSettings.resolveKrKernel(
-        krKernel, globalKrKernel, krRemovableStorage,
+        krKernel, globalKrKernel,
         sdkInt = android.os.Build.VERSION.SDK_INT,
     )
     val isWgpu3 = effectiveKrKernel == EngineSettingsStore.KERNEL_KRKRWGPU3
@@ -1262,8 +1259,7 @@ private fun PerGameSettingsView(
                                     globalKrScoped,
                                     krScoped,
                                     // 存档位置解析失败不得禁用本开关：改回 <游戏根>/savedata
-                                    // 正是解除失败状态的手段，禁用会形成自锁（审查第十轮 #6；
-                                    // 运行期仍会回退 filesDir/save，开关并非不可用）
+                                    // 可以解除独立目录不可用的状态。
                                     enabled = saveLocationReady && !krMirrorForced,
                                 ) { krScoped = it }
                                 // 两种提示之间互换时模糊替换；收起过程中保留最后一条文案，不先跳成另一条
@@ -1290,17 +1286,12 @@ private fun PerGameSettingsView(
                                     krSkipStartupDialogs,
                                 ) { krSkipStartupDialogs = it }
                                 OverrideChoice(stringResource(R.string.engine_settings_engine_version), krVersionMap, globalKrVersion, krVersion) { krVersion = it }
-                                // SD 卡镜像在运行时强制 KR2 内核（EffectiveEngineSettings.resolveKrKernel），
-                                // 下拉保留存储值展示但置灰，避免用户选择实际不生效的 krkrwgpu3；
-                                // 存档位置解析失败不得禁用内核行：改回 KR2 正是解除失败的
-                                // 手段，禁用会形成 krkrwgpu3 自锁（审查第九轮 #10）
                                 OverrideChoice(
                                     stringResource(R.string.engine_settings_engine_kernel),
                                     krKernelMap,
-                                    krKernelSelection(globalKrKernel, krRemovableStorage),
+                                    krKernelSelection(globalKrKernel),
                                     krKernel?.trim()?.takeIf { it in EngineSettingsStore.KR_KERNELS }
-                                        ?.let { krKernelSelection(it, krRemovableStorage) },
-                                    enabled = saveLocationReady && !krMirrorForced,
+                                        ?.let { krKernelSelection(it) },
                                 ) { krKernel = it }
                                 ExpandVisibility(!isWgpu3) {
                                     OverrideChoice(stringResource(R.string.engine_settings_krkr_patch_overlay), krPatchOverlayMap, globalKrPatchOverlayMode, krPatchOverlayMode) { krPatchOverlayMode = it }

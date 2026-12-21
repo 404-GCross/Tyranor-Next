@@ -439,7 +439,7 @@ _Avoid_: 图片加载器（通用概念不入表）
 ## 存档与数据
 
 **存档位置解析（Save Location）**:
-按「引擎家族 + 单游戏 scoped 开关 + 可用性回退」解析游戏存档目录的规则（GameSaveManager.resolveSaveLocation）。
+按引擎家族、独立存档设置和存储条件确定游戏存档目录的规则。Kirikiri 的独立存档归属于游戏，切换内核不改变存档位置。
 _Avoid_: 存档路径
 
 **SD 强制镜像存档（Mirror-Forced Save）**:

@@ -16,7 +16,7 @@ import com.core.krkrwgpu3.KrkrWgpu3Activity
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.game.launch.LaunchResult
 import com.tyranor.next.core.game.launch.MirrorPrepareStage
-import com.tyranor.next.core.game.model.GamePathUtils
+import com.tyranor.next.core.game.save.KrSaveDirectories
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.settings.EngineSettingsResolver
 import com.tyranor.next.core.settings.EngineSettingsStore
@@ -159,7 +159,7 @@ class BuiltinKirikiriContractDeviceTest {
             )
         }
 
-        // Scoped save directory lives under the isolated external files dir; renderer falls back to wgpu.
+        // Scoped save directory lives under the shared game identity; renderer falls back to wgpu.
         val scopedSettings = settings.copy(
             krRenderer = "vulkan",
             krScopedSaveDir = true,
@@ -170,10 +170,7 @@ class BuiltinKirikiriContractDeviceTest {
         val scopedSync = adapter.buildIntent(context, path, game, scopedSettings)
         val scopedDispatched = adapter.buildDispatchIntent(context, game, path, scopedSettings, null, scopedPrepared)
         assertNull(scopedDispatched.failure)
-        val expectedScoped = File(
-            File(context.getExternalFilesDir(null) ?: context.filesDir, "save"),
-            GamePathUtils.safeSaveName(path),
-        )
+        val expectedScoped = KrSaveDirectories.scoped(context.filesDir, game.uri)
         assertTrue("scoped krkrwgpu3 save dir must be created", expectedScoped.isDirectory)
         for (intent in listOf(scopedSync, requireNotNull(scopedDispatched.intent))) {
             assertEquals(ComponentName(app, KrkrWgpu3Activity::class.java), intent.component)
@@ -326,10 +323,7 @@ class BuiltinKirikiriContractDeviceTest {
 
         val prepared = adapter.prepareLaunch(context, game, path, settings)
         assertNull(prepared.failure)
-        val expectedSave = File(
-            File(File(context.filesDir, "krkr_mirror"), GamePathUtils.safeSaveName(path)),
-            "savedata",
-        )
+        val expectedSave = KrSaveDirectories.scoped(context.filesDir, game.uri)
         assertTrue("scoped Kirikiroid2 save dir must be created", expectedSave.isDirectory)
 
         val dispatched = adapter.buildDispatchIntent(context, game, path, settings, null, prepared)
@@ -441,7 +435,87 @@ class BuiltinKirikiriContractDeviceTest {
         assertFalse(extras.containsKey(LaunchContract.KR_PATCH_OVERLAY_PATH))
         assertFalse(extras.containsKey(LaunchContract.KR_STEAM_CONFIG_OVERLAY_PATH))
         assertFalse("OFF overlay mode must not write into the mirror", File(mirrorRoot, "patch.tjs").exists())
+        val native = adapter.buildDispatchIntent(
+            context, game, path, settings.copy(krKernel = EngineSettingsStore.KERNEL_KRKRWGPU3),
+            null, BuiltinPrepareResult(krSafMirror = preparedMirror),
+        )
+        val nativeIntent = requireNotNull(native.intent)
+        assertEquals(ComponentName(app, KrkrWgpu3Activity::class.java), nativeIntent.component)
+        val nativeExtras = requireNotNull(nativeIntent.extras)
+        assertEquals(entry, nativeExtras.getStringArrayList(LaunchContract.GAME_ARGS)?.first())
+        assertEquals("-savedir=${mirrorSave.absolutePath}", nativeExtras.getStringArrayList(LaunchContract.GAME_ARGS)?.last())
+        for (key in listOf(LaunchContract.PROJECT_ROOT, LaunchContract.SAF_MIRROR_ROOT,
+            LaunchContract.SAF_MIRROR_INDEX, LaunchContract.SCOPED_SAVE_ROOT)) {
+            assertEquals(key, extras.getString(key), nativeExtras.getString(key))
+        }
+        assertBooleanExtra(nativeExtras, LaunchContract.SAF_FILE_FALLBACK, true)
+        assertBooleanExtra(nativeExtras, LaunchContract.SCOPED_SAVE_DIR, true)
         assertFalse("mirror dispatch must not create the logical removable directory", File(path).exists())
+    }
+
+    @Test
+    fun scopedDirectorySupportsAtomicPublicationOnAndroid() {
+        val context = isolated(dir("publish"))
+        val uri = "content://fixture.invalid/tree/${UUID.randomUUID()}"
+        val destination = KrSaveDirectories.scoped(context.filesDir, uri)
+        val source = File(context.filesDir, "krkr_mirror/game/savedata").apply { mkdirs() }
+        File(source, "slot").writeText("progress")
+        com.tyranor.next.core.game.save.SavePathSafety.requireSafeRoot(destination, context.filesDir)
+        val external = requireNotNull(context.getExternalFilesDir(null))
+        KrSaveDirectories.initialize(
+            destination, listOf(File(external, "save/game"), source), uri, listOf(context.filesDir, external),
+        )
+        assertEquals("progress", File(destination, "slot").readText())
+    }
+
+    @Test
+    fun migratesExternalSaveWithoutChangingOriginal() {
+        val external = requireNotNull(app.getExternalFilesDir(null))
+        val source = File(external, "save/kr-fixture-${UUID.randomUUID()}")
+        val uri = "content://fixture.invalid/tree/${source.name}"
+        val destination = KrSaveDirectories.scoped(isolated(dir("external")).filesDir, uri)
+        check(source.mkdirs())
+        try {
+            File(source, "slot").writeText("external")
+            KrSaveDirectories.initialize(destination, listOf(source), uri, listOf(external))
+            assertEquals("external", File(destination, "slot").readText())
+            assertEquals("external", File(source, "slot").readText())
+        } finally {
+            source.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun bothKernelsUseTheSameMigratedSaveThroughManagementAndLaunch() = runBlocking {
+        val context = isolated(dir("legacy"))
+        val folder = File(context.cacheDir, "kr-${UUID.randomUUID()}").apply { mkdirs() }
+        try {
+            val path = folder.absolutePath
+            val game = game(path)
+            val legacy = File(context.filesDir, "krkr_mirror/${folder.name}/savedata").apply { mkdirs() }
+            File(legacy, "slot.ksd").writeText("old")
+            val manager = com.tyranor.next.core.game.save.GameSaveManager(context)
+            val expected = requireNotNull(manager.directoryForIdentity(game))
+            assertFalse(expected.exists())
+            assertEquals(expected, manager.resolveSaveLocation(game).directory)
+            assertEquals("old", File(expected, "slot.ksd").readText())
+            File(expected, "slot.ksd").writeText("new")
+            val adapter = BuiltinEngineRegistry.migrated.getValue(EngineType.KIRIKIRI)
+            for (kernel in listOf(EngineSettingsStore.KERNEL_KIRIKIRI2, EngineSettingsStore.KERNEL_KRKRWGPU3)) {
+                val settings = settingsFor(game, path).copy(krKernel = kernel, krScopedSaveDir = true)
+                assertNull(adapter.prepareLaunch(context, game, path, settings).failure)
+                val intent = adapter.buildIntent(context, path, game, settings)
+                if (kernel == EngineSettingsStore.KERNEL_KIRIKIRI2) {
+                    assertEquals(expected.absolutePath, intent.getStringExtra(LaunchContract.SCOPED_SAVE_ROOT))
+                } else {
+                    assertEquals("-savedir=${expected.absolutePath}", intent.getStringArrayListExtra(LaunchContract.GAME_ARGS)?.last())
+                }
+            }
+            assertEquals("old", File(legacy, "slot.ksd").readText())
+            assertEquals("new", File(expected, "slot.ksd").readText())
+        } finally {
+            folder.deleteRecursively()
+        }
     }
 
     @Test
@@ -466,13 +540,9 @@ class BuiltinKirikiriContractDeviceTest {
         val scopedContext = isolated(scopedRoot)
         val scopedGameDir = File(scopedRoot, "game").apply { mkdirs() }
         val scopedPath = scopedGameDir.absolutePath
-        val mirrorParent = File(scopedContext.filesDir, "krkr_mirror").apply { mkdirs() }
-        File(mirrorParent, GamePathUtils.safeSaveName(scopedPath)).writeText("blocker")
-        val scopedExpected = File(
-            File(mirrorParent, GamePathUtils.safeSaveName(scopedPath)),
-            "savedata",
-        )
         val scopedGame = game("content://builtin-fixture/save/${UUID.randomUUID()}")
+        val scopedExpected = KrSaveDirectories.scoped(scopedContext.filesDir, scopedGame.uri)
+        scopedExpected.parentFile!!.apply { parentFile!!.mkdirs() }.writeText("blocker")
         val scopedSettings = settingsFor(scopedGame, scopedPath).copy(
             krKernel = EngineSettingsStore.KERNEL_KIRIKIRI2,
             krScopedSaveDir = true,

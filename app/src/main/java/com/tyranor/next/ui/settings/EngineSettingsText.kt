@@ -21,14 +21,14 @@ internal fun krSelectOptions(): List<Pair<String, String>> = listOf(
 )
 
 // Display the actual fallback without rewriting a restored preference on save.
-internal fun deviceKrKernel(value: String, removableStorage: Boolean = false): String =
+internal fun deviceKrKernel(value: String): String =
     EffectiveEngineSettings.resolveKrKernel(
-        null, value, removableStorage = removableStorage,
+        null, value,
         sdkInt = android.os.Build.VERSION.SDK_INT,
     )
 
-internal fun krKernelSelection(value: String, removableStorage: Boolean = false): String {
-    val effective = deviceKrKernel(value, removableStorage)
+internal fun krKernelSelection(value: String): String {
+    val effective = deviceKrKernel(value)
     return if (value == EngineSettingsStore.KR_AUTO && effective == EngineSettingsStore.KERNEL_KRKRWGPU3) value else effective
 }
 

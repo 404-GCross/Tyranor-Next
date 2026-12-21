@@ -55,7 +55,6 @@ object EffectiveEngineSettings {
     fun resolveKrKernel(
         override: String?,
         global: String,
-        removableStorage: Boolean,
         sdkInt: Int,
     ): String {
         val requested = resolveAllowed(
@@ -69,7 +68,7 @@ object EffectiveEngineSettings {
             requested
         }
         return if (kernel == EngineSettingsStore.KERNEL_KRKRWGPU3 &&
-            (removableStorage || !supportsKrNativeHost(sdkInt))
+            !supportsKrNativeHost(sdkInt)
         ) {
             EngineSettingsStore.KERNEL_KIRIKIRI2
         } else {

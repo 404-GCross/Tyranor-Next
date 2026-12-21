@@ -39,46 +39,16 @@ class EffectiveEngineSettingsTest {
         val native = EngineSettingsStore.KERNEL_KRKRWGPU3
         val legacy = EngineSettingsStore.KERNEL_KIRIKIRI2
         for (sdk in 26..28) {
-            assertEquals(legacy, EffectiveEngineSettings.resolveKrKernel(native, legacy, false, sdk))
-            assertEquals(legacy, EffectiveEngineSettings.resolveKrKernel(null, native, false, sdk))
+            assertEquals(legacy, EffectiveEngineSettings.resolveKrKernel(native, legacy, sdk))
+            assertEquals(legacy, EffectiveEngineSettings.resolveKrKernel(null, native, sdk))
             assertEquals(legacy,
-                EffectiveEngineSettings.resolveKrKernel(EngineSettingsStore.KR_AUTO, native, false, sdk))
+                EffectiveEngineSettings.resolveKrKernel(EngineSettingsStore.KR_AUTO, native, sdk))
         }
-        assertEquals(native, EffectiveEngineSettings.resolveKrKernel(native, legacy, false, 29))
-        assertEquals(native, EffectiveEngineSettings.resolveKrKernel(null, native, false, 36))
-        assertEquals(legacy, EffectiveEngineSettings.resolveKrKernel(native, native, true, 36))
-        assertEquals(native, EffectiveEngineSettings.resolveKrKernel(null, EngineSettingsStore.KR_AUTO, false, 29))
-        assertEquals(native, EffectiveEngineSettings.resolveKrKernel(EngineSettingsStore.KR_AUTO, legacy, false, 29))
-        assertEquals(legacy, EffectiveEngineSettings.resolveKrKernel(EngineSettingsStore.KR_AUTO, legacy, true, 29))
-        assertEquals(legacy, EffectiveEngineSettings.resolveKrKernel(legacy, native, false, 29))
-    }
-
-    @Test
-    fun krKernelFallsBackOnRemovableStorage() {
-        assertEquals(
-            EngineSettingsStore.KERNEL_KIRIKIRI2,
-            EffectiveEngineSettings.resolveKrKernel(
-                EngineSettingsStore.KERNEL_KRKRWGPU3,
-                EngineSettingsStore.KERNEL_KRKRWGPU3,
-                removableStorage = true, sdkInt = 29,
-            ),
-        )
-        assertEquals(
-            EngineSettingsStore.KERNEL_KRKRWGPU3,
-            EffectiveEngineSettings.resolveKrKernel(
-                EngineSettingsStore.KERNEL_KRKRWGPU3,
-                EngineSettingsStore.KERNEL_KRKRWGPU3,
-                removableStorage = false, sdkInt = 29,
-            ),
-        )
-        assertEquals(
-            EngineSettingsStore.KERNEL_KIRIKIRI2,
-            EffectiveEngineSettings.resolveKrKernel(
-                EngineSettingsStore.KERNEL_KIRIKIRI2,
-                EngineSettingsStore.KERNEL_KRKRWGPU3,
-                removableStorage = false, sdkInt = 29,
-            ),
-        )
+        assertEquals(native, EffectiveEngineSettings.resolveKrKernel(native, legacy, 29))
+        assertEquals(native, EffectiveEngineSettings.resolveKrKernel(null, native, 36))
+        assertEquals(native, EffectiveEngineSettings.resolveKrKernel(null, EngineSettingsStore.KR_AUTO, 29))
+        assertEquals(native, EffectiveEngineSettings.resolveKrKernel(EngineSettingsStore.KR_AUTO, legacy, 29))
+        assertEquals(legacy, EffectiveEngineSettings.resolveKrKernel(legacy, native, 29))
     }
 
     @Test
@@ -458,13 +428,11 @@ class EffectiveEngineSettingsTest {
         assertEquals(EngineSettingsStore.KR_139,
             EffectiveEngineSettings.resolveKrVersion(" 1.3.9 ", EngineSettingsStore.KR_134))
         assertEquals(EngineSettingsStore.KERNEL_KRKRWGPU3,
-            EffectiveEngineSettings.resolveKrKernel("retired", EngineSettingsStore.KERNEL_KRKRWGPU3, false, sdkInt = 29))
-        assertEquals(EngineSettingsStore.KERNEL_KIRIKIRI2,
-            EffectiveEngineSettings.resolveKrKernel("retired", EngineSettingsStore.KERNEL_KRKRWGPU3, true, sdkInt = 29))
+            EffectiveEngineSettings.resolveKrKernel("retired", EngineSettingsStore.KERNEL_KRKRWGPU3, sdkInt = 29))
         assertEquals(EngineSettingsStore.KERNEL_KRKRWGPU3,
-            EffectiveEngineSettings.resolveKrKernel("retired", "invalid", false, sdkInt = 29))
+            EffectiveEngineSettings.resolveKrKernel("retired", "invalid", sdkInt = 29))
         val version = EffectiveEngineSettings.resolveKrVersion("retired", EngineSettingsStore.KR_134)
-        val kernel = EffectiveEngineSettings.resolveKrKernel("retired", EngineSettingsStore.KERNEL_KIRIKIRI2, false, sdkInt = 29)
+        val kernel = EffectiveEngineSettings.resolveKrKernel("retired", EngineSettingsStore.KERNEL_KIRIKIRI2, sdkInt = 29)
         assertTrue(GraphicsCapabilities.forSettings(GraphicsFamily.KR, kernel, version).supported)
         assertEquals(GraphicsCapabilities.forRuntime(GraphicsFamily.KR, kernel, version),
             GraphicsCapabilities.forSettings(GraphicsFamily.KR, kernel, version))

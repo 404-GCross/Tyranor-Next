@@ -23,6 +23,7 @@ import com.tyranor.next.core.game.launch.MirrorPrepareStage
 import com.tyranor.next.core.game.launch.krFontLaunchExtras
 import com.tyranor.next.core.game.model.GamePathUtils
 import com.tyranor.next.core.game.model.ScanGame
+import com.tyranor.next.core.game.save.KrSaveDirectories
 import com.tyranor.next.core.settings.EngineSettingsStore
 import com.tyranor.next.core.settings.GraphicsCapabilities
 import com.tyranor.next.core.settings.GraphicsFamily
@@ -128,7 +129,7 @@ internal class KirikiriAdapter : BuiltinEngineAdapter(
                 )
             }
         } else {
-            ensureKrSaveDir(context, game, path, settings)?.let {
+            withContext(Dispatchers.IO) { ensureKrSaveDir(context, game, path, settings) }?.let {
                 return BuiltinPrepareResult(failure = it)
             }
         }
@@ -188,12 +189,7 @@ internal class KirikiriAdapter : BuiltinEngineAdapter(
         val pickedLaunchEntry = pickKrActivateEntry(engineRoot, game)
         if (kernel == EngineSettingsStore.KERNEL_KRKRWGPU3) {
             val output = KrWgpu3Output.resolve(settings.krRenderer)
-            val saveDir = resolveKrSaveDir(
-                context,
-                path,
-                EngineSettingsStore.KERNEL_KRKRWGPU3,
-                settings.krScopedSaveDir,
-            )
+            val saveDir = KrSaveDirectories.location(context, game, path, settings.krScopedSaveDir, safMirror?.mirrorRoot)
             val args = buildKrkrWgpu3Args(pickedLaunchEntry, output, saveDir)
             // krkrwgpu3 内核：gameargs 首项为启动文件绝对路径，后续为 TVP 命令行参数
             return Intent(context, KrkrWgpu3Activity::class.java).apply {
@@ -201,8 +197,16 @@ internal class KirikiriAdapter : BuiltinEngineAdapter(
                 putStringArrayListExtra(LaunchContract.GAME_ARGS, args)
                 putExtra(LaunchContract.PATH, path)
                 putExtra(LaunchContract.GAME_PATH, pickedLaunchEntry)
-                putExtra(LaunchContract.PROJECT_ROOT, path)
-                putExtra(LaunchContract.GAME_DIR, path)
+                putExtra(LaunchContract.PROJECT_ROOT, engineRoot)
+                putExtra(LaunchContract.GAME_DIR, engineRoot)
+                safMirror?.let {
+                    putExtra(LaunchContract.SAF_FILE_FALLBACK, true)
+                    putExtra(LaunchContract.SCOPED_SAVE_DIR, true)
+                    putExtra(LaunchContract.SCOPED_SAVE_ROOT, saveDir.absolutePath)
+                    putExtra(LaunchContract.SAF_MIRROR_ROOT, it.mirrorRoot.absolutePath)
+                    putExtra(LaunchContract.SAF_MIRROR_INDEX, it.indexFile.absolutePath)
+                    putExtra(LaunchContract.BASE_DOC, game.uri)
+                }
                 putExtra(LaunchContract.ROOT_URI, game.uri)
                 putExtra(LaunchContract.LAUNCH_TARGET, game.launchTarget)
                 putExtra(LaunchContract.LAUNCH_MODE, LaunchContract.LAUNCH_MODE_KRKRWGPU3)
@@ -214,8 +218,7 @@ internal class KirikiriAdapter : BuiltinEngineAdapter(
         val activity = krHostActivity(kernel, version)
         val launchEntry = pickedLaunchEntry
         val scoped = settings.krScopedSaveDir
-        val actualSaveRoot = safMirror?.let { File(it.mirrorRoot, "savedata") }
-            ?: resolveKrSaveDir(context, path, kernel, scoped)
+        val actualSaveRoot = KrSaveDirectories.location(context, game, path, scoped, safMirror?.mirrorRoot)
         val effectiveScoped = scoped || safMirror != null
         // 字体值与其作用域由 EngineSettingsResolver 统一解析（ResolvedEngineSettings），
         // 启动链只消费结果：覆盖存在→game scope 写游戏目录 XML；跟随全局→不带 scope extra
@@ -308,16 +311,6 @@ internal class KirikiriAdapter : BuiltinEngineAdapter(
         }
     }
 
-    private fun resolveKrSaveDir(context: Context, path: String, kernel: String, scoped: Boolean): File {
-        if (!scoped) return File(path, "savedata")
-        return if (kernel == EngineSettingsStore.KERNEL_KRKRWGPU3) {
-            val baseDir = context.getExternalFilesDir(null) ?: context.filesDir
-            File(File(baseDir, "save"), GamePathUtils.safeSaveName(path))
-        } else {
-            File(File(File(context.filesDir, "krkr_mirror"), GamePathUtils.safeSaveName(path)), "savedata")
-        }
-    }
-
     private fun ensureKrSaveDir(
         context: Context,
         game: ScanGame,
@@ -325,8 +318,10 @@ internal class KirikiriAdapter : BuiltinEngineAdapter(
         settings: ResolvedEngineSettings,
     ): LaunchResult.Failure? {
         val scoped = settings.krScopedSaveDir
-        val kernel = settings.krKernel
-        val saveDir = resolveKrSaveDir(context, path, kernel, scoped)
+        val saveDir = KrSaveDirectories.resolve(context, game, path, scoped)
+            ?: return LaunchResult.Failure.KrkrSaveDirUnavailable(
+                KrSaveDirectories.scoped(context.filesDir, game.uri).absolutePath, scoped,
+            )
         if (saveDir.isDirectory) return null
         if (saveDir.exists()) return LaunchResult.Failure.KrkrSavePathNotDirectory(saveDir.absolutePath)
         if (saveDir.mkdirs() || saveDir.isDirectory) return null
