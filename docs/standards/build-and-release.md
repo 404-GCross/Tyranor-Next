@@ -10,7 +10,7 @@
 
 ## krkrsdl3 运行库
 
-本地、Android CI 和 Beta 发版共用 `fetchKrkrsdl3Runtime`。Gradle 从 [krsdl3-android Release](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/native-arm64-28bbe56-7) 匿名下载 arm64-v8a 的 `libkrkrsdl3.so`。[内核工作流](https://github.com/SIRENA-Core/krsdl3-android/actions/runs/50738787687)从[源码 28bbe56](https://github.com/SIRENA-Core/krsdl3-android/tree/28bbe56b5988967a64df1684e6acf23eb1cca5d2)以 NDK 28.0.13004108、CMake 3.31.1 和构建平台 API 28 构建 C 组单库（运行最低 API 29）。许可见[引擎](https://github.com/SIRENA-Core/krsdl3-android/blob/28bbe56/LICENSE)和 [Cubism Core](https://github.com/SIRENA-Core/krsdl3-android/blob/28bbe56/third_party/CubismCore/LICENSE.md)。
+本地、Android CI 和 Beta 发版共用 `fetchKrkrsdl3Runtime`。Gradle 从 [krsdl3-android Release](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/native-arm64-647ac98-8) 匿名下载 arm64-v8a 的 `libkrkrsdl3.so`。[内核工作流](https://github.com/SIRENA-Core/krsdl3-android/actions/runs/50762268643)从[源码 647ac98](https://github.com/SIRENA-Core/krsdl3-android/tree/647ac9846dd98d61e45c35fde71a72d77a50512a)以 NDK 28.0.13004108、CMake 3.31.1 和构建平台 API 28 构建 C 组单库（运行最低 API 29）。许可见[引擎](https://github.com/SIRENA-Core/krsdl3-android/blob/647ac98/LICENSE)和 [Cubism Core](https://github.com/SIRENA-Core/krsdl3-android/blob/647ac98/third_party/CubismCore/LICENSE.md)。
 
 运行 `./gradlew fetchKrkrsdl3Runtime` 可提前准备内核。每次执行都按 [gradle/krkrsdl3.properties](../../gradle/krkrsdl3.properties) 校验 `build/krkrsdl3-runtime/arm64-v8a/`，命中时无需联网。缺失或损坏时重新下载，校验通过后替换；`--offline` 时直接失败。APK 的 `assets/engine-runtime/krkrsdl3.zip.xz` 仅包含内核单库。启动准备时按同一 SHA-256 复核解压缓存，切换运行库后重建。游戏启动无需下载。
 
