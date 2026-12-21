@@ -88,7 +88,7 @@ import com.tyranor.next.theme.DialogItemSurface
 import com.tyranor.next.theme.LocalAppDialogContent
 import com.tyranor.next.theme.MiuixSettingsTheme
 import com.tyranor.next.theme.NavWhite
-import com.tyranor.next.theme.PageTextColor
+import com.tyranor.next.theme.TopBarContentColor
 import com.tyranor.next.theme.glassBorder
 import com.tyranor.next.ui.common.AppAlertDialog
 import com.tyranor.next.ui.common.AppNavItem
@@ -2630,7 +2630,7 @@ private fun PerGameSettingsView(
                     AppSecondaryTopBar(
                         title = game.title,
                         background = ComposeColor.Transparent,
-                        contentColor = PageTextColor,
+                        contentColor = TopBarContentColor,
                         trailing = {
                             // 外包一层只为挂「弹一下」：Box 贴合图标尺寸，排版与原样一致
                             Box(Modifier.bounceOnChange(saveTick, depth = 0.1f)) {

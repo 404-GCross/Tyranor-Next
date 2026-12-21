@@ -174,6 +174,7 @@ import com.tyranor.next.core.i18n.AppLocaleController
 import com.tyranor.next.theme.AppThemeColors
 import com.tyranor.next.theme.DialogItemSurface
 import com.tyranor.next.theme.FlowGlassPanelBackground
+import com.tyranor.next.theme.GameFramePanelBackground
 import com.tyranor.next.theme.GlassPanel
 import com.tyranor.next.theme.LocalAppDialogContent
 import com.tyranor.next.theme.MilkGlassPanelBackground
@@ -185,6 +186,7 @@ import com.tyranor.next.theme.PageTextColor
 import com.tyranor.next.theme.SecondaryTextColor
 import com.tyranor.next.theme.TextColor
 import com.tyranor.next.theme.glassBorder
+import com.tyranor.next.theme.dialogPanelBorder
 import com.tyranor.next.theme.AppComponentShape
 import com.tyranor.next.theme.gameCardShape
 import com.tyranor.next.theme.CoverBadgeText
@@ -1043,9 +1045,10 @@ internal fun GameActionsSheet(
     }
     val context = LocalContext.current
     val navigation = GameSheetNavigation(sheetMotion, LocalLifecycleOwner.current, context, game, ::dismissSheet, onEngineSettings)
-    // 抽屉条目遵循页面灰底取色；白雾玻璃面板内改用与页面条目同亮度的面板条目色。
+    // 抽屉条目遵循页面灰底取色；白雾玻璃/游戏画框的面板是亮面，改用与页面条目同亮度的面板条目色。
     val drawerItemSurface = when {
         AppThemeColors.isMilkGlass -> DialogItemSurface
+        AppThemeColors.isGameFrame -> DialogItemSurface
         else -> NavWhite
     }
     // 档案卡里的封面与游戏列表用同一个圆角（游戏卡片单独圆角；关闭时跟随应用圆角）
@@ -2242,22 +2245,25 @@ internal fun CoverSearchDialog(
                         .height(dialogHeight)
                         .then(overlay.panel(Modifier))
                         .clip(AppComponentShape)
-                        // 玻璃风格用高不透明度面板；白雾玻璃用页面底图 + 白纱的面板层；流光玻璃叠底图 + 深色压暗膜
+                        // 玻璃风格用高不透明度面板；白雾/流光/游戏画框叠页面背景风格的面板层
                         .background(
                             when {
                                 AppThemeColors.isGlass -> GlassPanel
                                 AppThemeColors.isMilkGlass -> Color.Transparent
                                 AppThemeColors.isFlowGlass -> Color.Transparent
+                                AppThemeColors.isGameFrame -> Color.Transparent
                                 else -> NavWhite
                             },
                         )
-                        .glassBorder()
+                        .dialogPanelBorder()
                         .pointerInput(Unit) { detectTapGestures { } },
                 ) {
                     if (AppThemeColors.isMilkGlass) {
                         MilkGlassPanelBackground(Modifier.matchParentSize())
                     } else if (AppThemeColors.isFlowGlass) {
                         FlowGlassPanelBackground(Modifier.matchParentSize())
+                    } else if (AppThemeColors.isGameFrame) {
+                        GameFramePanelBackground(Modifier.matchParentSize())
                     }
                     // 弹窗是自绘的亮面板，不在 AppAlertDialog 的 contentColor 上下文里；
                     // 显式提供条目正文色、弹窗子组件取色上下文与无涟漪反馈，与 AppAlertDialog 对齐。

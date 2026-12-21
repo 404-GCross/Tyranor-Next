@@ -107,11 +107,11 @@ import com.tyranor.next.core.settings.EffectiveEngineSettings
 import com.tyranor.next.core.settings.EngineSettingsStore
 import com.tyranor.next.theme.AppComponentCornerRadius
 import com.tyranor.next.theme.AppThemeColors
+import com.tyranor.next.theme.AppItemShape
 import com.tyranor.next.theme.DialogItemSurface
 import com.tyranor.next.theme.MiuixSettingsTheme
 import com.tyranor.next.theme.NavWhite
 import com.tyranor.next.theme.glassBorder
-import com.tyranor.next.theme.AppComponentShape
 import com.tyranor.next.ui.common.AppAlertDialog
 import com.tyranor.next.ui.common.LocalDialogBodyExit
 import com.tyranor.next.ui.common.AppNavItem
@@ -624,13 +624,13 @@ private fun StorageOverviewCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
-            .glassBorder(),
+            .glassBorder(AppItemShape),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         colors = CardDefaults.cardColors(
             containerColor = NavWhite,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
-        shape = AppComponentShape,
+        shape = AppItemShape,
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -924,21 +924,21 @@ private fun EngineRowCard(
     val bannerWidth = if (compact) 88.dp else 120.dp
     val fadeWidth = minOf(47.dp, bannerWidth * 0.5f)
     val fadeStart = (bannerWidth - fadeWidth).value / bannerWidth.value
-    // 白雾/复古的卡片底色带透明度，固定色遮罩会留下接缝；让图片自身 alpha 淡出，
+    // 图片背景主题（复古/白雾/流光/游戏画框）的卡片底色带透明度，固定色遮罩会留下接缝；让图片自身 alpha 淡出，
     // 过渡终点直接取卡片背景。默认主题保持原来的 NavWhite 色遮罩，不动其它风格。
-    val useImageFadeMask = AppThemeColors.hasDarkBackdrop
+    val useImageFadeMask = AppThemeColors.hasPictureBackdrop
     Card(
         modifier = modifier
             .pressSquish(enabled = enabled, scale = PressSquishDefaults.CardScale, refuse = true)
             .fillMaxWidth()
             .clickable(enabled = enabled, onClick = onClick)
-            .glassBorder(),
+            .glassBorder(AppItemShape),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         colors = CardDefaults.cardColors(
             containerColor = NavWhite,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
-        shape = AppComponentShape,
+        shape = AppItemShape,
     ) {
         Row(
             modifier = Modifier

@@ -149,22 +149,24 @@ class MainActivity : FragmentActivity() {
       FlagSecureEffect(this)
       ProvideAppLocale {
         TyranorNextTheme {
-          // 系统栏图标跟随实际背景：深色模式/深色底图用浅色图标（SystemBarStyle.dark）
+          // 系统栏图标跟随实际背景：状态栏与导航栏分别判定（游戏画框顶部为深蓝灰画框带，底部仍为浅色场景/纸白底栏）
           val activity = this@MainActivity
-          val dark = AppThemeColors.isDark || AppThemeColors.hasDarkBackdrop
+          val lightStatus = AppThemeColors.usesLightStatusBarIcons
+          val lightNav = AppThemeColors.usesLightNavigationBarIcons
           // AndroidX 会在窗口配置变化时重新应用首次设置的样式，再按当前主题更新系统栏。
-          DisposableEffect(dark, windowConfiguration) {
-            if (dark) {
-              activity.enableEdgeToEdge(
-                statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-                navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
-              )
-            } else {
-              activity.enableEdgeToEdge(
-                statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-                navigationBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT),
-              )
-            }
+          DisposableEffect(lightStatus, lightNav, windowConfiguration) {
+            activity.enableEdgeToEdge(
+              statusBarStyle = if (lightStatus) {
+                SystemBarStyle.dark(Color.TRANSPARENT)
+              } else {
+                SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+              },
+              navigationBarStyle = if (lightNav) {
+                SystemBarStyle.dark(Color.TRANSPARENT)
+              } else {
+                SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+              },
+            )
             onDispose { }
           }
           ProvideMotionEnvironment {

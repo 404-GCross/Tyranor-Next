@@ -81,16 +81,16 @@ import com.tyranor.next.core.settings.EngineSettingsStore
 import com.tyranor.next.core.game.storage.GameLibraryFacade
 import com.tyranor.next.core.game.storage.AllFilesAccess
 import com.tyranor.next.theme.AppThemeColors
+import com.tyranor.next.theme.AppItemShape
+import com.tyranor.next.theme.AppItemCornerRadius
 import com.tyranor.next.theme.NavWhite
 import com.tyranor.next.theme.PageSecondaryTextColor
-import com.tyranor.next.theme.PageTextColor
+import com.tyranor.next.theme.TopBarContentColor
 import com.tyranor.next.theme.DialogItemSurface
 import com.tyranor.next.theme.LocalAppDialogContent
 import com.tyranor.next.theme.MiuixSettingsTheme
 import com.tyranor.next.theme.TextColor
 import com.tyranor.next.theme.glassBorder
-import com.tyranor.next.theme.AppComponentShape
-import com.tyranor.next.theme.AppComponentCornerRadius
 import com.tyranor.next.ui.common.AppNavItem
 import com.tyranor.next.ui.common.AppAlertDialog
 import com.tyranor.next.ui.common.AppBottomSheet
@@ -345,8 +345,8 @@ fun SettingsScreen(
                             .staggeredEntrance(0)
                             .fillMaxWidth()
                             .coachAnchor(isActive) { onCoachAnchorChanged(CoachAnchor.SETTINGS, it) }
-                            .glassBorder(),
-                        cornerRadius = AppComponentCornerRadius,
+                            .glassBorder(AppItemShape),
+                        cornerRadius = AppItemCornerRadius,
                     ) {
                         Column(Modifier.padding(vertical = 4.dp)) {
                             // 卡内各行在卡片升起后再依次轻轻跟上（距离更短），形成「卡片 → 行」的层次
@@ -386,6 +386,7 @@ fun SettingsScreen(
                                         AppearanceStyle.RETRO_GLASS -> R.string.settings_appearance_style_glass
                                         AppearanceStyle.MILK_GLASS -> R.string.settings_appearance_style_milk
                                         AppearanceStyle.FLOW_GLASS -> R.string.settings_appearance_style_flow
+                                        AppearanceStyle.GAME_FRAME -> R.string.settings_appearance_style_frame
                                     },
                                 )
                             }
@@ -464,9 +465,10 @@ fun SettingsScreen(
     }
 
     if (showScanDirs) {
-        // 抽屉内条目底色遵循页面灰底取色；白雾玻璃用面板内条目色。
+        // 抽屉内条目底色遵循页面灰底取色；白雾玻璃/游戏画框用面板内条目色。
         val dirItemSurface = when {
             AppThemeColors.isMilkGlass -> DialogItemSurface
+            AppThemeColors.isGameFrame -> DialogItemSurface
             else -> NavWhite
         }
         AppBottomSheet(onDismissRequest = { showScanDirs = false }) {
@@ -509,9 +511,9 @@ fun SettingsScreen(
                             modifier = listItemMotion(ListItemPlacement.Reflow)
                                 .staggeredEntrance(index + 1, distance = 10.dp, stepMillis = 35L)
                                 .fillMaxWidth()
-                                .clip(AppComponentShape)
+                                .clip(AppItemShape)
                                 .background(dirItemSurface)
-                                .glassBorder()
+                                .glassBorder(AppItemShape)
                                 .padding(start = 16.dp, end = 8.dp, top = 11.dp, bottom = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -533,7 +535,7 @@ fun SettingsScreen(
                             Box(
                                 modifier = Modifier
                                     .size(36.dp)
-                                    .clip(AppComponentShape)
+                                    .clip(AppItemShape)
                                     .clickable(
                                         enabled = !cleanupState.running,
                                         interactionSource = remember { MutableInteractionSource() },
@@ -1186,7 +1188,7 @@ internal fun EngineSettingsDetailScreen(kind: EngineSettingsKind) {
                 AppSecondaryTopBar(
                     title = engineSettingsKindTitle(kind),
                     background = Color.Transparent,
-                    contentColor = PageTextColor,
+                    contentColor = TopBarContentColor,
                     trailing = {
                         TopBarIcon(painterResource(R.drawable.ic_save), stringResource(R.string.engine_settings_save_content_description), MiuixTheme.colorScheme.primary) {
                             saveCurrentEngine()
@@ -1305,7 +1307,7 @@ private fun SoftpalSettingsScreen() {
                 AppSecondaryTopBar(
                     title = stringResource(R.string.engine_settings_softpal_title),
                     background = Color.Transparent,
-                    contentColor = PageTextColor,
+                    contentColor = TopBarContentColor,
                     trailing = {
                         TopBarIcon(
                             painterResource(R.drawable.ic_save),
@@ -1386,7 +1388,7 @@ private fun SettingsTopBar(title: String) {
     AppTopBar(
         title = title,
         background = Color.Transparent,
-        contentColor = PageTextColor,
+        contentColor = TopBarContentColor,
     )
 }
 

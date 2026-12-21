@@ -88,7 +88,7 @@ abstract class AppScreenActivity : FragmentActivity() {
     protected open val pageRailInsetEnabled: Boolean
         get() = true
 
-    private var systemBarsDark: Boolean? = null
+    private var systemBarsDark: Int? = null
     private var closeTransitionMode: Boolean? = null
 
     private fun syncCloseTransition(enhanced: Boolean) {
@@ -176,10 +176,11 @@ abstract class AppScreenActivity : FragmentActivity() {
         super.onDestroy()
     }
 
-    private fun syncSystemBarStyle(dark: Boolean) {
-        if (systemBarsDark == dark) return
-        applySystemBarStyle(dark)
-        systemBarsDark = dark
+    private fun syncSystemBarStyle(lightStatusIcons: Boolean, lightNavIcons: Boolean) {
+        val state = (if (lightStatusIcons) 1 else 0) or (if (lightNavIcons) 2 else 0)
+        if (systemBarsDark == state) return
+        applySystemBarStyle(lightStatusIcons, lightNavIcons)
+        systemBarsDark = state
     }
 
     /** 系统深浅色变化时的自动换皮过渡（页面原地接收 uiMode 变化，不再被销毁重建）。 */
@@ -217,10 +218,12 @@ abstract class AppScreenActivity : FragmentActivity() {
         // 所以普通档创建的页面也从「已就位」开始；系统重建 / 恢复同理。必须在同步档位之后创建
         pageEnter = PageEnter(initial = if (savedInstanceState != null || !MotionMode.enhanced || transitionAnimationScale(this) == 0f) 1f else 0f)
         observeSaveSyncFeedback()
-        // 深色背景（深色外观 / 复古玻璃 / 白雾玻璃）系统栏恒用浅色图标
+        // 深色状态栏背景（深色外观 / 玻璃系底图 / 游戏画框顶部画框带）与导航栏背景分别决定图标明暗
+        val appearance = AppSettingsStore.getAppearanceStyle(this)
+        val darkContent = AppSettingsStore.isDarkEffective(this)
         syncSystemBarStyle(
-            AppSettingsStore.isDarkEffective(this) ||
-                AppSettingsStore.getAppearanceStyle(this).hasDarkBackdrop,
+            lightStatusIcons = darkContent || appearance.usesLightStatusBarIcons,
+            lightNavIcons = darkContent || appearance.usesLightNavigationBarIcons,
         )
     }
 
@@ -236,9 +239,10 @@ abstract class AppScreenActivity : FragmentActivity() {
                 onDispose { }
             }
             // 外观模式/外观风格在页面内切换时（如应用设置页），系统栏图标实时跟随
-            val dark = AppThemeColors.isDark || AppThemeColors.hasDarkBackdrop
-            DisposableEffect(dark) {
-                syncSystemBarStyle(dark)
+            val lightStatus = AppThemeColors.usesLightStatusBarIcons
+            val lightNav = AppThemeColors.usesLightNavigationBarIcons
+            DisposableEffect(lightStatus, lightNav) {
+                syncSystemBarStyle(lightStatus, lightNav)
                 onDispose { }
             }
             AppScreenScaffold(railInsetEnabled = pageRailInsetEnabled, content = content)
@@ -276,15 +280,15 @@ internal const val HotStartGuardTimeoutMillis = 1200L
 internal fun transitionAnimationScale(context: android.content.Context): Float =
     Settings.Global.getFloat(context.contentResolver, Settings.Global.TRANSITION_ANIMATION_SCALE, 1f).coerceIn(0f, 10f)
 
-/** 应用透明沉浸系统栏与深/浅图标（不透明背景由页面根组件向上延伸）。 */
-private fun ComponentActivity.applySystemBarStyle(dark: Boolean) {
+/** 应用透明沉浸系统栏与深/浅图标（不透明背景由页面根组件向上延伸）；状态栏与导航栏分别取色以适配游戏画框（上暗下亮）。 */
+private fun ComponentActivity.applySystemBarStyle(lightStatusIcons: Boolean, lightNavIcons: Boolean) {
     enableEdgeToEdge(
-        statusBarStyle = if (dark) {
+        statusBarStyle = if (lightStatusIcons) {
             SystemBarStyle.dark(Color.TRANSPARENT)
         } else {
             SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         },
-        navigationBarStyle = if (dark) {
+        navigationBarStyle = if (lightNavIcons) {
             SystemBarStyle.dark(Color.TRANSPARENT)
         } else {
             SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
