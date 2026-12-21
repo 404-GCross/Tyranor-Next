@@ -2007,8 +2007,8 @@
     <string name="cmvs_profile_summary">作品を選択すると、ハッシュによる識別を省略し、対応するプロファイルで起動します</string>
     <string name="cmvs_profile_auto">自動判別</string>
     <string name="cmvs_font_title">フォント</string>
-    <string name="cmvs_font_default">フォント未選択</string>
-    <string name="cmvs_font_note">CMVS のタイトルと本文に使うフォントです。通常の TTF はコレクション索引 0 を使います。</string>
+    <string name="cmvs_font_default">内蔵の標準フォント</string>
+    <string name="cmvs_font_note">標準は DroidSansFallback.ttf です。ゲーム別のフォントが見つからない場合は全体設定のフォントを試し、使用できなければ内蔵フォントを使います。</string>
     <string name="save_error_save_dir_in_use">CMVS エンジンが実行中です。ゲームを終了してからセーブを操作してください</string>
     <string name="launch_cmvs_launch_config_unavailable">CMVS 起動設定を書き込めません。空き容量を確認して再試行してください</string>
     <string name="launch_cmvs_unregistered">このゲームまたはバージョンは CMVS に未登録のため、現在は対応していません</string>

@@ -72,6 +72,7 @@ import com.tyranor.next.core.settings.GraphicsOverride
 import com.tyranor.next.core.settings.ImpactoOverride
 import com.tyranor.next.core.settings.MajiroSettings
 import com.tyranor.next.core.settings.MinoriSettings
+import com.tyranor.next.core.settings.CmvsProfileIds
 import com.tyranor.next.core.settings.PerGameSettingsStore
 import com.tyranor.next.core.settings.RenPy86Override
 import com.tyranor.next.core.settings.RenPyOverride
@@ -302,7 +303,8 @@ private fun PerGameSettingsView(
     var ethornellFont by remember { mutableStateOf(PerGameSettingsStore.strFrom(overrideBlob, PerGameSettingsStore.F_ETHORNELL_FONT)) }
     var cmvsFont by remember { mutableStateOf(PerGameSettingsStore.strFrom(overrideBlob, PerGameSettingsStore.F_CMVS_FONT)) }
     var cmvsProfile by remember(gid) {
-        mutableStateOf(PerGameSettingsStore.strFrom(overrideBlob, PerGameSettingsStore.F_CMVS_PROFILE))
+        val stored = PerGameSettingsStore.strFrom(overrideBlob, PerGameSettingsStore.F_CMVS_PROFILE)
+        mutableStateOf(CmvsProfileIds.fromStored(stored))
     }
     var fvpSystemFont by remember { mutableStateOf(PerGameSettingsStore.boolFrom(overrideBlob, PerGameSettingsStore.F_FVP_SYSTEM_FONT)) }
     var fvpTextHidpi by remember { mutableStateOf(PerGameSettingsStore.boolFrom(overrideBlob, PerGameSettingsStore.F_FVP_TEXT_HIDPI)) }
@@ -919,7 +921,7 @@ private fun PerGameSettingsView(
         PerGameSettingsStore.setStr(ctx, gid, PerGameSettingsStore.F_ETHORNELL_FONT, ethornellFont)
         PerGameSettingsStore.setStr(ctx, gid, PerGameSettingsStore.F_CMVS_FONT, cmvsFont)
         if (game.engine == EngineType.CMVS) {
-            PerGameSettingsStore.setStr(ctx, gid, PerGameSettingsStore.F_CMVS_PROFILE, cmvsProfile)
+            PerGameSettingsStore.setStr(ctx, gid, PerGameSettingsStore.F_CMVS_PROFILE, CmvsProfileIds.toStored(cmvsProfile))
         }
         PerGameSettingsStore.setBool(ctx, gid, PerGameSettingsStore.F_FVP_SYSTEM_FONT, fvpSystemFont)
         PerGameSettingsStore.setBool(ctx, gid, PerGameSettingsStore.F_FVP_TEXT_HIDPI, fvpTextHidpi)

@@ -2020,8 +2020,8 @@
     <string name="cmvs_profile_summary">选择作品后直接使用对应配置启动，跳过游戏哈希识别</string>
     <string name="cmvs_profile_auto">自动识别</string>
     <string name="cmvs_font_title">字体</string>
-    <string name="cmvs_font_default">未选择字体</string>
-    <string name="cmvs_font_note">CMVS 字体用于标题/正文；普通 TTF 使用集合索引 0。</string>
+    <string name="cmvs_font_default">内置默认字体</string>
+    <string name="cmvs_font_note">默认使用 DroidSansFallback.ttf。单游戏字体文件丢失时尝试全局字体，全局字体不可用时使用内置字体。</string>
     <string name="save_error_save_dir_in_use">CMVS 引擎正在运行，请先退出游戏再操作存档</string>
     <string name="launch_cmvs_launch_config_unavailable">无法写入 CMVS 启动配置，请检查存储空间后重试</string>
     <string name="launch_cmvs_unregistered">当前游戏或版本未在 CMVS 登记，暂不支持</string>

@@ -265,12 +265,10 @@ object EngineSettingsResolver {
                 str(PerGameSettingsStore.F_ETHORNELL_FONT),
                 EngineSettingsStore.getEthornellFont(app),
             ),
-            cmvsFont = EffectiveEngineSettings.resolve(
-                str(PerGameSettingsStore.F_CMVS_FONT),
-                EngineSettingsStore.getCmvsFont(app),
-            ),
+            cmvsFontOverride = str(PerGameSettingsStore.F_CMVS_FONT),
+            cmvsGlobalFont = EngineSettingsStore.getCmvsFont(app),
             cmvsFontFace = EngineSettingsStore.getCmvsFontFace(app),
-            cmvsProfile = str(PerGameSettingsStore.F_CMVS_PROFILE)?.takeIf {
+            cmvsProfile = CmvsProfileIds.fromStored(str(PerGameSettingsStore.F_CMVS_PROFILE))?.takeIf {
                 game.engine == EngineType.CMVS && it in app.resources.getStringArray(R.array.cmvs_profile_ids)
             },
             systemNnnFullscreen = if (systemNnn) {
@@ -518,8 +516,9 @@ data class ResolvedEngineSettings(
     val ethornellTextHidpi: Boolean,
     /** Empty = engine fallback; nonempty paths must pass the private-font launch preflight. */
     val ethornellFont: String,
-    /** CMVS 字体绝对路径（空 = 未选择，启动预检失败）。 */
-    val cmvsFont: String,
+    /** null 跟随全局，空串明确使用内置字体。保留两层路径以便启动时处理文件丢失。 */
+    val cmvsFontOverride: String?,
+    val cmvsGlobalFont: String,
     /** CMVS 字体集合索引。 */
     val cmvsFontFace: Int,
     /** 已登记作品标识。空值沿用运行库的识别流程。 */

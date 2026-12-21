@@ -43,14 +43,15 @@ private fun prepareCmvsLaunch(
     if (CmvsLaunchFiles.isRunning(context)) {
         return BuiltinPrepareResult(failure = LaunchResult.Failure.CmvsAlreadyRunning)
     }
-    val cmvsFont = CmvsLaunchFiles.ensureFont(context, settings.cmvsFont)
-    val cmvsFace = settings.cmvsFontFace
-    CmvsPreflight.check(context, game, File(path), cmvsFont, cmvsFace)?.let {
+    val font = CmvsLaunchFiles.ensureFont(
+        context, settings.cmvsFontOverride, settings.cmvsGlobalFont, settings.cmvsFontFace,
+    )
+    CmvsPreflight.check(context, game, File(path), font?.path, font?.face ?: 0)?.let {
         return BuiltinPrepareResult(failure = it)
     }
-    if (cmvsFont == null) return BuiltinPrepareResult(failure = LaunchResult.Failure.CmvsFontUnavailable)
+    if (font == null) return BuiltinPrepareResult(failure = LaunchResult.Failure.CmvsFontUnavailable)
     val token = UUID.randomUUID().toString()
-    if (!CmvsLaunchFiles.write(context, game, File(path), cmvsFont, cmvsFace, settings.cmvsProfile, token)) {
+    if (!CmvsLaunchFiles.write(context, game, File(path), font.path, font.face, settings.cmvsProfile, token)) {
         return BuiltinPrepareResult(failure = LaunchResult.Failure.CmvsLaunchConfigUnavailable)
     }
     return BuiltinPrepareResult(dispatchToken = token)

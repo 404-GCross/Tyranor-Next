@@ -10,6 +10,7 @@ import com.core.cmvs.CmvsActivity
 import com.core.engine.LaunchContract
 import com.core.nativeplugin.NativeRuntimePack
 import com.tyranor.next.core.engine.EngineType
+import com.tyranor.next.core.game.launch.CmvsLaunchFiles
 import com.tyranor.next.core.game.launch.LaunchResult
 import com.tyranor.next.core.game.model.CmvsPaths
 import com.tyranor.next.core.game.model.ScanGame
@@ -90,7 +91,7 @@ class BuiltinCmvsContractDeviceTest {
     }
 
     @Test
-    fun cmvsPrepareLaunchRejectsInvalidLayoutAndMissingFontWithoutToken() = runBlocking {
+    fun cmvsPrepareLaunchRejectsInvalidLayoutAndUnwritableFontDirectory() = runBlocking {
         val adapter = BuiltinEngineRegistry.migrated.getValue(EngineType.CMVS)
         val context = isolatedContext(dir("cmvs-files"))
 
@@ -100,7 +101,7 @@ class BuiltinCmvsContractDeviceTest {
             context,
             layoutInvalidGame,
             emptyDir.absolutePath,
-            resolveSettings(layoutInvalidGame, emptyDir.absolutePath).copy(cmvsFont = ""),
+            resolveSettings(layoutInvalidGame, emptyDir.absolutePath).copy(cmvsFontOverride = ""),
         )
         assertEquals(LaunchResult.Failure.CmvsGameLayoutInvalid, layoutInvalid.failure)
         assertNull(layoutInvalid.dispatchToken)
@@ -108,13 +109,60 @@ class BuiltinCmvsContractDeviceTest {
         val layoutDir = layoutFixture("cmvs-missing-font")
         val fontGame = game(EngineType.CMVS)
         val fontSettings = resolveSettings(fontGame, layoutDir.absolutePath).copy(
-            cmvsFont = "",
+            cmvsFontOverride = "",
             cmvsFontFace = 0,
         )
-        val missingFont = adapter.prepareLaunch(context, fontGame, layoutDir.absolutePath, fontSettings)
+        val blocked = dir("blocked")
+        File(blocked, "fonts").writeText("not a directory")
+        val missingFont = adapter.prepareLaunch(isolatedContext(blocked), fontGame, layoutDir.absolutePath, fontSettings)
         assertEquals(LaunchResult.Failure.CmvsFontUnavailable, missingFont.failure)
         assertNull(missingFont.dispatchToken)
-        assertFalse(File(context.filesDir, "launch.cfg").exists())
+        assertFalse(File(blocked, "launch.cfg").exists())
+    }
+
+    @Test
+    fun defaultFontIsReleasedAndWrittenWithFaceZero() = runBlocking {
+        val files = dir("default-font")
+        val context = isolatedContext(files)
+        val layout = layoutFixture("default-layout")
+        val game = game(EngineType.CMVS)
+        val settings = resolveSettings(game, layout.path).copy(
+            cmvsFontOverride = null, cmvsGlobalFont = "", cmvsFontFace = 7,
+        )
+        val result = BuiltinEngineRegistry.migrated.getValue(EngineType.CMVS)
+            .prepareLaunch(context, game, layout.path, settings)
+        val font = File(files, "fonts/cmvs-DroidSansFallback.ttf")
+        assertTrue(font.isFile)
+        val asset = app.assets.open("DroidSansFallback.ttf").use { it.readBytes() }
+        assertTrue(asset.contentEquals(font.readBytes()))
+        if (app.packageManager.hasSystemFeature(PackageManager.FEATURE_VULKAN_HARDWARE_LEVEL)) {
+            assertNull(result.failure)
+            val lines = CmvsPaths.launchConfig(files).readLines()
+            assertTrue("font=fonts/cmvs-DroidSansFallback.ttf" in lines)
+            assertTrue("face=0" in lines)
+        } else {
+            assertEquals(LaunchResult.Failure.CmvsVulkanUnavailable, result.failure)
+        }
+        font.writeText("incomplete")
+        assertEquals(font.canonicalPath, CmvsLaunchFiles.ensureFont(context, null, "", 0)?.path)
+        assertTrue(asset.contentEquals(font.readBytes()))
+    }
+
+    @Test
+    fun fontSelectionHonorsOverridesAndFallsBackWhenFilesDisappear() {
+        val files = dir("font-priority")
+        val context = isolatedContext(files)
+        val global = fontFile(files)
+        val local = File(global.parentFile, "local.ttf").apply { writeText("local") }
+        fun selected(override: String?) = CmvsLaunchFiles.ensureFont(context, override, global.path, 0)?.path
+        assertEquals(local.canonicalPath, selected(local.path))
+        assertEquals(global.canonicalPath, selected(null))
+        assertTrue(local.delete())
+        assertEquals(global.canonicalPath, selected(local.path))
+        val bundled = requireNotNull(selected(""))
+        assertTrue(bundled.endsWith("/cmvs-DroidSansFallback.ttf"))
+        assertTrue(global.delete())
+        assertEquals(bundled, selected(local.path))
     }
 
     @Test
@@ -126,7 +174,7 @@ class BuiltinCmvsContractDeviceTest {
         val font = fontFile(filesDir)
         val game = game(EngineType.CMVS)
         val settings = resolveSettings(game, gameDir.absolutePath).copy(
-            cmvsFont = font.absolutePath,
+            cmvsFontOverride = font.absolutePath,
             cmvsFontFace = 0,
             cmvsProfile = "fixture-profile",
         )

@@ -2007,8 +2007,8 @@
     <string name="cmvs_profile_summary">Choose a title to use its profile and skip game hash identification</string>
     <string name="cmvs_profile_auto">Auto-detect</string>
     <string name="cmvs_font_title">Font</string>
-    <string name="cmvs_font_default">No font selected</string>
-    <string name="cmvs_font_note">The CMVS font is used for titles and text. Normal TTF files use collection index 0.</string>
+    <string name="cmvs_font_default">Built-in default font</string>
+    <string name="cmvs_font_note">The default is DroidSansFallback.ttf. If the game font is missing, CMVS tries the global font, then the built-in font.</string>
     <string name="save_error_save_dir_in_use">The CMVS engine is running. Exit the game before touching its saves</string>
     <string name="launch_cmvs_launch_config_unavailable">Cannot write the CMVS launch configuration. Check storage and retry</string>
     <string name="launch_cmvs_unregistered">This game or version is not registered in CMVS and is currently unsupported</string>
