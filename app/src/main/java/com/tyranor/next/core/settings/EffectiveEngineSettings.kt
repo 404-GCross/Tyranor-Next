@@ -63,12 +63,17 @@ object EffectiveEngineSettings {
             EngineSettingsStore.normalizeKrKernel(global),
             EngineSettingsStore.KR_KERNELS, EngineSettingsStore.KR_AUTO,
         )
-        return if (requested == EngineSettingsStore.KERNEL_KRKRWGPU3 &&
+        val kernel = if (requested == EngineSettingsStore.KR_AUTO) {
+            EngineSettingsStore.KERNEL_KRKRWGPU3
+        } else {
+            requested
+        }
+        return if (kernel == EngineSettingsStore.KERNEL_KRKRWGPU3 &&
             (removableStorage || !supportsKrNativeHost(sdkInt))
         ) {
             EngineSettingsStore.KERNEL_KIRIKIRI2
         } else {
-            requested
+            kernel
         }
     }
 

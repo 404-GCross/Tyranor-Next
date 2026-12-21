@@ -27,12 +27,17 @@ internal fun deviceKrKernel(value: String, removableStorage: Boolean = false): S
         sdkInt = android.os.Build.VERSION.SDK_INT,
     )
 
+internal fun krKernelSelection(value: String, removableStorage: Boolean = false): String {
+    val effective = deviceKrKernel(value, removableStorage)
+    return if (value == EngineSettingsStore.KR_AUTO && effective == EngineSettingsStore.KERNEL_KRKRWGPU3) value else effective
+}
+
 @Composable
 internal fun krKernelOptions(): List<Pair<String, String>> = listOf(
     EngineSettingsStore.KR_AUTO to stringResource(R.string.common_auto),
     EngineSettingsStore.KERNEL_KIRIKIRI2 to stringResource(R.string.engine_option_kirikiri2),
     EngineSettingsStore.KERNEL_KRKRWGPU3 to "krkrwgpu3",
-).filter { (kernel, _) -> deviceKrKernel(kernel) == kernel }
+).filter { (kernel, _) -> krKernelSelection(kernel) == kernel }
 
 @Composable
 internal fun krPatchOverlayOptions(): List<Pair<String, String>> = listOf(

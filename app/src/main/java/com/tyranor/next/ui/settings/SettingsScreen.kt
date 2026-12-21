@@ -1198,7 +1198,7 @@ internal fun EngineSettingsDetailScreen(kind: EngineSettingsKind) {
         ) { innerPadding ->
             LazyListPlaceholder(
                 kind,
-                krVersion, krKernel, krScoped, krSkipStartupDialogs, krFont, krForceFont, krRenderer, krDrawThread,
+                krVersion, krKernelSelection(storedKrKernel), krScoped, krSkipStartupDialogs, krFont, krForceFont, krRenderer, krDrawThread,
                 krSwCompress, krOglCompress, krMem, krTexsize, krAccurate, krFps, isWgpu3, krIs134,
                 krVCursorScale, krMenuOpa, krPatchOverlayMode,
                 ons, artKernel, artVersion, artPatch, artResolution, artSideCut, artSurfaceCache,

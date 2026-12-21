@@ -312,6 +312,7 @@ MAGES. 引擎（经开源重新实现项目 impacto）由外置 Impacto 宿主 A
 - 共用画质滤镜链最多 **8** 节点，支持添加、移除、排序与参数配置；单游戏切换跟随全局后保留自定义链。滤镜预设含纯重采样的 Bilinear / Bicubic 与带抗振铃强度（缺省 0.5）的 Lanczos，按性能开销排序；参数细节见 [共用画质滤镜链](docs/graphics-filters.md)。
 - Android 17 起，应用清单按包声明 ANGLE 驱动偏好，适用于所有 GLES 宿主。是否生效取决于系统。
 - Debug 和 Release 均在 krkrwgpu3 全局及单游戏设置提供 wgpu（默认）与软件渲染。内核宿主契约只接受 wgpu 与 software（含 sw 别名），旧值 opengl/vulkan 与未知值记警告后落到默认；wgpu 启动失败、无可用 Vulkan 设备/输出时请求 `SoftwareOutput` 软件输出，运行中不重启脚本。切换 Kirikiroid2 时 wgpu 偏好不下发给内核（按引擎默认处理）。
+- KRKR 默认内核为 krkrwgpu3，已有「自动」设置也优先使用该内核。API 28 及以下或可移动存储游戏回退 Kirikiroid2，显式选择 Kirikiroid2 时保持该选择。启用独立存档时两种内核的存档位置不同，已有 Kirikiroid2 存档可通过选择该内核继续访问。
 - krkrwgpu3 使用 native 单库 `libkrkrwgpu3.so`，只向宿主提供 wgpu/software 输出；Android 10（API 29）及以上由宿主 `EngineOutput` 绑定独立 SurfaceControl 子图层供 wgpu 呈现，启动失败时使用 `SoftwareOutput`。原 GLES 渲染入口和 JNI 图形桥已移除，krkrwgpu3 的画质滤镜（GLES 舞台接口 V1）在当前发布内核上不提供，已保存的滤镜链保留。该单库不依赖 SDL3，要求 API 29 及以上；API 28 及以下应使用 Kirikiroid2。
 - 图形能力按内核与库身份判断：Kirikiroid2（auto/1.3.9/1.3.4）、受支持的官方 Artemis、Siglus 与 ONScripter（经 vendored SDL2 胶水代理接入）走各自接入；RealLive / AVG32 / UK2 与 Siglus 共用同一 `libsiglus.so` 运行库并走 CPU 帧缓冲 ABI，滤镜设置与单游戏覆盖沿用 Siglus，宿主内上传 CPU 帧执行滤镜链；krkrwgpu3 发布内核（wgpu 与软件渲染）与自研 Artemis 当前不提供同等滤镜入口。RealLive / AVG32 / UK2 的滤镜路径任何 GLES 初始化或运行失败自动回退经典 Bitmap 呈现；ONScripter 直接复用既有画质滤镜前后端，经胶水代理将游戏输出导向代理 Surface，经共享 GLES 滤镜链后在 TextureView 按等比视口呈现（拉伸全屏仅在经典直出或回退后生效），保留原有 `--sharpness` 设置与传递（同时开启会叠加锐化，建议开启超分滤镜时关闭内置锐化），具备经典直出路径自动回退。
 - RealLive / AVG32 / UK2 宿主的帧循环遵循前台门禁，与 Siglus 宿主一致：暂停态（含分屏 paused-but-visible）不启动、不推进帧循环，画面保持冻结，回前台后从当前状态恢复；避免后台持续推进引擎消耗 CPU，常规前后台切换行为不变。

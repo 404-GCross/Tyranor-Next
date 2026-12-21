@@ -41,12 +41,16 @@ class EffectiveEngineSettingsTest {
         for (sdk in 26..28) {
             assertEquals(legacy, EffectiveEngineSettings.resolveKrKernel(native, legacy, false, sdk))
             assertEquals(legacy, EffectiveEngineSettings.resolveKrKernel(null, native, false, sdk))
-            assertEquals(EngineSettingsStore.KR_AUTO,
+            assertEquals(legacy,
                 EffectiveEngineSettings.resolveKrKernel(EngineSettingsStore.KR_AUTO, native, false, sdk))
         }
         assertEquals(native, EffectiveEngineSettings.resolveKrKernel(native, legacy, false, 29))
         assertEquals(native, EffectiveEngineSettings.resolveKrKernel(null, native, false, 36))
         assertEquals(legacy, EffectiveEngineSettings.resolveKrKernel(native, native, true, 36))
+        assertEquals(native, EffectiveEngineSettings.resolveKrKernel(null, EngineSettingsStore.KR_AUTO, false, 29))
+        assertEquals(native, EffectiveEngineSettings.resolveKrKernel(EngineSettingsStore.KR_AUTO, legacy, false, 29))
+        assertEquals(legacy, EffectiveEngineSettings.resolveKrKernel(EngineSettingsStore.KR_AUTO, legacy, true, 29))
+        assertEquals(legacy, EffectiveEngineSettings.resolveKrKernel(legacy, native, false, 29))
     }
 
     @Test
@@ -457,7 +461,7 @@ class EffectiveEngineSettingsTest {
             EffectiveEngineSettings.resolveKrKernel("retired", EngineSettingsStore.KERNEL_KRKRWGPU3, false, sdkInt = 29))
         assertEquals(EngineSettingsStore.KERNEL_KIRIKIRI2,
             EffectiveEngineSettings.resolveKrKernel("retired", EngineSettingsStore.KERNEL_KRKRWGPU3, true, sdkInt = 29))
-        assertEquals(EngineSettingsStore.KR_AUTO,
+        assertEquals(EngineSettingsStore.KERNEL_KRKRWGPU3,
             EffectiveEngineSettings.resolveKrKernel("retired", "invalid", false, sdkInt = 29))
         val version = EffectiveEngineSettings.resolveKrVersion("retired", EngineSettingsStore.KR_134)
         val kernel = EffectiveEngineSettings.resolveKrKernel("retired", EngineSettingsStore.KERNEL_KIRIKIRI2, false, sdkInt = 29)

@@ -2,6 +2,8 @@
 
 ## 未发布
 
+- KRKR 默认使用 krkrwgpu3，已有自动设置也优先使用该内核。API 28 及以下和可移动存储游戏继续使用 Kirikiroid2。两种内核的独立存档位置不同，访问原 Kirikiroid2 存档时请在引擎设置中选择 Kirikiroid2。
+
 - 内置 SystemNNN（Emberfall）运行库改为按固定版本从 [SIRENA-Core/SystemNNN-Emberfall](https://github.com/SIRENA-Core/SystemNNN-Emberfall) Release 拉取并校验，升级运行库至 0.9.1 单库（`native-arm64-810a494-3`）：`gradle/systemnnn.properties` 锁定 Release 标签与 `libsystemnnn.so` 的 SHA-256，根任务 `fetchSystemNnnRuntime` 下载并校验到 `build/systemnnn-runtime/arm64-v8a/`，旧 `jniLibs` 副本不再参与打包；`tools/check-systemnnn-runtime.py` 复核锁、来源记录与 JNI 导出，Android CI 与 Beta 发版对每个 APK 检查运行库分包。运行时准备阶段按该摘要校验解压缓存，stamp 含摘要，升级或缓存损坏时自动从 APK 重解压；整包升级或回退需同步切换锁文件、来源记录与运行库。
 
 - 内置 RPG Maker 切换宿主时延后旧会话回收，避免因启动准备失败而提前退出游戏。ONS 复用同一次启动的存档目录。构建校验补查共享宿主标签缺失与错配。

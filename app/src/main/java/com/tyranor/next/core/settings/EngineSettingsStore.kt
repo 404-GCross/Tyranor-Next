@@ -730,7 +730,7 @@ object EngineSettingsStore {
         prefs(c).edit().putString(KEY_KR_ENGINE_VERSION, normalizeKr(v)).apply()
 
     fun getKrKernel(c: Context): String {
-        val v = normalizeKrKernel(prefs(c).getString(KEY_KR_ENGINE_KERNEL, KR_AUTO) ?: KR_AUTO)
+        val v = normalizeKrKernel(prefs(c).getString(KEY_KR_ENGINE_KERNEL, KERNEL_KRKRWGPU3) ?: KR_AUTO)
         return when (v) { KERNEL_KIRIKIRI2, KERNEL_KRKRWGPU3 -> v; else -> KR_AUTO }
     }
     fun setKrKernel(c: Context, v: String) =

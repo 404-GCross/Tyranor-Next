@@ -1297,9 +1297,9 @@ private fun PerGameSettingsView(
                                 OverrideChoice(
                                     stringResource(R.string.engine_settings_engine_kernel),
                                     krKernelMap,
-                                    deviceKrKernel(globalKrKernel, krRemovableStorage),
+                                    krKernelSelection(globalKrKernel, krRemovableStorage),
                                     krKernel?.trim()?.takeIf { it in EngineSettingsStore.KR_KERNELS }
-                                        ?.let { deviceKrKernel(it, krRemovableStorage) },
+                                        ?.let { krKernelSelection(it, krRemovableStorage) },
                                     enabled = saveLocationReady && !krMirrorForced,
                                 ) { krKernel = it }
                                 ExpandVisibility(!isWgpu3) {
