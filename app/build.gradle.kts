@@ -110,7 +110,7 @@ val bundledEngineRuntimePacks = linkedMapOf(
     "siglus" to listOf("libsiglus.so"),
     "fvp" to listOf("librfvp.so"),
     "ethornell" to listOf("libethornell.so"),
-    "krkrsdl3" to listOf("libkrkrsdl3.so"),
+    "krkrwgpu3" to listOf("libkrkrwgpu3.so"),
     "ijk" to listOf("libijkffmpeg.so", "libijksdl.so", "libijkplayer.so"),
     "xsystem" to listOf("libxsystem35.so", "libxsystem4.so", "libSDL2x.so"),
     "cmvs" to listOf("libcmvs_android.so"),
@@ -218,7 +218,7 @@ val packageBundledNativePlugins by tasks.registering {
 val engineRuntimePackDirectories = bundledEngineRuntimePacks.keys.associateWith { packId ->
     when (packId) {
         "siglus" -> siglusRuntimeDirectory
-        "krkrsdl3" -> rootProject.tasks.named<buildlogic.FetchKrkrsdl3Runtime>("fetchKrkrsdl3Runtime")
+        "krkrwgpu3" -> rootProject.tasks.named<buildlogic.FetchKrkrWgpu3Runtime>("fetchKrkrWgpu3Runtime")
             .flatMap { it.jniDirectory.dir("arm64-v8a") }
         "systemnnn" -> rootProject.tasks
             .named<buildlogic.FetchSystemNnnRuntime>("fetchSystemNnnRuntime")

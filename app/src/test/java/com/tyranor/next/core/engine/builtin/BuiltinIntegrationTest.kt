@@ -22,7 +22,7 @@ class BuiltinIntegrationTest {
         "siglus" to listOf("libsiglus.so"),
         "fvp" to listOf("librfvp.so"),
         "ethornell" to listOf("libethornell.so"),
-        "krkrsdl3" to listOf("libkrkrsdl3.so"),
+        "krkrwgpu3" to listOf("libkrkrwgpu3.so"),
         "ijk" to listOf("libijkffmpeg.so", "libijksdl.so", "libijkplayer.so"),
         "xsystem" to listOf("libxsystem35.so", "libxsystem4.so", "libSDL2x.so"),
         "cmvs" to listOf("libcmvs_android.so"),

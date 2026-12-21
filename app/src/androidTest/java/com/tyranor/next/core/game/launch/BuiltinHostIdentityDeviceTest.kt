@@ -74,9 +74,9 @@ class BuiltinHostIdentityDeviceTest {
         for ((engine, packs) in expected) {
             val game = ScanGame("Fixture", root.toURI().toString(), engine, "fixture")
             val settings = EngineSettingsResolver.resolve(app, game, root.path)
-            for (kernel in listOf("kirikiri2", "krkrsdl3")) {
-                val expectedPacks = if (engine == EngineType.KIRIKIRI && kernel == "krkrsdl3") {
-                    listOf("krkrsdl3")
+            for (kernel in listOf("kirikiri2", "krkrwgpu3")) {
+                val expectedPacks = if (engine == EngineType.KIRIKIRI && kernel == "krkrwgpu3") {
+                    listOf("krkrwgpu3")
                 } else packs
                 val actual = BuiltinEngineRegistry.runtimePacks(engine, settings.copy(krKernel = kernel))
                     .map { it.id }

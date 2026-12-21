@@ -193,8 +193,8 @@ jobs:
       - name: Verify CMVS runtime provenance
         run: python3 tools/cmvs/verify_provenance.py
 
-      - name: Verify packaged native krkrsdl3 runtime
-        run: python3 tools/check-krkrsdl3-runtime.py app/build/outputs/apk/release/*.apk
+      - name: Verify packaged native krkrwgpu3 runtime
+        run: python3 tools/check-krkrwgpu3-runtime.py app/build/outputs/apk/release/*.apk
 
       - name: Verify packaged SystemNNN runtime
         run: |

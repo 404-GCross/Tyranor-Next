@@ -6,7 +6,7 @@
 
 // TVPRenderOnce in the pinned ELF uses float bounds for drawing and stores
 // truncated bounds separately for input. Never feed these bounds back to input.
-struct Krkrsdl3StageGeometry {
+struct KrkrWgpu3StageGeometry {
     int width = 0, height = 0, screenWidth = 0, screenHeight = 0;
     int canvasWidth = 0, canvasHeight = 0;
     int padLeft = 0, padRight = 0, padBottom = 0, padTop = 0;

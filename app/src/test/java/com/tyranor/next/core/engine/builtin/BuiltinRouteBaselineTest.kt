@@ -49,7 +49,7 @@ class BuiltinRouteBaselineTest {
     @Test
     fun packIdsMatchTheRuntimeInstaller() {
         val packs = with(NativeRuntimePack) {
-            setOf(PACK_SIGLUS, PACK_FVP, PACK_ETHORNELL, PACK_KRKRSDL3, PACK_XSYSTEM,
+            setOf(PACK_SIGLUS, PACK_FVP, PACK_ETHORNELL, PACK_KRKRWGPU3, PACK_XSYSTEM,
                 PACK_IJK, PACK_CMVS, PACK_SYSTEMNNN, PACK_SENA)
         }
         assertEquals(routes.mapNotNull { it.pack }.toSet(), packs)
@@ -68,10 +68,15 @@ class BuiltinRouteBaselineTest {
     @Test
     fun krNativeKernelFallsBackForUnsupportedStorageAndAndroidVersions() {
         fun kernel(removable: Boolean, sdk: Int) =
-            EffectiveEngineSettings.resolveKrKernel("krkrsdl3", "kirikiri2", removable, sdk)
-        assertEquals("krkrsdl3", kernel(false, 29))
+            EffectiveEngineSettings.resolveKrKernel("krkrwgpu3", "kirikiri2", removable, sdk)
+        assertEquals("krkrwgpu3", kernel(false, 29))
         assertEquals("kirikiri2", kernel(false, 28))
         assertEquals("kirikiri2", kernel(true, 29))
+        // 旧版本持久化的内核取值在读取时迁移到新名称。
+        assertEquals("krkrwgpu3",
+            EffectiveEngineSettings.resolveKrKernel("krkrsdl3", "kirikiri2", false, sdkInt = 29))
+        assertEquals("krkrwgpu3",
+            EffectiveEngineSettings.resolveKrKernel(null, "krkrsdl3", false, sdkInt = 29))
     }
 
     private fun manifestProcesses(): Map<String, String> {

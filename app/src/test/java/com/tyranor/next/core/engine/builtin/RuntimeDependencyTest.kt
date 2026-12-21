@@ -10,8 +10,8 @@ import org.junit.Test
 class RuntimeDependencyTest {
     private data class ExpectedPack(val id: String, val optional: Boolean)
 
-    private val kernels = listOf("kirikiri2", "auto", "krkrsdl3")
-    private val krkrsdl3Dependency = listOf(ExpectedPack("krkrsdl3", false))
+    private val kernels = listOf("kirikiri2", "auto", "krkrwgpu3")
+    private val krkrwgpu3Dependency = listOf(ExpectedPack("krkrwgpu3", false))
 
     // 独立字面量表：不从 BuiltinEngineRegistry 或 NativeRuntimePack 常量推导。
     private val expected = mapOf<EngineType, List<ExpectedPack>>(
@@ -41,8 +41,8 @@ class RuntimeDependencyTest {
         assertEquals(19, expected.size)
         for ((engine, packs) in expected) {
             for (kernel in kernels) {
-                val want = if (engine == EngineType.KIRIKIRI && kernel == "krkrsdl3") {
-                    krkrsdl3Dependency
+                val want = if (engine == EngineType.KIRIKIRI && kernel == "krkrwgpu3") {
+                    krkrwgpu3Dependency
                 } else {
                     packs
                 }
@@ -63,7 +63,7 @@ class RuntimeDependencyTest {
             for (kernel in kernels) {
                 val label = "${route.engine} ${route.version} kernel=$kernel"
                 val want = if (route.engine == EngineType.KIRIKIRI) {
-                    if (kernel == "krkrsdl3") krkrsdl3Dependency else emptyList()
+                    if (kernel == "krkrwgpu3") krkrwgpu3Dependency else emptyList()
                 } else {
                     expected.getValue(route.engine)
                 }
@@ -77,11 +77,11 @@ class RuntimeDependencyTest {
     }
 
     @Test
-    fun krkrsdl3KernelWinsOverKirikiriEngineVersion() {
-        val krkrsdl3 = baseSettings.copy(krKernel = "krkrsdl3", krEngineVersion = "1.3.4")
-        assertEquals(krkrsdl3Dependency, dependencies(EngineType.KIRIKIRI, krkrsdl3))
+    fun krkrwgpu3KernelWinsOverKirikiriEngineVersion() {
+        val krkrwgpu3 = baseSettings.copy(krKernel = "krkrwgpu3", krEngineVersion = "1.3.4")
+        assertEquals(krkrwgpu3Dependency, dependencies(EngineType.KIRIKIRI, krkrwgpu3))
 
-        val kirikiri2 = krkrsdl3.copy(krKernel = "kirikiri2")
+        val kirikiri2 = krkrwgpu3.copy(krKernel = "kirikiri2")
         assertEquals(emptyList<ExpectedPack>(), dependencies(EngineType.KIRIKIRI, kirikiri2))
     }
 
@@ -200,10 +200,10 @@ class RuntimeDependencyTest {
         var settings = baseSettings
         when (route.engine) {
             EngineType.KIRIKIRI -> {
-                val kernel = if (route.version == "krkrsdl3") "krkrsdl3" else "kirikiri2"
+                val kernel = if (route.version == "krkrwgpu3") "krkrwgpu3" else "kirikiri2"
                 settings = settings.copy(
                     krKernel = kernel,
-                    krEngineVersion = if (kernel == "krkrsdl3") "1.3.9" else route.version ?: "1.3.9",
+                    krEngineVersion = if (kernel == "krkrwgpu3") "1.3.9" else route.version ?: "1.3.9",
                 )
             }
             EngineType.ARTEMIS -> when (val version = route.version) {

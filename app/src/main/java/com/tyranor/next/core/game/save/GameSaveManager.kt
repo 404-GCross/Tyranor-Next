@@ -300,12 +300,12 @@ class GameSaveManager(private val context: Context) {
                     )
                 }
                 if (settings.krScopedSaveDir) {
-                    if (settings.krKernel == EngineSettingsStore.KERNEL_KRKRSDL3) {
+                    if (settings.krKernel == EngineSettingsStore.KERNEL_KRKRWGPU3) {
                         val external = appContext.getExternalFilesDir(null)
-                            ?: return SaveLocation(null, R.string.save_error_krkr_sdl3_external_unavailable, false)
+                            ?: return SaveLocation(null, R.string.save_error_krkr_wgpu3_external_unavailable, false)
                         SaveLocation(
                             File(File(external, "save"), GamePathUtils.safeSaveName(root)),
-                            R.string.save_location_krkr_sdl3_scoped,
+                            R.string.save_location_krkr_wgpu3_scoped,
                             true,
                         )
                     } else {

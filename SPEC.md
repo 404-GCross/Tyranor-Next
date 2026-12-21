@@ -34,7 +34,7 @@
 - 频谱从首次绘制起每三秒循环一次。提前就绪时播完第一轮再退场，三秒后仍在加载时继续循环，直到游戏就绪或报错。加载页绕左边缘翻开，露出游戏画面。关闭系统动画时静态显示并在游戏就绪后直接退场。失败立即切换到错误提示。
 - 加载遮罩消费触摸，系统返回仍由各宿主原有退出协议处理；Android 启动对话框、授权与错误确认必须可交互。关闭后迟到的异步回调不能重新挂载遮罩，暂停、视频返回及 Surface 重建不重新显示首次加载。
 - 游戏就绪信号按宿主区分：krkr 保留场景过渡通知、弹窗等待与 20 秒兼容揭层兜底；Siglus 滤镜代理沿用当前输出代际的 swap 通知；Framebuffer 经典路径在有效 Bitmap 实际进入 onDraw 后退出，滤镜路径改由代理首帧呈现（`FilterProxyListener.onFirstFrame`）揭层，`fbView` 在滤镜模式下为 GONE、其 onDraw 回调不会触发；ONScripter 滤镜模式同样以代理首帧为揭层信号，并在回退直出、输出超时或 60 秒启动期限到达时揭开加载层。其他 Surface 宿主通过 PixelCopy 检测当前代际的可复制缓冲区；不读取颜色，黑帧有效，不声称游戏逻辑就绪或物理屏幕已显示。
-- Surface 探针最多等待 120 秒有效前台时间，暂停与失焦期间停止计时；无缓冲区继续等待，超时或不可恢复的读取错误转失败态，不因超时宣告成功。NativeActivity 使用宿主 token 的应用内子窗口承载加载界面，保留原生渲染 Surface 与窗口焦点，不要求跨应用悬浮权限。Framebuffer 从未使用 SurfaceView / Surface 探针（经典路径按有效 Bitmap 进入 `onDraw` 揭层，滤镜路径改由代理首帧揭层）；ONScripter 经典直出路径仍挂该探针，滤镜模式因真实 `SurfaceView` 已无 producer 而摘除该探针，改由代理首帧揭层。Framebuffer 与 ONScripter 两条滤镜宿主各自有 60 秒独立启动期限兜底（超时先回退直出再揭开加载层，ONS 在 OP 视频播放期间顺延并在播片结束后重置完整窗口）；Siglus 滤镜路径没有该期限；其他 Surface 宿主（含已接入滤镜的 krkrsdl3 / Artemis 及未接入滤镜的 CMVS / System35 / System4 等）仍挂该探针。看门狗判据按宿主区分：Framebuffer 逐帧提交，按「最近一次成功 `eglSwapBuffers` 时间戳」判活，健康态按 5s 低频巡检、非健康期按剩余窗口采样，超时窗（10s）不变；ONScripter 事件驱动、静止画面不换帧，看门狗判活恒为「输出面还在（`hasOutput()`）」——首帧前以 `hasPresented()` 是否达成判断 60 秒启动期限、不单独计时，慢首帧交由 `FilterStartupBudget` 兜底（OP 视频播放期间暂停计时），首帧后仍以 `hasOutput()` 判活，输出面丢失按超时窗回退。
+- Surface 探针最多等待 120 秒有效前台时间，暂停与失焦期间停止计时；无缓冲区继续等待，超时或不可恢复的读取错误转失败态，不因超时宣告成功。NativeActivity 使用宿主 token 的应用内子窗口承载加载界面，保留原生渲染 Surface 与窗口焦点，不要求跨应用悬浮权限。Framebuffer 从未使用 SurfaceView / Surface 探针（经典路径按有效 Bitmap 进入 `onDraw` 揭层，滤镜路径改由代理首帧揭层）；ONScripter 经典直出路径仍挂该探针，滤镜模式因真实 `SurfaceView` 已无 producer 而摘除该探针，改由代理首帧揭层。Framebuffer 与 ONScripter 两条滤镜宿主各自有 60 秒独立启动期限兜底（超时先回退直出再揭开加载层，ONS 在 OP 视频播放期间顺延并在播片结束后重置完整窗口）；Siglus 滤镜路径没有该期限；其他 Surface 宿主（含已接入滤镜的 krkrwgpu3 / Artemis 及未接入滤镜的 CMVS / System35 / System4 等）仍挂该探针。看门狗判据按宿主区分：Framebuffer 逐帧提交，按「最近一次成功 `eglSwapBuffers` 时间戳」判活，健康态按 5s 低频巡检、非健康期按剩余窗口采样，超时窗（10s）不变；ONScripter 事件驱动、静止画面不换帧，看门狗判活恒为「输出面还在（`hasOutput()`）」——首帧前以 `hasPresented()` 是否达成判断 60 秒启动期限、不单独计时，慢首帧交由 `FilterStartupBudget` 兜底（OP 视频播放期间暂停计时），首帧后仍以 `hasOutput()` 判活，输出面丢失按超时窗回退。
 - SoftPAL 挂载共用加载界面后，在首轮绘制之后开始初始化。首张有效 RGBA 位图进入 `SenaFrameView.onDraw` 后请求揭层，黑帧有效。初始化失败、加载层仍可见时收到原生终止错误，或前台有焦点且无原生消息框时累计 120 秒仍无首帧，均显示可返回的失败态。停止计算游玩时长，保留宿主的双返回退出协议。前后台切换沿用首次加载状态。
 - Web 在初次主框架提交可见，或视觉状态回调确认当前 DOM 可绘制后退出；初次主框架网络 / HTTP 错误转失败，子资源错误与游戏后导航不重新启动首次遮罩。首次主框架导航被宿主消费而无法继续时转为可返回的失败态，不等待可能永远缺席的帧回调；renderer 退出会移除并销毁失效 WebView，再提供可退出失败态。SystemNNN 的授权 / 目录选择 / 前置错误不被遮挡，游戏自有 logo、opening、title 或有效 frame 开始呈现时退出；重试按启动代际隔离迟到回调。
 - 覆盖从宿主可绘制后开始；不覆盖 App 侧存档同步、补丁、SAF 准备、运行库解压，以及父类同步 native 初始化之前的不可绘制空窗。外置模块 / 模拟器 / 安卓游戏的对方窗口不在控制范围。实现及设备验收名单分别记录，不以合成夹具代替所有真实游戏兼容性结论。
@@ -112,7 +112,7 @@
 
 | 引擎/来源 | 典型特征或添加方式 | 运行路线 |
 | --- | --- | --- |
-| Kirikiri | `.xp3`、`startup.tjs` | 内置 Kirikiroid2 / krkrsdl3 |
+| Kirikiri | `.xp3`、`startup.tjs` | 内置 Kirikiroid2 / krkrwgpu3 |
 | ONScripter | `nscript.dat`、`.nsa` 等 | 内置 ONS |
 | Artemis | `system.ini`、`.pfs` 等组合 | 内置多版本宿主与补丁策略 |
 | Siglus | `Gameexe.dat/ini`、`Scene.pck` | 内置 Siglus |
@@ -311,9 +311,9 @@ MAGES. 引擎（经开源重新实现项目 impacto）由外置 Impacto 宿主 A
 - Tyrano Web 宿主在 `ScreenRatio=fix` 时于运行时把游戏的 `ScreenCentering` 设为 `true`，复用引擎的居中路径（4.x `fitBaseSize` / 5.x `_fitBaseSize`），让黑边对称分布。`vchat` 与 `useCamera` 模式默认沿用引擎布局。《消失的世界与月与少女》（`projectID=kietasekai_mw`、运行时 `version=450` 且使用旧版布局入口）在 `useCamera=true` 时也走原版 `fitBaseSize` 居中，相机继续启用。
 - 共用画质滤镜链最多 **8** 节点，支持添加、移除、排序与参数配置；单游戏切换跟随全局后保留自定义链。滤镜预设含纯重采样的 Bilinear / Bicubic 与带抗振铃强度（缺省 0.5）的 Lanczos，按性能开销排序；参数细节见 [共用画质滤镜链](docs/graphics-filters.md)。
 - Android 17 起，应用清单按包声明 ANGLE 驱动偏好，适用于所有 GLES 宿主。是否生效取决于系统。
-- Debug 和 Release 均在 krkrsdl3 全局及单游戏设置提供 wgpu（默认）与软件渲染。内核宿主契约只接受 wgpu 与 software（含 sw 别名），旧值 opengl/vulkan 与未知值记警告后落到默认；wgpu 启动失败、无可用 Vulkan 设备/输出时请求 `SoftwareOutput` 软件输出，运行中不重启脚本。切换 Kirikiroid2 时 wgpu 偏好不下发给内核（按引擎默认处理）。
-- krkrsdl3 使用 native 单库 `libkrkrsdl3.so`，只向宿主提供 wgpu/software 输出；Android 10（API 29）及以上由宿主 `EngineOutput` 绑定独立 SurfaceControl 子图层供 wgpu 呈现，启动失败时使用 `SoftwareOutput`。原 GLES 渲染入口和 JNI 图形桥已移除，krkrsdl3 的画质滤镜（GLES 舞台接口 V1）在当前发布内核上不提供，已保存的滤镜链保留。该单库不依赖 SDL3，要求 API 29 及以上；API 28 及以下应使用 Kirikiroid2。
-- 图形能力按内核与库身份判断：Kirikiroid2（auto/1.3.9/1.3.4）、受支持的官方 Artemis、Siglus 与 ONScripter（经 vendored SDL2 胶水代理接入）走各自接入；RealLive / AVG32 / UK2 与 Siglus 共用同一 `libsiglus.so` 运行库并走 CPU 帧缓冲 ABI，滤镜设置与单游戏覆盖沿用 Siglus，宿主内上传 CPU 帧执行滤镜链；krkrsdl3 发布内核（wgpu 与软件渲染）与自研 Artemis 当前不提供同等滤镜入口。RealLive / AVG32 / UK2 的滤镜路径任何 GLES 初始化或运行失败自动回退经典 Bitmap 呈现；ONScripter 直接复用既有画质滤镜前后端，经胶水代理将游戏输出导向代理 Surface，经共享 GLES 滤镜链后在 TextureView 按等比视口呈现（拉伸全屏仅在经典直出或回退后生效），保留原有 `--sharpness` 设置与传递（同时开启会叠加锐化，建议开启超分滤镜时关闭内置锐化），具备经典直出路径自动回退。
+- Debug 和 Release 均在 krkrwgpu3 全局及单游戏设置提供 wgpu（默认）与软件渲染。内核宿主契约只接受 wgpu 与 software（含 sw 别名），旧值 opengl/vulkan 与未知值记警告后落到默认；wgpu 启动失败、无可用 Vulkan 设备/输出时请求 `SoftwareOutput` 软件输出，运行中不重启脚本。切换 Kirikiroid2 时 wgpu 偏好不下发给内核（按引擎默认处理）。
+- krkrwgpu3 使用 native 单库 `libkrkrwgpu3.so`，只向宿主提供 wgpu/software 输出；Android 10（API 29）及以上由宿主 `EngineOutput` 绑定独立 SurfaceControl 子图层供 wgpu 呈现，启动失败时使用 `SoftwareOutput`。原 GLES 渲染入口和 JNI 图形桥已移除，krkrwgpu3 的画质滤镜（GLES 舞台接口 V1）在当前发布内核上不提供，已保存的滤镜链保留。该单库不依赖 SDL3，要求 API 29 及以上；API 28 及以下应使用 Kirikiroid2。
+- 图形能力按内核与库身份判断：Kirikiroid2（auto/1.3.9/1.3.4）、受支持的官方 Artemis、Siglus 与 ONScripter（经 vendored SDL2 胶水代理接入）走各自接入；RealLive / AVG32 / UK2 与 Siglus 共用同一 `libsiglus.so` 运行库并走 CPU 帧缓冲 ABI，滤镜设置与单游戏覆盖沿用 Siglus，宿主内上传 CPU 帧执行滤镜链；krkrwgpu3 发布内核（wgpu 与软件渲染）与自研 Artemis 当前不提供同等滤镜入口。RealLive / AVG32 / UK2 的滤镜路径任何 GLES 初始化或运行失败自动回退经典 Bitmap 呈现；ONScripter 直接复用既有画质滤镜前后端，经胶水代理将游戏输出导向代理 Surface，经共享 GLES 滤镜链后在 TextureView 按等比视口呈现（拉伸全屏仅在经典直出或回退后生效），保留原有 `--sharpness` 设置与传递（同时开启会叠加锐化，建议开启超分滤镜时关闭内置锐化），具备经典直出路径自动回退。
 - RealLive / AVG32 / UK2 宿主的帧循环遵循前台门禁，与 Siglus 宿主一致：暂停态（含分屏 paused-but-visible）不启动、不推进帧循环，画面保持冻结，回前台后从当前状态恢复；避免后台持续推进引擎消耗 CPU，常规前后台切换行为不变。
 - 滤镜处理已合成画面（可能含文本和 UI），不承诺文本排除。性能分析器仅在支持且滤镜生效时可用；GPU 时间缺失时不得显示 CPU 时间充数。在无新 GPU 样本且上下文与计时状态正常的刷新区间内保持上次有效 GPU 计时统计值，仅在输入/输出尺寸或节点拓扑改变、状态失败、尺寸失效、计时查询异常或管线重置时清除并显示缺失值。
 

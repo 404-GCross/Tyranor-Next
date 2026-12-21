@@ -702,8 +702,8 @@
     <string name="save_export_format_tyranor">Tyranor モード</string>
     <string name="save_export_format_tyranor_summary">Tyranor ネイティブ形式</string>
     <string name="save_error_resolve_game_dir">ゲームのローカルフォルダを解析できません</string>
-    <string name="save_error_krkr_sdl3_external_unavailable">KRKR krkrsdl3 のアプリ個別ストレージを使用できません</string>
-    <string name="save_location_krkr_sdl3_scoped">KRKR krkrsdl3 個別セーブフォルダ</string>
+    <string name="save_error_krkr_wgpu3_external_unavailable">KRKR krkrwgpu3 のアプリ個別ストレージを使用できません</string>
+    <string name="save_location_krkr_wgpu3_scoped">KRKR krkrwgpu3 個別セーブフォルダ</string>
     <string name="save_error_app_internal_unavailable">アプリ内部ストレージを使用できません</string>
     <string name="save_location_krkr_scoped">KRKR 個別セーブフォルダ</string>
     <string name="save_location_krkr_game_dir">KRKR ゲームフォルダ内セーブ</string>

@@ -8,15 +8,15 @@
 
 独立构建 Siglus 或 Ethornell、执行 Ethornell 或 SoftPAL 原生来源校验、构建设备 JNI 探针时，另装 `ndk;28.0.13004108`。设备探针可通过 `ANDROID_NDK_HOME` 指定 NDK。Beta 发版使用 Build Tools 37.0.0 的 `zipalign` 和 `aapt2` 检查最终 APK。 [原生构建链](../../ARCHITECTURE.md#6-资源与原生构建链)
 
-## krkrsdl3 运行库
+## krkrwgpu3 运行库
 
-本地、Android CI 和 Beta 发版共用 `fetchKrkrsdl3Runtime`。Gradle 从 [krsdl3-android Release](https://github.com/SIRENA-Core/krsdl3-android/releases/tag/native-arm64-647ac98-8) 匿名下载 arm64-v8a 的 `libkrkrsdl3.so`。[内核工作流](https://github.com/SIRENA-Core/krsdl3-android/actions/runs/50762268643)从[源码 647ac98](https://github.com/SIRENA-Core/krsdl3-android/tree/647ac9846dd98d61e45c35fde71a72d77a50512a)以 NDK 28.0.13004108、CMake 3.31.1 和构建平台 API 28 构建 C 组单库（运行最低 API 29）。许可见[引擎](https://github.com/SIRENA-Core/krsdl3-android/blob/647ac98/LICENSE)和 [Cubism Core](https://github.com/SIRENA-Core/krsdl3-android/blob/647ac98/third_party/CubismCore/LICENSE.md)。
+本地、Android CI 和 Beta 发版共用 `fetchKrkrWgpu3Runtime`。Gradle 从 [krkrwgpu3-android Release](https://github.com/SIRENA-Core/krkrwgpu3-android/releases/tag/native-arm64-3dbe709-9) 匿名下载 arm64-v8a 的 `libkrkrwgpu3.so`。[内核工作流](https://github.com/SIRENA-Core/krkrwgpu3-android/actions/runs/50779046132)从[源码 3dbe709](https://github.com/SIRENA-Core/krkrwgpu3-android/tree/3dbe709c0557731db8a50ded71ddeef01832f219)以 NDK 28.0.13004108、CMake 3.31.1 和构建平台 API 28 构建 C 组单库（运行最低 API 29）。许可见[引擎](https://github.com/SIRENA-Core/krkrwgpu3-android/blob/3dbe709/LICENSE)和 [Cubism Core](https://github.com/SIRENA-Core/krkrwgpu3-android/blob/3dbe709/third_party/CubismCore/LICENSE.md)。
 
-运行 `./gradlew fetchKrkrsdl3Runtime` 可提前准备内核。每次执行都按 [gradle/krkrsdl3.properties](../../gradle/krkrsdl3.properties) 校验 `build/krkrsdl3-runtime/arm64-v8a/`，命中时无需联网。缺失或损坏时重新下载，校验通过后替换；`--offline` 时直接失败。APK 的 `assets/engine-runtime/krkrsdl3.zip.xz` 仅包含内核单库。启动准备时按同一 SHA-256 复核解压缓存，切换运行库后重建。游戏启动无需下载。
+运行 `./gradlew fetchKrkrWgpu3Runtime` 可提前准备内核。每次执行都按 [gradle/krkrwgpu3.properties](../../gradle/krkrwgpu3.properties) 校验 `build/krkrwgpu3-runtime/arm64-v8a/`，命中时无需联网。缺失或损坏时重新下载，校验通过后替换；`--offline` 时直接失败。APK 的 `assets/engine-runtime/krkrwgpu3.zip.xz` 仅包含内核单库。启动准备时按同一 SHA-256 复核解压缓存，切换运行库后重建。游戏启动无需下载。
 
-升级时核实 Release 的 `runtime.md` 与 `SHA256SUMS`，同步更新锁文件的标签及哈希，并复核 JNI、资源和混淆保留规则。运行 `python3 tools/check-krkrsdl3-runtime.py app/build/outputs/apk/debug/*.apk` 检查成品的分片位置、库字节和 JNI 名称，拒绝混入 SDL3、旧图形桥或额外内核。Android CI 与 Beta 发版分别对 Debug、Release 执行此检查。跨双库与单库版本回退时必须整包切换，不能只替换同名内核。
+升级时核实 Release 的 `runtime.md` 与 `SHA256SUMS`，同步更新锁文件的标签及哈希，并复核 JNI、资源和混淆保留规则。运行 `python3 tools/check-krkrwgpu3-runtime.py app/build/outputs/apk/debug/*.apk` 检查成品的分片位置、库字节和 JNI 名称，拒绝混入 SDL3、旧图形桥或额外内核。Android CI 与 Beta 发版分别对 Debug、Release 执行此检查。跨双库与单库版本回退时必须整包切换，不能只替换同名内核。
 
-### krkrsdl3 渲染器
+### krkrwgpu3 渲染器
 
 Debug 和 Release 共用锁定版本。原生宿主要求 Android 10（API 29）及以上，默认使用 `wgpu`，通过 `EngineOutput` 在 SurfaceControl 子图层呈现；`SoftwareOutput` 支持显式 `software` 或 wgpu 初始化失败时的软件输出。内核 JNI 绑定 `org.tvp.nativehost.NativeEngineActivity` 和 `org.tvp.wgpu.*`，无需 SDL3 或旧的 GLES 图形桥。验证 wgpu 时检查 `Render backend initialized: wgpu` 与 `KR wgpu ready: Vulkan`，回退时检查 `wgpu unavailable before startup, falling back to software` 与 `KR software ready: native`，并确认画面、触摸和前后台恢复。
 

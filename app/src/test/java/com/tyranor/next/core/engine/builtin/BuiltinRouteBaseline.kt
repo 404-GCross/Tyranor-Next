@@ -21,7 +21,7 @@ internal object BuiltinRouteBaseline {
     val routes = listOf(
         BuiltinRouteCase(EngineType.KIRIKIRI, "$REMOTE.Kirikiroid134", ":kirikiri2", version = "1.3.4"),
         BuiltinRouteCase(EngineType.KIRIKIRI, "$REMOTE.Kirikiroid139", ":kirikiri2", version = "1.3.9"),
-        BuiltinRouteCase(EngineType.KIRIKIRI, "com.core.krkrsdl3.Krkrsdl3Activity", ":krkrsdl3", "krkrsdl3", "krkrsdl3"),
+        BuiltinRouteCase(EngineType.KIRIKIRI, "com.core.krkrwgpu3.KrkrWgpu3Activity", ":krkrwgpu3", "krkrwgpu3", "krkrwgpu3"),
         BuiltinRouteCase(EngineType.ONS, "com.yuri.onscripter.ONScripter", ":ons", "ijk"),
         BuiltinRouteCase(EngineType.ARTEMIS, "$REMOTE.ArtemisActivityV1", ":artemis", "ijk", "1"),
         BuiltinRouteCase(EngineType.ARTEMIS, "$REMOTE.ArtemisActivityV2", ":artemis.compat", "ijk", "2"),

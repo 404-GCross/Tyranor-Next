@@ -18,10 +18,10 @@ class VerifyEngineIntegrationRegression {
                 fixture.variantName = 'release'
                 fixture.verify()
             },
-            'KIRIKIRI conditional kernel routes accept empty packs and krkrsdl3 dependency': { Fixture fixture ->
+            'KIRIKIRI conditional kernel routes accept empty packs and krkrwgpu3 dependency': { Fixture fixture ->
                 assert fixture.route('KIRIKIRI', '1.3.4').packs == []
                 assert fixture.route('KIRIKIRI', '1.3.9').packs == []
-                assert fixture.route('KIRIKIRI', 'krkrsdl3').packs == ['krkrsdl3']
+                assert fixture.route('KIRIKIRI', 'krkrwgpu3').packs == ['krkrwgpu3']
                 fixture.verify()
             },
             'shared runtime packs are accepted across multiple routes': { Fixture fixture ->
@@ -479,8 +479,8 @@ class VerifyEngineIntegrationRegression {
                  process: ':kirikiri2', role: 'GAME', packs: []],
                 [engine: 'KIRIKIRI', version: '1.3.9', activity: 'com.akira.tyranoemu.remote.Kirikiroid139',
                  process: ':kirikiri2', role: 'GAME', packs: []],
-                [engine: 'KIRIKIRI', version: 'krkrsdl3', activity: 'com.core.krkrsdl3.Krkrsdl3Activity',
-                 process: ':krkrsdl3', role: 'GAME', packs: ['krkrsdl3']],
+                [engine: 'KIRIKIRI', version: 'krkrwgpu3', activity: 'com.core.krkrwgpu3.KrkrWgpu3Activity',
+                 process: ':krkrwgpu3', role: 'GAME', packs: ['krkrwgpu3']],
                 [engine: 'ONS', version: null, activity: 'com.yuri.onscripter.ONScripter',
                  process: ':ons', role: 'GAME', packs: ['ijk']],
                 [engine: 'ARTEMIS', version: '1', activity: 'com.akira.tyranoemu.remote.ArtemisActivityV1',
@@ -539,7 +539,7 @@ class VerifyEngineIntegrationRegression {
                 siglus: ['libsiglus.so'],
                 fvp: ['librfvp.so'],
                 ethornell: ['libethornell.so'],
-                krkrsdl3: ['libkrkrsdl3.so'],
+                krkrwgpu3: ['libkrkrwgpu3.so'],
                 ijk: ['libijkffmpeg.so', 'libijksdl.so', 'libijkplayer.so'],
                 xsystem: ['libxsystem35.so', 'libxsystem4.so', 'libSDL2x.so'],
                 cmvs: ['libcmvs_android.so'],
@@ -564,7 +564,7 @@ class VerifyEngineIntegrationRegression {
                 siglus: 'PACK_SIGLUS',
                 fvp: 'PACK_FVP',
                 ethornell: 'PACK_ETHORNELL',
-                krkrsdl3: 'PACK_KRKRSDL3',
+                krkrwgpu3: 'PACK_KRKRWGPU3',
                 ijk: 'PACK_IJK',
                 xsystem: 'PACK_XSYSTEM',
                 cmvs: 'PACK_CMVS',

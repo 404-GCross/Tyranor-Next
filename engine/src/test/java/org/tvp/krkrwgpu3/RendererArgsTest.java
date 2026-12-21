@@ -1,4 +1,4 @@
-package org.tvp.krkrsdl3;
+package org.tvp.krkrwgpu3;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;

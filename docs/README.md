@@ -34,7 +34,7 @@
 - [SoftPAL（sena-rs）引擎接入方案](SoftPAL-sena-rs引擎接入方案.md)
 - [System3.x（xsystem35-sdl2）内置引擎接入方案](System35-xsystem35-引擎接入方案.md)
 - [System4（xsystem4）内置引擎接入方案](System4-xsystem4-引擎接入方案.md)
-- [krkrsdl3 引擎壳配置能力清单与 TyranorNext 完善方案](krkrsdl3-engine-config-plan.md)
+- [krkrwgpu3 引擎壳配置能力清单与 TyranorNext 完善方案](krkrwgpu3-engine-config-plan.md)
 - [Ren’Py 8.5.3 外置模块接入分析](renpy-8.5.3-module-analysis.md)
 - Ren’Py 8.6 运行时的接入边界见 [SPEC 第 4 节](../SPEC.md)
 - [外置 APK 引擎模块接入方案](外置APK引擎模块接入方案.md)
@@ -69,7 +69,7 @@
 - [滤镜纹理方向接口](graphics-filter-coordinates.md)
 - [共用画质滤镜链](graphics-filters.md)
 - [画质滤镜 hook 维护与接入评估](画质滤镜hook维护与接入评估.md)
-- [Kirikiroid2（含已移除 1.2.6 历史记录）与 krkrsdl3 的画质滤镜接入](krkr-local-raw-filters.md)
+- [Kirikiroid2（含已移除 1.2.6 历史记录）与 krkrwgpu3 的画质滤镜接入](krkr-local-raw-filters.md)
 - [VN-SR 滤镜集](vnsr-filters.md)
 
 ## 存档与网络

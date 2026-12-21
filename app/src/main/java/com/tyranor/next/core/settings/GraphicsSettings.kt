@@ -193,7 +193,7 @@ data class GraphicsCapabilities(val supported: Boolean, val runtimeDependent: Bo
                         EngineSettingsStore.KR_134 -> NativePluginConstants.LIB_GAME_134
                         else -> null
                     }
-                    if (kernel == EngineSettingsStore.KERNEL_KRKRSDL3) {
+                    if (kernel == EngineSettingsStore.KERNEL_KRKRWGPU3) {
                         // 发布内核只向宿主提供 wgpu（默认）与 software 输出，不再开放 GLES 舞台接口 V1。
                         false
                     } else kernel in setOf(EngineSettingsStore.KR_AUTO, EngineSettingsStore.KERNEL_KIRIKIRI2) &&

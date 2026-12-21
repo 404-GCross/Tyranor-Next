@@ -18,11 +18,11 @@
     },
     {
       "engine": "KIRIKIRI",
-      "version": "krkrsdl3",
-      "activity": "com.core.krkrsdl3.Krkrsdl3Activity",
-      "process": ":krkrsdl3",
+      "version": "krkrwgpu3",
+      "activity": "com.core.krkrwgpu3.KrkrWgpu3Activity",
+      "process": ":krkrwgpu3",
       "role": "GAME",
-      "packs": ["krkrsdl3"]
+      "packs": ["krkrwgpu3"]
     },
     {
       "engine": "ONS",
@@ -261,7 +261,7 @@
     "siglus": ["libsiglus.so"],
     "fvp": ["librfvp.so"],
     "ethornell": ["libethornell.so"],
-    "krkrsdl3": ["libkrkrsdl3.so"],
+    "krkrwgpu3": ["libkrkrwgpu3.so"],
     "ijk": ["libijkffmpeg.so", "libijksdl.so", "libijkplayer.so"],
     "xsystem": ["libxsystem35.so", "libxsystem4.so", "libSDL2x.so"],
     "cmvs": ["libcmvs_android.so"],

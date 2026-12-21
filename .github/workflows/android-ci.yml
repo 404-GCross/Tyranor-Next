@@ -170,8 +170,8 @@ jobs:
       - name: Assemble debug APK
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Verify packaged native krkrsdl3 runtime
-        run: python3 tools/check-krkrsdl3-runtime.py app/build/outputs/apk/debug/*.apk
+      - name: Verify packaged native krkrwgpu3 runtime
+        run: python3 tools/check-krkrwgpu3-runtime.py app/build/outputs/apk/debug/*.apk
 
       - name: Verify packaged SystemNNN runtime in debug APK
         run: |
@@ -189,8 +189,8 @@ jobs:
       - name: Assemble release APK for JNI and resource checks
         run: ./gradlew assembleRelease --no-daemon
 
-      - name: Verify packaged native krkrsdl3 runtime after R8
-        run: python3 tools/check-krkrsdl3-runtime.py app/build/outputs/apk/release/*.apk
+      - name: Verify packaged native krkrwgpu3 runtime after R8
+        run: python3 tools/check-krkrwgpu3-runtime.py app/build/outputs/apk/release/*.apk
 
       - name: Verify packaged SystemNNN runtime in release APK
         run: |

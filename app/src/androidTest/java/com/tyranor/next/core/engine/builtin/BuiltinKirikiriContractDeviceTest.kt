@@ -12,7 +12,7 @@ import com.akira.tyranoemu.remote.Kirikiroid134
 import com.akira.tyranoemu.remote.Kirikiroid139
 import com.core.engine.KrkrStartupDialogPolicy
 import com.core.engine.LaunchContract
-import com.core.krkrsdl3.Krkrsdl3Activity
+import com.core.krkrwgpu3.KrkrWgpu3Activity
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.game.launch.LaunchResult
 import com.tyranor.next.core.game.launch.MirrorPrepareStage
@@ -74,14 +74,14 @@ class BuiltinKirikiriContractDeviceTest {
             assertHost(plan, ":kirikiri2")
         }
 
-        val sdl3 = requireNotNull(
-            BuiltinEngineRegistry.resolve(EngineType.KIRIKIRI, EngineSettingsStore.KERNEL_KRKRSDL3),
+        val wgpu3 = requireNotNull(
+            BuiltinEngineRegistry.resolve(EngineType.KIRIKIRI, EngineSettingsStore.KERNEL_KRKRWGPU3),
         )
-        assertEquals(Krkrsdl3Activity::class.java, sdl3.activity)
-        assertEquals("krkrsdl3", sdl3.pack)
-        assertFalse(sdl3.optionalPack)
-        assertNull(sdl3.discriminator)
-        assertHost(sdl3, ":krkrsdl3")
+        assertEquals(KrkrWgpu3Activity::class.java, wgpu3.activity)
+        assertEquals("krkrwgpu3", wgpu3.pack)
+        assertFalse(wgpu3.optionalPack)
+        assertNull(wgpu3.discriminator)
+        assertHost(wgpu3, ":krkrwgpu3")
 
         val fixtureRoot = dir("pack")
         val game = game("content://builtin-fixture/kirikiri/${UUID.randomUUID()}")
@@ -102,11 +102,11 @@ class BuiltinKirikiriContractDeviceTest {
             ),
         )
         assertEquals(
-            listOf(BuiltinRuntimePack("krkrsdl3", optional = false)),
+            listOf(BuiltinRuntimePack("krkrwgpu3", optional = false)),
             BuiltinEngineRegistry.runtimePacks(
                 EngineType.KIRIKIRI,
                 settings.copy(
-                    krKernel = EngineSettingsStore.KERNEL_KRKRSDL3,
+                    krKernel = EngineSettingsStore.KERNEL_KRKRWGPU3,
                     krEngineVersion = EngineSettingsStore.KR_134,
                 ),
             ),
@@ -114,17 +114,17 @@ class BuiltinKirikiriContractDeviceTest {
     }
 
     @Test
-    fun krkrsdl3BuildAndDispatchIntentsShareArgsAndPrivateSavePaths() = runBlocking {
+    fun krkrwgpu3BuildAndDispatchIntentsShareArgsAndPrivateSavePaths() = runBlocking {
         val adapter = BuiltinEngineRegistry.migrated.getValue(EngineType.KIRIKIRI)
-        val fixtureRoot = dir("sdl3")
+        val fixtureRoot = dir("wgpu3")
         val context = isolated(fixtureRoot)
         val gameDir = File(fixtureRoot, "game").apply { mkdirs() }
         File(gameDir, "data.xp3").writeBytes(byteArrayOf())
         val path = gameDir.absolutePath
-        val game = game("content://builtin-fixture/krkrsdl3/${UUID.randomUUID()}")
+        val game = game("content://builtin-fixture/krkrwgpu3/${UUID.randomUUID()}")
         val entry = File(gameDir, "data.xp3").absolutePath
         val settings = settingsFor(game, path).copy(
-            krKernel = EngineSettingsStore.KERNEL_KRKRSDL3,
+            krKernel = EngineSettingsStore.KERNEL_KRKRWGPU3,
             krEngineVersion = EngineSettingsStore.KR_134,
             krRenderer = EngineSettingsStore.RENDERER_SOFTWARE,
             krScopedSaveDir = false,
@@ -141,14 +141,14 @@ class BuiltinKirikiriContractDeviceTest {
         assertNull(prepared.failure)
         assertNull(prepared.krSafMirror)
         val saveDir = File(gameDir, "savedata")
-        assertTrue("unscoped krkrsdl3 save dir must be created", saveDir.isDirectory)
+        assertTrue("unscoped krkrwgpu3 save dir must be created", saveDir.isDirectory)
 
         val syncIntent = adapter.buildIntent(context, path, game, settings)
         val dispatched = adapter.buildDispatchIntent(context, game, path, settings, null, prepared)
         assertNull(dispatched.failure)
         val dispatchIntent = requireNotNull(dispatched.intent)
         for (intent in listOf(syncIntent, dispatchIntent)) {
-            assertKrkrsdl3Intent(
+            assertKrkrWgpu3Intent(
                 intent = intent,
                 context = context,
                 game = game,
@@ -174,9 +174,9 @@ class BuiltinKirikiriContractDeviceTest {
             File(context.getExternalFilesDir(null) ?: context.filesDir, "save"),
             GamePathUtils.safeSaveName(path),
         )
-        assertTrue("scoped krkrsdl3 save dir must be created", expectedScoped.isDirectory)
+        assertTrue("scoped krkrwgpu3 save dir must be created", expectedScoped.isDirectory)
         for (intent in listOf(scopedSync, requireNotNull(scopedDispatched.intent))) {
-            assertEquals(ComponentName(app, Krkrsdl3Activity::class.java), intent.component)
+            assertEquals(ComponentName(app, KrkrWgpu3Activity::class.java), intent.component)
             val extras = requireNotNull(intent.extras)
             assertEquals(
                 listOf(entry, "-render=wgpu", "-savedir=${expectedScoped.absolutePath}"),
@@ -534,7 +534,7 @@ class BuiltinKirikiriContractDeviceTest {
         )
     }
 
-    private fun assertKrkrsdl3Intent(
+    private fun assertKrkrWgpu3Intent(
         intent: Intent,
         context: Context,
         game: ScanGame,
@@ -543,7 +543,7 @@ class BuiltinKirikiriContractDeviceTest {
         saveDir: File,
         skipStartupDialogs: Boolean,
     ) {
-        assertEquals(ComponentName(app, Krkrsdl3Activity::class.java), intent.component)
+        assertEquals(ComponentName(app, KrkrWgpu3Activity::class.java), intent.component)
         val extras = requireNotNull(intent.extras)
         assertEquals(
             setOf(
@@ -575,10 +575,10 @@ class BuiltinKirikiriContractDeviceTest {
         assertEquals(path, extras.getString(LaunchContract.GAME_DIR))
         assertEquals(game.uri, extras.getString(LaunchContract.ROOT_URI))
         assertEquals(game.launchTarget, extras.getString(LaunchContract.LAUNCH_TARGET))
-        assertEquals(LaunchContract.LAUNCH_MODE_KRKRSDL3, extras.getString(LaunchContract.LAUNCH_MODE))
+        assertEquals(LaunchContract.LAUNCH_MODE_KRKRWGPU3, extras.getString(LaunchContract.LAUNCH_MODE))
         assertBooleanExtra(extras, KrkrStartupDialogPolicy.EXTRA_ENABLED, skipStartupDialogs)
         assertEquals("true", extras.getString(LaunchContract.FOCUS))
-        // krkrsdl3 has no graphics family support: requested filters are explicitly disabled.
+        // krkrwgpu3 has no graphics family support: requested filters are explicitly disabled.
         assertTrue(extras.get(LaunchContract.GRAPHICS_FILTER_CHAIN) is String)
         assertBooleanExtra(extras, LaunchContract.GRAPHICS_FILTER_ENABLED, false)
         assertBooleanExtra(extras, LaunchContract.GRAPHICS_FILTER_ANALYZER, false)
@@ -606,7 +606,7 @@ class BuiltinKirikiriContractDeviceTest {
             LaunchContract.KR_STEAM_CONFIG_OVERLAY_TARGET,
             LaunchContract.KR_STEAM_CONFIG_OVERLAY_PATH,
         )) {
-            assertFalse("unexpected krkrsdl3 extra $key", extras.containsKey(key))
+            assertFalse("unexpected krkrwgpu3 extra $key", extras.containsKey(key))
         }
         assertTrue(context.filesDir.isDirectory)
     }

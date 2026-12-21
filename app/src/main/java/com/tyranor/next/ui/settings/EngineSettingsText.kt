@@ -31,7 +31,7 @@ internal fun deviceKrKernel(value: String, removableStorage: Boolean = false): S
 internal fun krKernelOptions(): List<Pair<String, String>> = listOf(
     EngineSettingsStore.KR_AUTO to stringResource(R.string.common_auto),
     EngineSettingsStore.KERNEL_KIRIKIRI2 to stringResource(R.string.engine_option_kirikiri2),
-    EngineSettingsStore.KERNEL_KRKRSDL3 to "krkrsdl3",
+    EngineSettingsStore.KERNEL_KRKRWGPU3 to "krkrwgpu3",
 ).filter { (kernel, _) -> deviceKrKernel(kernel) == kernel }
 
 @Composable
@@ -49,7 +49,7 @@ internal fun krRendererOptions(): List<Pair<String, String>> = listOf(
 )
 
 @Composable
-internal fun krSdl3RendererOptions(): List<Pair<String, String>> = listOf(
+internal fun krWgpu3RendererOptions(): List<Pair<String, String>> = listOf(
     EngineSettingsStore.RENDERER_WGPU to stringResource(R.string.engine_option_wgpu_default),
     EngineSettingsStore.RENDERER_SOFTWARE to stringResource(R.string.engine_option_software_renderer),
 )

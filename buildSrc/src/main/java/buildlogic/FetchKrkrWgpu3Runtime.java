@@ -26,9 +26,9 @@ import org.gradle.api.tasks.TaskAction;
 import org.gradle.work.DisableCachingByDefault;
 
 @DisableCachingByDefault(because = "Verify the local library against its pinned digest on every build")
-public abstract class FetchKrkrsdl3Runtime extends DefaultTask {
+public abstract class FetchKrkrWgpu3Runtime extends DefaultTask {
     private static final String RELEASES =
-            "https://github.com/SIRENA-Core/krsdl3-android/releases/download/";
+            "https://github.com/SIRENA-Core/krkrwgpu3-android/releases/download/";
 
     @InputFile
     @PathSensitive(PathSensitivity.NONE)
@@ -43,19 +43,19 @@ public abstract class FetchKrkrsdl3Runtime extends DefaultTask {
         try (InputStream in = Files.newInputStream(getLockFile().get().getAsFile().toPath())) {
             pins.load(in);
         }
-        String name = "libkrkrsdl3.so";
+        String name = "libkrkrwgpu3.so";
         String release = pins.getProperty("release", "");
         String expected = pins.getProperty(name, "");
         if (!pins.stringPropertyNames().equals(Set.of("release", name))
                 || !release.matches("native-arm64-[0-9a-f]{7}-[0-9]+")
                 || !expected.matches("[0-9a-f]{64}")) {
-            throw new GradleException("Expected a native krkrsdl3 release and one SHA-256 pin");
+            throw new GradleException("Expected a native krkrwgpu3 release and one SHA-256 pin");
         }
         Path dir = getJniDirectory().get().getAsFile().toPath().resolve("arm64-v8a");
         Files.createDirectories(dir);
         // Drop obsolete generated dependencies even on an offline cache hit.
         Files.deleteIfExists(dir.resolve("libSDL3.so"));
-        Files.deleteIfExists(dir.resolve("libkrkrsdl3_graphics_bridge.so"));
+        Files.deleteIfExists(dir.resolve("libkrkrwgpu3_graphics_bridge.so"));
         try (var entries = Files.list(dir)) {
             entries.filter(path -> path.getFileName().toString().endsWith(".tmp"))
                     .forEach(path -> {
@@ -70,7 +70,7 @@ public abstract class FetchKrkrsdl3Runtime extends DefaultTask {
         if (Files.isRegularFile(target) && digest(target).equals(expected)) return;
         String url = RELEASES + release + "/" + name;
         if (getOffline().get()) {
-            throw new GradleException("Missing or invalid " + target + ". Run fetchKrkrsdl3Runtime without --offline.");
+            throw new GradleException("Missing or invalid " + target + ". Run fetchKrkrWgpu3Runtime without --offline.");
         }
         getLogger().lifecycle("Downloading {}", url);
         Path temp = Files.createTempFile(dir, name, ".tmp");

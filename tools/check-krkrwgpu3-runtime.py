@@ -9,9 +9,9 @@ import sys
 from zipfile import ZipFile
 
 
-LOCK = Path(__file__).resolve().parents[1] / "gradle/krkrsdl3.properties"
-PACK = "assets/engine-runtime/krkrsdl3.zip.xz"
-ENGINE = "libkrkrsdl3.so"
+LOCK = Path(__file__).resolve().parents[1] / "gradle/krkrwgpu3.properties"
+PACK = "assets/engine-runtime/krkrwgpu3.zip.xz"
+ENGINE = "libkrkrwgpu3.so"
 # Looked up via GetMethodID on the Activity by nativeHostAttach.
 HOST_CALLBACKS = {
     "hostShowInputBox", "hostShowMessageBox", "hostShowMenu", "hostShowFileDialog",
@@ -31,13 +31,13 @@ JNI = {
 def verify(apk, pins):
     if (set(pins) != {"release", ENGINE}
             or not re.fullmatch(r"native-arm64-[0-9a-f]{7}-[0-9]+", pins["release"])):
-        raise SystemExit("Expected one native krkrsdl3 release pin")
+        raise SystemExit("Expected one native krkrwgpu3 release pin")
     with ZipFile(apk) as package:
         names = package.namelist()
-        libs = [name for name in names if Path(name).name in {ENGINE, "libkrkrsdl3_graphics_bridge.so"}
+        libs = [name for name in names if Path(name).name in {ENGINE, "libkrkrwgpu3_graphics_bridge.so"}
                 or (Path(name).name.startswith("libSDL3") and name.endswith(".so"))]
         if libs or names.count(PACK) != 1:
-            raise SystemExit(f"{apk}: unexpected krkrsdl3 layout: {libs}, packs={names.count(PACK)}")
+            raise SystemExit(f"{apk}: unexpected krkrwgpu3 layout: {libs}, packs={names.count(PACK)}")
         with ZipFile(io.BytesIO(lzma.decompress(package.read(PACK)))) as pack:
             if pack.namelist() != [ENGINE]:
                 raise SystemExit(f"{apk}: unexpected pack entries: {pack.namelist()}")
@@ -61,12 +61,12 @@ def verify(apk, pins):
                 required = {item for item in required if item.encode() + b"\0" not in dex}
         if required:
             raise SystemExit(f"{apk}: missing JNI names in DEX: {sorted(required)}")
-    print(f"{apk}: verified native krkrsdl3 ({pins['release']}, SHA-256 {actual})")
+    print(f"{apk}: verified native krkrwgpu3 ({pins['release']}, SHA-256 {actual})")
 
 
 if __name__ == "__main__":
     if len(sys.argv) < 2:
-        raise SystemExit("usage: check-krkrsdl3-runtime.py APK [APK ...]")
+        raise SystemExit("usage: check-krkrwgpu3-runtime.py APK [APK ...]")
     pins = {}
     for line in LOCK.read_text().splitlines():
         line = line.strip()

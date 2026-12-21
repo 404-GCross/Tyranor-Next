@@ -13,7 +13,7 @@ import org.tukaani.xz.XZInputStream
 /**
  * 大体积引擎运行库的「随包压缩、按需解压」入口。
  *
- * 这些运行库（`libsiglus` / `librfvp` / `libethornell` / `libkrkrsdl3` / `libcmvs_android` /
+ * 这些运行库（`libsiglus` / `librfvp` / `libethornell` / `libkrkrwgpu3` / `libcmvs_android` /
  * IJK 三件套 / System35+4 与 `libSDL2x` / `libsystemnnn` / `libsena`）不再放进 APK 的 `lib/arm64-v8a/`，而是打成
  * `assets/engine-runtime/<pack>.zip.xz`：LZMA2 比 APK 的 deflate 小 30–40%，代价是首次使用
  * 某个引擎时要先解压。解压目录固定在应用私有目录，正好也是各 JNI 桥按绝对路径 `dlopen`
@@ -50,8 +50,8 @@ object NativeRuntimePack {
     /** `libethornell.so`：Ethornell / BGI 引擎（JNI 表由 bridge 注册）。 */
     const val PACK_ETHORNELL = "ethornell"
 
-    /** `libkrkrsdl3.so`：KiriKiri 原生宿主单库，不依赖 SDL。 */
-    const val PACK_KRKRSDL3 = "krkrsdl3"
+    /** `libkrkrwgpu3.so`：KiriKiri 原生宿主单库，不依赖 SDL。 */
+    const val PACK_KRKRWGPU3 = "krkrwgpu3"
 
     /** `libxsystem35.so` / `libxsystem4.so` / `libSDL2x.so`：System3.x 与 System4 共用 SDL2x。 */
     const val PACK_XSYSTEM = "xsystem"
@@ -73,7 +73,7 @@ object NativeRuntimePack {
         PACK_SIGLUS to listOf("libsiglus.so"),
         PACK_FVP to listOf("librfvp.so"),
         PACK_ETHORNELL to listOf("libethornell.so"),
-        PACK_KRKRSDL3 to listOf("libkrkrsdl3.so"),
+        PACK_KRKRWGPU3 to listOf("libkrkrwgpu3.so"),
         PACK_IJK to listOf("libijkffmpeg.so", "libijksdl.so", "libijkplayer.so"),
         PACK_XSYSTEM to listOf("libxsystem35.so", "libxsystem4.so", "libSDL2x.so"),
         PACK_CMVS to listOf("libcmvs_android.so"),
@@ -130,7 +130,7 @@ object NativeRuntimePack {
         val stampFile = File(root, STAMP_NAME)
         stampFile.isFile && stampFile.readText() == stamp &&
             when (root.name) {
-                PACK_KRKRSDL3 -> File(root, "libkrkrsdl3.so").isFile
+                PACK_KRKRWGPU3 -> File(root, "libkrkrwgpu3.so").isFile
                 PACK_SYSTEMNNN -> File(root, "libsystemnnn.so").isFile
                 else -> root.listFiles()?.any { it.name.endsWith(".so") } == true
             }
@@ -138,13 +138,13 @@ object NativeRuntimePack {
 
     // Only hash during launch preparation (ensure/install), never on the host Activity UI thread.
     private fun validPack(root: File, packId: String): Boolean = when (packId) {
-        PACK_KRKRSDL3 -> validKrkr(root)
+        PACK_KRKRWGPU3 -> validKrkr(root)
         PACK_SYSTEMNNN -> validSystemnnn(root)
         else -> true
     }
 
     private fun validKrkr(root: File): Boolean =
-        digestMatches(File(root, "libkrkrsdl3.so"), BuildConfig.KRKR_RUNTIME_SHA256)
+        digestMatches(File(root, "libkrkrwgpu3.so"), BuildConfig.KRKRWGPU3_RUNTIME_SHA256)
 
     private fun validSystemnnn(root: File): Boolean =
         digestMatches(File(root, "libsystemnnn.so"), BuildConfig.SYSTEMNNN_RUNTIME_SHA256)
@@ -213,7 +213,7 @@ object NativeRuntimePack {
         val stamp = installStamp(app).orEmpty()
         // 升级或整包回退时，即使安装时间和版本相同也不能复用同名的旧运行库。
         return when (packId) {
-            PACK_KRKRSDL3 -> "$stamp:${BuildConfig.KRKR_RUNTIME_SHA256}"
+            PACK_KRKRWGPU3 -> "$stamp:${BuildConfig.KRKRWGPU3_RUNTIME_SHA256}"
             PACK_SYSTEMNNN -> "$stamp:${BuildConfig.SYSTEMNNN_RUNTIME_SHA256}"
             else -> stamp
         }
@@ -232,8 +232,8 @@ object NativeRuntimePack {
                     extractSafely(zip, staging)
                 }
             }
-            if (packId == PACK_KRKRSDL3 && !validKrkr(staging)) {
-                throw IOException("Invalid krkrsdl3 runtime digest")
+            if (packId == PACK_KRKRWGPU3 && !validKrkr(staging)) {
+                throw IOException("Invalid krkrwgpu3 runtime digest")
             }
             if (packId == PACK_SYSTEMNNN && !validSystemnnn(staging)) {
                 throw IOException("Invalid systemnnn runtime digest")

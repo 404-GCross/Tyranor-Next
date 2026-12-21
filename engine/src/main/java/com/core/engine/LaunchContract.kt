@@ -294,7 +294,7 @@ object LaunchContract {
 
     // ---------- launchMode 固定取值 ----------
 
-    const val LAUNCH_MODE_KRKRSDL3 = "internal.krkrsdl3"
+    const val LAUNCH_MODE_KRKRWGPU3 = "internal.krkrwgpu3"
     const val LAUNCH_MODE_KIRIKIROID2 = "internal.kirikiroid2"
     const val LAUNCH_MODE_ONS = "internal.ons"
     const val LAUNCH_MODE_ARTEMIS = "internal.artemis"

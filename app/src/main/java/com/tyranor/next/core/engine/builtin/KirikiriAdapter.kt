@@ -10,13 +10,13 @@ import com.akira.tyranoemu.remote.Kirikiroid134
 import com.akira.tyranoemu.remote.Kirikiroid139
 import com.core.engine.KrkrStartupDialogPolicy
 import com.core.engine.LaunchContract
-import com.core.krkrsdl3.Krkrsdl3Activity
+import com.core.krkrwgpu3.KrkrWgpu3Activity
 import com.core.nativeplugin.NativeRuntimePack
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.engine.graphics.putGraphicsPolicyExtras
 import com.tyranor.next.core.game.launch.EngineLauncher
 import com.tyranor.next.core.game.launch.KrMirrorOverlayReader
-import com.tyranor.next.core.game.launch.KrSdl3Output
+import com.tyranor.next.core.game.launch.KrWgpu3Output
 import com.tyranor.next.core.game.launch.LaunchFileCandidates
 import com.tyranor.next.core.game.launch.LaunchResult
 import com.tyranor.next.core.game.launch.MirrorPrepareStage
@@ -40,9 +40,9 @@ private const val TAG = "KirikiriAdapter"
 private const val KR_LEGACY_PATCH_MARKER = "// TYRANOR_NEXT_KRKR_LEGACY_PATCH_V1"
 private const val KR_FBF_STEAM_STUB_MARKER = "// TYRANOR_NEXT_FBF_STEAM_STUB_V1"
 
-/** 内核优先于版本：krkrsdl3 内核覆盖 1.3.4/1.3.9 选择，其余版本回落 Kirikiroid139。 */
+/** 内核优先于版本：krkrwgpu3 内核覆盖 1.3.4/1.3.9 选择，其余版本回落 Kirikiroid139。 */
 internal fun krHostActivity(kernel: String, version: String): Class<*> = when {
-    kernel == EngineSettingsStore.KERNEL_KRKRSDL3 -> Krkrsdl3Activity::class.java
+    kernel == EngineSettingsStore.KERNEL_KRKRWGPU3 -> KrkrWgpu3Activity::class.java
     version == EngineSettingsStore.KR_134 -> Kirikiroid134::class.java
     else -> Kirikiroid139::class.java
 }
@@ -53,12 +53,12 @@ internal fun krEngineVersionExtra(version: String): String = when (version) {
 }
 
 /**
- * krkrsdl3 gameargs：首项为启动文件绝对路径，随后是渲染后端；存档目录已存在时追加
+ * krkrwgpu3 gameargs：首项为启动文件绝对路径，随后是渲染后端；存档目录已存在时追加
  * `-savedir`。传入 null 表示不追加，便于纯逻辑回归。
  */
-internal fun buildKrkrsdl3Args(
+internal fun buildKrkrWgpu3Args(
     launchEntry: String,
-    output: KrSdl3Output,
+    output: KrWgpu3Output,
     saveDir: File?,
 ): ArrayList<String> {
     val args = arrayListOf(launchEntry, "-render=${output.renderer}")
@@ -71,7 +71,7 @@ internal fun buildKrkrsdl3Args(
 internal val kirikiriAdapter = KirikiriAdapter()
 
 /**
- * KIRIKIRI 宿主：吉里吉里2（1.3.4 / 1.3.9）与 krkrsdl3 两个内核共用启动入口。
+ * KIRIKIRI 宿主：吉里吉里2（1.3.4 / 1.3.9）与 krkrwgpu3 两个内核共用启动入口。
  * 可移动存储的 SAF 镜像与存档目录准备在 [prepareLaunch] 完成，本次尝试的镜像产物只通过
  * [BuiltinPrepareResult.krSafMirror] 传递；Intent 构建与 overlay/Steam 配置副作用在
  * [buildDispatchIntent] 内执行，不向适配器写入实例字段。
@@ -81,8 +81,8 @@ internal class KirikiriAdapter : BuiltinEngineAdapter(
     BuiltinLaunchPlan(Kirikiroid139::class.java),
     mapOf(
         EngineSettingsStore.KR_134 to BuiltinLaunchPlan(Kirikiroid134::class.java),
-        EngineSettingsStore.KERNEL_KRKRSDL3 to
-            BuiltinLaunchPlan(Krkrsdl3Activity::class.java, NativeRuntimePack.PACK_KRKRSDL3),
+        EngineSettingsStore.KERNEL_KRKRWGPU3 to
+            BuiltinLaunchPlan(KrkrWgpu3Activity::class.java, NativeRuntimePack.PACK_KRKRWGPU3),
     ),
 ) {
     override suspend fun prepareLaunch(
@@ -169,7 +169,7 @@ internal class KirikiriAdapter : BuiltinEngineAdapter(
     )
 
     /**
-     * KRKR 启动：按设置页选择的内核（krkrsdl3 / 吉里吉里2）与引擎版本（auto/1.3.9/1.3.4）
+     * KRKR 启动：按设置页选择的内核（krkrwgpu3 / 吉里吉里2）与引擎版本（auto/1.3.9/1.3.4）
      * 路由到对应引擎宿主，并注入字体、独立存档与渲染/内存偏好。
      */
     private fun buildKirikiriIntent(
@@ -186,17 +186,17 @@ internal class KirikiriAdapter : BuiltinEngineAdapter(
         val skipStartupDialogs = settings.krSkipStartupDialogs
         val engineRoot = safMirror?.mirrorRoot?.absolutePath ?: path
         val pickedLaunchEntry = pickKrActivateEntry(engineRoot, game)
-        if (kernel == EngineSettingsStore.KERNEL_KRKRSDL3) {
-            val output = KrSdl3Output.resolve(settings.krRenderer)
+        if (kernel == EngineSettingsStore.KERNEL_KRKRWGPU3) {
+            val output = KrWgpu3Output.resolve(settings.krRenderer)
             val saveDir = resolveKrSaveDir(
                 context,
                 path,
-                EngineSettingsStore.KERNEL_KRKRSDL3,
+                EngineSettingsStore.KERNEL_KRKRWGPU3,
                 settings.krScopedSaveDir,
             )
-            val args = buildKrkrsdl3Args(pickedLaunchEntry, output, saveDir)
-            // krkrsdl3 内核：gameargs 首项为启动文件绝对路径，后续为 TVP 命令行参数
-            return Intent(context, Krkrsdl3Activity::class.java).apply {
+            val args = buildKrkrWgpu3Args(pickedLaunchEntry, output, saveDir)
+            // krkrwgpu3 内核：gameargs 首项为启动文件绝对路径，后续为 TVP 命令行参数
+            return Intent(context, KrkrWgpu3Activity::class.java).apply {
                 putGraphicsPolicyExtras(settings.krGraphics, GraphicsCapabilities.forRuntime(GraphicsFamily.KR, kernel, settings.krEngineVersion))
                 putStringArrayListExtra(LaunchContract.GAME_ARGS, args)
                 putExtra(LaunchContract.PATH, path)
@@ -205,7 +205,7 @@ internal class KirikiriAdapter : BuiltinEngineAdapter(
                 putExtra(LaunchContract.GAME_DIR, path)
                 putExtra(LaunchContract.ROOT_URI, game.uri)
                 putExtra(LaunchContract.LAUNCH_TARGET, game.launchTarget)
-                putExtra(LaunchContract.LAUNCH_MODE, LaunchContract.LAUNCH_MODE_KRKRSDL3)
+                putExtra(LaunchContract.LAUNCH_MODE, LaunchContract.LAUNCH_MODE_KRKRWGPU3)
                 putExtra(KrkrStartupDialogPolicy.EXTRA_ENABLED, skipStartupDialogs)
                 putExtra(LaunchContract.FOCUS, "true")
             }
@@ -310,7 +310,7 @@ internal class KirikiriAdapter : BuiltinEngineAdapter(
 
     private fun resolveKrSaveDir(context: Context, path: String, kernel: String, scoped: Boolean): File {
         if (!scoped) return File(path, "savedata")
-        return if (kernel == EngineSettingsStore.KERNEL_KRKRSDL3) {
+        return if (kernel == EngineSettingsStore.KERNEL_KRKRWGPU3) {
             val baseDir = context.getExternalFilesDir(null) ?: context.filesDir
             File(File(baseDir, "save"), GamePathUtils.safeSaveName(path))
         } else {

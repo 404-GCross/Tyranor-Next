@@ -702,8 +702,8 @@
     <string name="save_export_format_tyranor">Tyranor mode</string>
     <string name="save_export_format_tyranor_summary">Tyranor native format</string>
     <string name="save_error_resolve_game_dir">Unable to resolve the local game directory</string>
-    <string name="save_error_krkr_sdl3_external_unavailable">KRKR krkrsdl3 app-specific storage is unavailable</string>
-    <string name="save_location_krkr_sdl3_scoped">KRKR krkrsdl3 isolated save directory</string>
+    <string name="save_error_krkr_wgpu3_external_unavailable">KRKR krkrwgpu3 app-specific storage is unavailable</string>
+    <string name="save_location_krkr_wgpu3_scoped">KRKR krkrwgpu3 isolated save directory</string>
     <string name="save_error_app_internal_unavailable">App internal storage is unavailable</string>
     <string name="save_location_krkr_scoped">KRKR isolated save directory</string>
     <string name="save_location_krkr_game_dir">KRKR game-directory saves</string>

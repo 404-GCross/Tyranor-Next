@@ -1,13 +1,13 @@
 // Standalone host test; no Android/GLES dependencies or engine binary required.
 // Compile as C++17 and run separately from the Android application build.
-#include "../../main/cpp/krkrsdl3_stage_geometry.h"
+#include "../../main/cpp/krkrwgpu3_stage_geometry.h"
 #include <cassert>
 #include <climits>
 
 static void close(float a, float b) { assert(std::abs(a - b) < 0.00001f); }
 static void closePixel(float a, float b) { assert(std::abs(a - b) < 0.001f); }
 static void check(int w, int h, int sw, int sh) {
-    Krkrsdl3StageGeometry g;
+    KrkrWgpu3StageGeometry g;
     assert(g.set(w, h, sw, sh));
     float x = g.left / sw, y = g.bottom / sh;
     float width = g.scale * w / sw, height = g.scale * h / sh;
@@ -43,7 +43,7 @@ int main() {
     check(1280, 720, 1080, 2400); // Portrait letterbox.
     check(641, 479, 2341, 1081); // Noninteger scale and centered bounds.
     check(1920, 1080, 800, 600); // Display reduction retains raw stage size.
-    Krkrsdl3StageGeometry fractional;
+    KrkrWgpu3StageGeometry fractional;
     assert(fractional.set(1280, 720, 1080, 2400));
     close(fractional.bottom, 896.25f); // Input's truncated 896 is not a draw bound.
     assert(!fractional.mainDraw(0, 896.0f / 2400, 1, 607.5f / 2400));
@@ -65,12 +65,12 @@ int main() {
     // dimensions are recovered without a stale visibility/Join registry.
     allContained = fractional.containsDraw(0, fractional.bottom / 2400, 1, 607.5f / 2400);
     assert(allContained);
-    Krkrsdl3StageGeometry wide;
+    KrkrWgpu3StageGeometry wide;
     assert(wide.set(1920, 1080, 3440, 1440));
     assert(wide.containsDraw(1000.0f / 3440, 0, 1440.0f / 3440, 1)); // Centered square is contained.
     assert(!wide.containsDraw(0, 0, 1, 1)); // Full-window overlay reaches into pillarbox bars.
     assert(wide.x(0) >= 0 && wide.x(1) <= 1);
-    Krkrsdl3StageGeometry square;
+    KrkrWgpu3StageGeometry square;
     assert(square.set(1000, 1000, 3440, 1440));
     assert(!square.containsDraw(440.0f / 3440, 0, 2560.0f / 3440, 1));
     assert(square.containsDraw(square.left / 3440, square.bottom / 1440,
@@ -78,11 +78,11 @@ int main() {
     assert(!square.containsDraw(0, 0, 1, 1));
     assert(!square.containsDraw(0, 0, -1, 1));
     // Fractional native alignment and cropping remain exact integer rectangles.
-    Krkrsdl3StageGeometry native;
+    KrkrWgpu3StageGeometry native;
     assert(native.set(1280, 720, 1280, 720));
     assert(native.canvasWidth == 1280 && native.canvasHeight == 720);
     assert(native.padLeft == 0 && native.padRight == 0 && native.padBottom == 0 && native.padTop == 0);
-    Krkrsdl3StageGeometry invalid;
+    KrkrWgpu3StageGeometry invalid;
     assert(!invalid.set(0, 720, 1920, 1080));
     assert(!invalid.set(1280, -1, 1920, 1080));
     assert(!invalid.set(1280, 720, 0, 1080));

@@ -1,4 +1,4 @@
-package com.core.krkrsdl3
+package com.core.krkrwgpu3
 
 import android.annotation.SuppressLint
 import android.content.res.Configuration
@@ -18,7 +18,7 @@ import com.core.nativeplugin.NativeRuntimePack
 import org.tvp.nativehost.NativeEngineActivity
 
 /** TYN manifest entry. NativeEngineActivity owns the literal JNI names and the Rust session. */
-class Krkrsdl3Activity : NativeEngineActivity() {
+class KrkrWgpu3Activity : NativeEngineActivity() {
     private var failure: EngineStartupOverlay? = null
     private var attached = false
 
@@ -38,7 +38,7 @@ class Krkrsdl3Activity : NativeEngineActivity() {
             return
         }
         val library = NativeRuntimePack.libraryPath(
-            this, NativeRuntimePack.PACK_KRKRSDL3, "libkrkrsdl3.so",
+            this, NativeRuntimePack.PACK_KRKRWGPU3, "libkrkrwgpu3.so",
         )
         if (library == null) {
             failStartup(missing = true)
@@ -57,10 +57,10 @@ class Krkrsdl3Activity : NativeEngineActivity() {
         failure = EngineStartupOverlay(this).also {
             it.attachTo(findViewById<ViewGroup>(android.R.id.content))
             if (missing) {
-                it.fail(getString(R.string.engine_krkrsdl3_runtime_pack_missing),
+                it.fail(getString(R.string.engine_krkrwgpu3_runtime_pack_missing),
                     EngineHostDiagnostic.ENGINE_LIBRARY_UNAVAILABLE)
             } else {
-                it.fail(getString(R.string.engine_krkrsdl3_init_failed),
+                it.fail(getString(R.string.engine_krkrwgpu3_init_failed),
                     EngineHostDiagnostic.ENGINE_NATIVE_INITIALIZATION_FAILED)
             }
         }
@@ -96,7 +96,7 @@ class Krkrsdl3Activity : NativeEngineActivity() {
         // second title, even when Android destroys a non-finishing Activity (e.g. recents
         // restore or "don't keep activities").
         if (attached && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
-            android.app.Application.getProcessName() == "$packageName:krkrsdl3"
+            android.app.Application.getProcessName() == "$packageName:krkrwgpu3"
         ) {
             if (!isFinishing) finishAndRemoveTask()
             android.os.Process.killProcess(android.os.Process.myPid())

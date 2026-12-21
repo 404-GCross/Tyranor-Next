@@ -15,7 +15,7 @@ _Avoid_: 在线时长、进程存活时间、存档时长
 _Avoid_: 游戏类型、格式
 
 **内置引擎**:
-随 App 分发、无需外置安装的引擎运行时（Kirikiroid2 / krkrsdl3、ONScripter、Artemis、Siglus（siglus_rs Rust 运行时）、RealLive / AVG32 / UK2（siglus_rs game_launcher 软渲染运行时）、FVP（rfvp Rust 运行时）、System35（xsystem35）、System4（xsystem4，与 System35 共用 libSDL2x）、SystemNNN、Ethornell / BGI（实验接入，兼容性未验收）、SoftPAL（sena-rs Rust 运行时，实验接入）、CMVS（cmvs-rs Rust 运行时，NativeActivity + loader）、Tyrano 网页壳）。RPG Maker MV/MZ 由内置 Web 运行环境承载。
+随 App 分发、无需外置安装的引擎运行时（Kirikiroid2 / krkrwgpu3、ONScripter、Artemis、Siglus（siglus_rs Rust 运行时）、RealLive / AVG32 / UK2（siglus_rs game_launcher 软渲染运行时）、FVP（rfvp Rust 运行时）、System35（xsystem35）、System4（xsystem4，与 System35 共用 libSDL2x）、SystemNNN、Ethornell / BGI（实验接入，兼容性未验收）、SoftPAL（sena-rs Rust 运行时，实验接入）、CMVS（cmvs-rs Rust 运行时，NativeActivity + loader）、Tyrano 网页壳）。RPG Maker MV/MZ 由内置 Web 运行环境承载。
 _Avoid_: 预制引擎、捆绑引擎
 
 **内置宿主适配器（Builtin Engine Adapter）**:
@@ -23,7 +23,7 @@ _Avoid_: 预制引擎、捆绑引擎
 _Avoid_: 外置引擎适配器、宿主插件
 
 **引擎运行库包（Runtime Pack）**:
-`NativeRuntimePack` 按引擎家族把大体积预编译库（`libsiglus` / `librfvp` / `libethornell` / `libkrkrsdl3` / IJK 三件套 / System35/4 / `libcmvs_android` / `libsystemnnn` / `libsena`）打成 `assets/engine-runtime/<pack>.zip.xz`，首次启动对应引擎时解压到 `files/engine_runtime/<pack>/` 供宿主按绝对路径 dlopen 的分发单位；`libSDL2_mixer_xs35.so` 不属于运行库包，仍随 APK `lib/`；krkrsdl3 为无 SDL 的单库。
+`NativeRuntimePack` 按引擎家族把大体积预编译库（`libsiglus` / `librfvp` / `libethornell` / `libkrkrwgpu3` / IJK 三件套 / System35/4 / `libcmvs_android` / `libsystemnnn` / `libsena`）打成 `assets/engine-runtime/<pack>.zip.xz`，首次启动对应引擎时解压到 `files/engine_runtime/<pack>/` 供宿主按绝对路径 dlopen 的分发单位；`libSDL2_mixer_xs35.so` 不属于运行库包，仍随 APK `lib/`；krkrwgpu3 为无 SDL 的单库。
 _Avoid_: 运行时模块、内置引擎、原生插件
 
 **Ethornell / BGI（ETHORNELL）**:
@@ -140,7 +140,7 @@ TynMV-0.2 / TynMZ-0.2 会话的可选开关（默认关闭），在游戏脚本�
 _Avoid_: Steam 破解、正版绕过、greenworks 插件
 
 **引擎内核（Kernel）**:
-同一引擎家族下的可替换底层运行时（KiriKiri 家族：Kirikiroid2 与 krkrsdl3），可在引擎设置中选择。
+同一引擎家族下的可替换底层运行时（KiriKiri 家族：Kirikiroid2 与 krkrwgpu3），可在引擎设置中选择。
 _Avoid_: 渲染器、后端
 
 **SDL2 共享运行库（libSDL2x / app32）**:
@@ -535,7 +535,7 @@ _Avoid_: 账本（那是安装记录 `.hub-mod-v1.json`）、事务日志（泛�
 _Avoid_: 自动修复、回滚（只说安装那一半）
 
 **KSD mode-2 隐性解码**:
-XP3 小条目解包时顺带解开 Kirikiri KSD mode-2 内层包裹（`FE FE 02 FF FE` 头），使导出脚本文本可直接编辑；krkrsdl3 引擎 TextStream 原生支持该包裹，解开与否不影响游戏运行，无独立入口。
+XP3 小条目解包时顺带解开 Kirikiri KSD mode-2 内层包裹（`FE FE 02 FF FE` 头），使导出脚本文本可直接编辑；krkrwgpu3 引擎 TextStream 原生支持该包裹，解开与否不影响游戏运行，无独立入口。
 _Avoid_: KSD 解包功能（不存在独立功能）
 
 ## 界面规范

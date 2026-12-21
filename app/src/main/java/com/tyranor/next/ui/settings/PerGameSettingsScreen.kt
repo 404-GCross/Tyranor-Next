@@ -265,7 +265,12 @@ private fun PerGameSettingsView(
 
     // 覆盖值（null=跟随全局）
     var krVersion by remember(gid) { mutableStateOf(PerGameSettingsStore.strFrom(overrideBlob, PerGameSettingsStore.F_ENGINE_VERSION)) }
-    var krKernel by remember(gid) { mutableStateOf(PerGameSettingsStore.strFrom(overrideBlob, PerGameSettingsStore.F_ENGINE_KERNEL)) }
+    var krKernel by remember(gid) {
+        mutableStateOf(
+            PerGameSettingsStore.strFrom(overrideBlob, PerGameSettingsStore.F_ENGINE_KERNEL)
+                ?.let { EngineSettingsStore.normalizeKrKernel(it) },
+        )
+    }
     var krScoped by remember(gid) { mutableStateOf(PerGameSettingsStore.boolFrom(overrideBlob, PerGameSettingsStore.F_SCOPED_SAVE_DIR)) }
     var krSkipStartupDialogs by remember(gid) { mutableStateOf(PerGameSettingsStore.boolFrom(overrideBlob, PerGameSettingsStore.F_SKIP_STARTUP_DIALOGS)) }
     var krPatchOverlayMode by remember(gid) { mutableStateOf(PerGameSettingsStore.strFrom(overrideBlob, PerGameSettingsStore.F_PATCH_OVERLAY_MODE)) }
@@ -826,10 +831,10 @@ private fun PerGameSettingsView(
         krKernel, globalKrKernel, krRemovableStorage,
         sdkInt = android.os.Build.VERSION.SDK_INT,
     )
-    val isSdl3 = effectiveKrKernel == EngineSettingsStore.KERNEL_KRKRSDL3
-    val krRendererMap = if (isSdl3) krSdl3RendererOptions().toMap() else krRendererOptionsMap()
+    val isWgpu3 = effectiveKrKernel == EngineSettingsStore.KERNEL_KRKRWGPU3
+    val krRendererMap = if (isWgpu3) krWgpu3RendererOptions().toMap() else krRendererOptionsMap()
     val globalRenderer = configuredGlobalRenderer.takeIf { it in krRendererMap }.orEmpty().ifEmpty {
-        if (isSdl3) EngineSettingsStore.RENDERER_WGPU else ""
+        if (isWgpu3) EngineSettingsStore.RENDERER_WGPU else ""
     }
     val effVersion = EffectiveEngineSettings.resolveKrVersion(krVersion, globalKrVersion)
     val krIs134 = effVersion == EngineSettingsStore.KR_134
@@ -1286,9 +1291,9 @@ private fun PerGameSettingsView(
                                 ) { krSkipStartupDialogs = it }
                                 OverrideChoice(stringResource(R.string.engine_settings_engine_version), krVersionMap, globalKrVersion, krVersion) { krVersion = it }
                                 // SD 卡镜像在运行时强制 KR2 内核（EffectiveEngineSettings.resolveKrKernel），
-                                // 下拉保留存储值展示但置灰，避免用户选择实际不生效的 krkrsdl3；
+                                // 下拉保留存储值展示但置灰，避免用户选择实际不生效的 krkrwgpu3；
                                 // 存档位置解析失败不得禁用内核行：改回 KR2 正是解除失败的
-                                // 手段，禁用会形成 krkrsdl3 自锁（审查第九轮 #10）
+                                // 手段，禁用会形成 krkrwgpu3 自锁（审查第九轮 #10）
                                 OverrideChoice(
                                     stringResource(R.string.engine_settings_engine_kernel),
                                     krKernelMap,
@@ -1297,14 +1302,14 @@ private fun PerGameSettingsView(
                                         ?.let { deviceKrKernel(it, krRemovableStorage) },
                                     enabled = saveLocationReady && !krMirrorForced,
                                 ) { krKernel = it }
-                                ExpandVisibility(!isSdl3) {
+                                ExpandVisibility(!isWgpu3) {
                                     OverrideChoice(stringResource(R.string.engine_settings_krkr_patch_overlay), krPatchOverlayMap, globalKrPatchOverlayMode, krPatchOverlayMode) { krPatchOverlayMode = it }
                                 }
                             }
                         }
                         item(key = if (motionEnhanced) "krRender" else null) {
                             SectionCard(stringResource(R.string.engine_settings_render), modifier = listItemMotion(enabled = motionEnhanced)) {
-                                ExpandVisibility(!isSdl3) {
+                                ExpandVisibility(!isWgpu3) {
                                     Column {
                                         // 覆盖存储为三态：null=跟随全局（不下发游戏级覆盖，内核按全局回落）、
                                         // "1"/"0"=显式值；直接 `== "1"` 会把跟随全局坍缩显示成「关」（issue #109 反馈入口）
@@ -1323,7 +1328,7 @@ private fun PerGameSettingsView(
                                 OverrideChoice(stringResource(R.string.engine_settings_renderer), krRendererMap, globalRenderer, rendererOverride, emptyLabel = engineDefault) {
                                     krRender[PerGameSettingsStore.F_RENDERER]!!.value = it
                                 }
-                                ExpandVisibility(!isSdl3) {
+                                ExpandVisibility(!isWgpu3) {
                                     Column {
                                         ExpandVisibility(effRenderer == "" || effRenderer == EngineSettingsStore.RENDERER_SOFTWARE) {
                                             Column {
@@ -1354,7 +1359,7 @@ private fun PerGameSettingsView(
                                 }
                             }
                         }
-                        if (!isSdl3) {
+                        if (!isWgpu3) {
                             item(key = if (motionEnhanced) "krOperation" else null) {
                                 SectionCard(stringResource(R.string.engine_settings_operation), modifier = listItemMotion(enabled = motionEnhanced)) {
                                     // 仅 kirikiri2 内核生效（0.01..1.50，两位小数，0.50 即 Ty 0.5）
@@ -1381,7 +1386,7 @@ private fun PerGameSettingsView(
                                 }
                             }
                         }
-                        if (!isSdl3) {
+                        if (!isWgpu3) {
                             item(key = if (motionEnhanced) "krFont" else null) {
                                 SectionCard(stringResource(R.string.engine_settings_font), modifier = listItemMotion(enabled = motionEnhanced)) {
                                     // 三态语义：「跟随全局」必须删除覆盖键（null）；「内置字体」
@@ -2451,7 +2456,7 @@ private fun PerGameSettingsView(
                 }
 
                 if (graphicsFamily != null && globalGraphics != null &&
-                    !(graphicsFamily == GraphicsFamily.KR && isSdl3)
+                    !(graphicsFamily == GraphicsFamily.KR && isWgpu3)
                 ) item(key = if (motionEnhanced) "graphics" else null) {
                     // 上方条件卡片出现 / 消失、分组展开收起时，本卡片弹簧让位而不是跳位
                     // （外包 Box 只承载列表项动画，尺寸贴合内容）

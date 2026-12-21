@@ -280,7 +280,7 @@ object GamePlaytimeRuntime {
         return when (className) {
             "com.akira.tyranoemu.remote.Kirikiroid139",
             "com.akira.tyranoemu.remote.Kirikiroid134",
-            "com.core.krkrsdl3.Krkrsdl3Activity" -> EngineType.KIRIKIRI
+            "com.core.krkrwgpu3.KrkrWgpu3Activity" -> EngineType.KIRIKIRI
 
             "com.yuri.onscripter.ONScripter" -> EngineType.ONS
             "com.core.tyrano.TyranoActivity",

@@ -247,9 +247,16 @@ object EngineSettingsStore {
     const val KR_139 = "1.3.9"
     const val KR_134 = "1.3.4"
     const val KERNEL_KIRIKIRI2 = "kirikiri2"
-    const val KERNEL_KRKRSDL3 = "krkrsdl3"
+    const val KERNEL_KRKRWGPU3 = "krkrwgpu3"
+    /** 旧版本持久化的内核取值，读取时迁移到 [KERNEL_KRKRWGPU3]。 */
+    private const val LEGACY_KERNEL_KRKRSDL3 = "krkrsdl3"
     val KR_VERSIONS = setOf(KR_AUTO, KR_139, KR_134)
-    val KR_KERNELS = setOf(KR_AUTO, KERNEL_KIRIKIRI2, KERNEL_KRKRSDL3)
+    val KR_KERNELS = setOf(KR_AUTO, KERNEL_KIRIKIRI2, KERNEL_KRKRWGPU3)
+
+    fun normalizeKrKernel(value: String): String {
+        val normalized = value.trim()
+        return if (normalized == LEGACY_KERNEL_KRKRSDL3) KERNEL_KRKRWGPU3 else normalized
+    }
     const val KR_PATCH_OVERLAY_AUTO = "auto"
     const val KR_PATCH_OVERLAY_FORCE = "force"
     const val KR_PATCH_OVERLAY_OFF = "off"
@@ -723,10 +730,11 @@ object EngineSettingsStore {
         prefs(c).edit().putString(KEY_KR_ENGINE_VERSION, normalizeKr(v)).apply()
 
     fun getKrKernel(c: Context): String {
-        val v = prefs(c).getString(KEY_KR_ENGINE_KERNEL, KR_AUTO)
-        return when (v) { KERNEL_KIRIKIRI2, KERNEL_KRKRSDL3 -> v; else -> KR_AUTO }
+        val v = normalizeKrKernel(prefs(c).getString(KEY_KR_ENGINE_KERNEL, KR_AUTO) ?: KR_AUTO)
+        return when (v) { KERNEL_KIRIKIRI2, KERNEL_KRKRWGPU3 -> v; else -> KR_AUTO }
     }
-    fun setKrKernel(c: Context, v: String) = prefs(c).edit().putString(KEY_KR_ENGINE_KERNEL, v).apply()
+    fun setKrKernel(c: Context, v: String) =
+        prefs(c).edit().putString(KEY_KR_ENGINE_KERNEL, normalizeKrKernel(v)).apply()
 
     fun isKrScopedSaveDir(c: Context): Boolean =
         prefs(c).getBoolean(KEY_KR_SCOPED_SAVE_DIR, true)

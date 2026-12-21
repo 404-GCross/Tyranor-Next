@@ -2,7 +2,7 @@ package com.tyranor.next.core.engine.builtin
 
 import com.core.engine.LaunchContract
 import com.tyranor.next.core.engine.EngineType
-import com.tyranor.next.core.game.launch.KrSdl3Output
+import com.tyranor.next.core.game.launch.KrWgpu3Output
 import com.tyranor.next.core.game.launch.krFontLaunchExtras
 import com.tyranor.next.core.settings.EngineSettingsStore
 import java.io.File
@@ -13,21 +13,21 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
-/** KIRIKIRI 内核/版本宿主选择、krkrsdl3 参数与字体 extra 装配的独立回归。 */
+/** KIRIKIRI 内核/版本宿主选择、krkrwgpu3 参数与字体 extra 装配的独立回归。 */
 class KirikiriHostSelectionTest {
     @get:Rule
     val temporary = TemporaryFolder()
 
     private val kirikiroid134 = "com.akira.tyranoemu.remote.Kirikiroid134"
     private val kirikiroid139 = "com.akira.tyranoemu.remote.Kirikiroid139"
-    private val krkrsdl3 = "com.core.krkrsdl3.Krkrsdl3Activity"
+    private val krkrwgpu3 = "com.core.krkrwgpu3.KrkrWgpu3Activity"
 
     @Test
-    fun krkrsdl3KernelOverridesBothKirikiri2Versions() {
+    fun krkrwgpu3KernelOverridesBothKirikiri2Versions() {
         for (version in listOf("1.3.4", "1.3.9", "auto", "")) {
-            assertEquals("version=$version", krkrsdl3, krHostActivity(EngineSettingsStore.KERNEL_KRKRSDL3, version).name)
+            assertEquals("version=$version", krkrwgpu3, krHostActivity(EngineSettingsStore.KERNEL_KRKRWGPU3, version).name)
         }
-        assertEquals(krkrsdl3, krHostActivity(EngineSettingsStore.KERNEL_KRKRSDL3, EngineSettingsStore.KR_134).name)
+        assertEquals(krkrwgpu3, krHostActivity(EngineSettingsStore.KERNEL_KRKRWGPU3, EngineSettingsStore.KR_134).name)
     }
 
     @Test
@@ -50,19 +50,19 @@ class KirikiriHostSelectionTest {
     }
 
     @Test
-    fun krkrsdl3ArgsKeepEntryAndRendererThenAppendReachableSaveDir() {
+    fun krkrwgpu3ArgsKeepEntryAndRendererThenAppendReachableSaveDir() {
         val existing = temporary.newFolder("existing-savedata")
         assertEquals(
             listOf("game/data.xp3", "-render=wgpu", "-savedir=${existing.absolutePath}"),
-            buildKrkrsdl3Args("game/data.xp3", KrSdl3Output.resolve("auto"), existing),
+            buildKrkrWgpu3Args("game/data.xp3", KrWgpu3Output.resolve("auto"), existing),
         )
         assertEquals(
             listOf("game/data.xp3", "-render=software"),
-            buildKrkrsdl3Args("game/data.xp3", KrSdl3Output.resolve(" software "), null),
+            buildKrkrWgpu3Args("game/data.xp3", KrWgpu3Output.resolve(" software "), null),
         )
 
         val missing = File(temporary.root, "nested/savedata")
-        val missingArgs = buildKrkrsdl3Args("game/startup.tjs", KrSdl3Output.resolve("vulkan"), missing)
+        val missingArgs = buildKrkrWgpu3Args("game/startup.tjs", KrWgpu3Output.resolve("vulkan"), missing)
         assertFalse("args builder must not create files", missing.exists())
         assertEquals(
             listOf("game/startup.tjs", "-render=wgpu"),
@@ -70,7 +70,7 @@ class KirikiriHostSelectionTest {
         )
         val nested = File(temporary.root, "nested-prepare/savedata")
         assertTrue(nested.mkdirs())
-        val preparedArgs = buildKrkrsdl3Args("game/startup.tjs", KrSdl3Output.resolve("vulkan"), nested)
+        val preparedArgs = buildKrkrWgpu3Args("game/startup.tjs", KrWgpu3Output.resolve("vulkan"), nested)
         assertEquals(
             listOf("game/startup.tjs", "-render=wgpu", "-savedir=${nested.absolutePath}"),
             preparedArgs,
@@ -78,10 +78,10 @@ class KirikiriHostSelectionTest {
     }
 
     @Test
-    fun krkrsdl3ArgsOmitSaveDirWhenDirectoryCannotBeCreated() {
+    fun krkrwgpu3ArgsOmitSaveDirWhenDirectoryCannotBeCreated() {
         val blocker = temporary.newFile("blocker")
         val blocked = File(blocker, "savedata")
-        val args = buildKrkrsdl3Args("game/data.xp3", KrSdl3Output.resolve("software"), blocked)
+        val args = buildKrkrWgpu3Args("game/data.xp3", KrWgpu3Output.resolve("software"), blocked)
         assertEquals(listOf("game/data.xp3", "-render=software"), args)
         assertFalse(blocked.exists())
     }
@@ -105,14 +105,14 @@ class KirikiriHostSelectionTest {
         val v139 = requireNotNull(BuiltinEngineRegistry.resolve(EngineType.KIRIKIRI, "1.3.9"))
         assertEquals(kirikiroid139, v139.activity.name)
 
-        val sdl3 = requireNotNull(
-            BuiltinEngineRegistry.resolve(EngineType.KIRIKIRI, EngineSettingsStore.KERNEL_KRKRSDL3),
+        val wgpu3 = requireNotNull(
+            BuiltinEngineRegistry.resolve(EngineType.KIRIKIRI, EngineSettingsStore.KERNEL_KRKRWGPU3),
         )
-        assertEquals(krkrsdl3, sdl3.activity.name)
-        assertEquals("krkrsdl3", sdl3.pack)
-        assertFalse(sdl3.optionalPack)
+        assertEquals(krkrwgpu3, wgpu3.activity.name)
+        assertEquals("krkrwgpu3", wgpu3.pack)
+        assertFalse(wgpu3.optionalPack)
 
-        for (plan in listOf(defaultPlan, v134, v139, sdl3)) {
+        for (plan in listOf(defaultPlan, v134, v139, wgpu3)) {
             assertEquals(
                 BuiltinEngineRegistry.Identity(BuiltinEngineRegistry.Role.GAME, EngineType.KIRIKIRI),
                 BuiltinEngineRegistry.identify(plan.activity, plan.discriminator),
