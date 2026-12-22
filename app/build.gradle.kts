@@ -129,9 +129,8 @@ val hikarinagiClientId = configValue("HIKARINAGI_CLIENT_ID")
 val bangumiClientId = configValue("BANGUMI_CLIENT_ID")
 val bangumiClientSecret = configValue("BANGUMI_CLIENT_SECRET")
 val nextmoeClientId = configValue("NEXTMOE_CLIENT_ID")
-// 桌面应用名（android:label）占位符：默认沿用 @string/app_name，可由 TYRANOR_APP_LABEL 注入
-// 字面量（隔离变体的应用改名，如 Tyranor PlayStatus），不改动上游 strings.xml
-val launcherLabel = configValue("TYRANOR_APP_LABEL").ifBlank { "@string/app_name" }
+// 隔离构建可同时覆盖应用和桌面名称。未注入时仅桌面别名使用圣诞名称。
+val launcherLabel = configValue("TYRANOR_APP_LABEL")
 val tyranorApplicationId = configValue("TYRANOR_APPLICATION_ID").ifBlank { "com.tyranor.next" }
 val webdavDeviceProbe = providers.gradleProperty("webdavDeviceProbe").orNull.let { value ->
     require(value == null || value == "true" || value == "false") { "webdavDeviceProbe must be true or false" }
@@ -431,7 +430,8 @@ android {
         buildConfigField("String", "BANGUMI_CLIENT_ID", bangumiClientId.asBuildConfigString())
         buildConfigField("String", "BANGUMI_CLIENT_SECRET", bangumiClientSecret.asBuildConfigString())
         buildConfigField("String", "NEXTMOE_CLIENT_ID", nextmoeClientId.asBuildConfigString())
-        manifestPlaceholders["launcherLabel"] = launcherLabel
+        manifestPlaceholders["launcherLabel"] = launcherLabel.ifBlank { "@string/app_name" }
+        manifestPlaceholders["desktopLabel"] = launcherLabel.ifBlank { "@string/desktop_name_xmas" }
     }
 
     signingConfigs {

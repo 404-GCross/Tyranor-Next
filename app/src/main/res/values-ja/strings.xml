@@ -1,6 +1,7 @@
 <resources>
     <string name="common_clear_input_content_description">入力をクリア</string>
     <string name="app_name">Tyranor Next</string>
+    <string name="desktop_name_xmas">Tyranor Xmas</string>
     <string name="common_confirm">OK</string>
     <string name="common_done">完了</string>
     <string name="common_cancel">キャンセル</string>
