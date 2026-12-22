@@ -37,6 +37,8 @@
 </p>
 
 画面超分（共用画质滤镜链，历史配置截图；原理、接入范围与验证边界见 [画质滤镜说明](docs/graphics-filters.md)）
+
+- SoftPAL 可在引擎设置或单游戏设置中启用画质滤镜。按游戏原始帧处理，保留整数倍缩放及黑边触摸规则。
 <p align="center">
   <img src="screenshots/index6.png" alt="Tyranor Next" width="900" />
 </p>

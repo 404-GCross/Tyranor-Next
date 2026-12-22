@@ -53,7 +53,7 @@ class FilterHostDeviceTest {
             else -> error("Unknown host")
         }
         assertTrue(NativeRuntimePack.ensure(app, pack))
-        args.getString("filter")?.let { id ->
+        args.getString("filter_id")?.let { id ->
             val chain = GraphicsFilterChain.of(listOf(GraphicsFilterChain.Step(id, true)))
             intent.putExtra(LaunchContract.GRAPHICS_FILTER_CHAIN, chain.encode())
                 .putExtra(LaunchContract.GRAPHICS_FILTER_ENABLED, true)

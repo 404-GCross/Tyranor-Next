@@ -9,6 +9,9 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.Choreographer;
+import com.core.gl.FilterDisplay;
+import com.core.gl.GraphicsFilterChain;
+import com.core.games.FramebufferGraphicsProxy;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -67,6 +70,8 @@ public final class SenaActivity extends AppCompatActivity implements Choreograph
     private float pendingMs;
     private long lastBackMs;
     private long lastFrameGeneration;
+    private FilterDisplay filterDisplay;
+    private FramebufferGraphicsProxy graphics;
     private long frameWatchStartedNanos;
     private boolean frameWarningLogged;
     private int touchPointerId = NO_TOUCH;
@@ -143,6 +148,7 @@ public final class SenaActivity extends AppCompatActivity implements Choreograph
             return;
         }
         EngineSessionRegistry.record(this, EngineSessionRegistry.HOST_SENA, gameRoot);
+        setupFilter(args.getIntegerScale());
         messageBox = new SenaMessageBox(this, handle);
         NativeSena.nativeSetMessageboxCallback(handle, messageBox);
         input = new SenaInputSink(this);
@@ -152,6 +158,38 @@ public final class SenaActivity extends AppCompatActivity implements Choreograph
         Log.i(TAG, "create ok nls=" + nls + " lang=" + lang
                 + " size=" + width + "x" + height);
         resumeEngine();
+    }
+
+    private void setupFilter(boolean integerScale) {
+        GraphicsFilterChain chain = FilterDisplay.requested(this);
+        if (chain == null) return;
+        try {
+            graphics = new FramebufferGraphicsProxy(this, chain, FilterDisplay.analyzer(this),
+                    new FramebufferGraphicsProxy.Listener() {
+                        @Override public void onOutputReady(FramebufferGraphicsProxy source) {
+                            if (source == graphics) lastFrameGeneration = 0;
+                        }
+                        @Override public void onFirstFrame(FramebufferGraphicsProxy source) {}
+                        @Override public void onFailure(FramebufferGraphicsProxy source, RuntimeException cause) {
+                            if (source == graphics) filterDisplay.fail(cause);
+                        }
+                    }, true, integerScale);
+            filterDisplay = new FilterDisplay(this, gameContent, 1, graphics,
+                    this::onFirstGameFrameDrawn, this::restoreBitmap);
+            filterDisplay.setActive(resumed && hasWindowFocus());
+        } catch (RuntimeException | LinkageError | OutOfMemoryError failure) {
+            FilterDisplay.recordFallback(this, failure);
+            restoreBitmap();
+        }
+    }
+
+    private void restoreBitmap() {
+        if (filterDisplay != null) filterDisplay.close();
+        else if (graphics != null) graphics.release();
+        filterDisplay = null;
+        graphics = null;
+        lastFrameGeneration = 0;
+        if (!loadingOverlay.isLoading()) view.setFirstFrameDrawnListener(null);
     }
 
     private void installBackHandling() {
@@ -199,6 +237,7 @@ public final class SenaActivity extends AppCompatActivity implements Choreograph
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (filterDisplay != null) filterDisplay.setActive(resumed && hasFocus);
         if (hasFocus) immersive();
     }
 
@@ -258,6 +297,11 @@ public final class SenaActivity extends AppCompatActivity implements Choreograph
     }
 
     private void resumeEngine() {
+        if (graphics != null) {
+            graphics.resetFramePoolLatch();
+            lastFrameGeneration = 0;
+            filterDisplay.setActive(hasWindowFocus());
+        }
         messageBox.resume();
         if (remap != null) remap.onResume();
         boolean audio = NativeSena.nativeSetAudioPaused(handle, false);
@@ -273,6 +317,7 @@ public final class SenaActivity extends AppCompatActivity implements Choreograph
     @Override
     protected void onPause() {
         resumed = false;
+        if (filterDisplay != null) filterDisplay.setActive(false);
         running = false;
         lastBackMs = 0L;
         Choreographer.getInstance().removeFrameCallback(this);
@@ -301,6 +346,7 @@ public final class SenaActivity extends AppCompatActivity implements Choreograph
             view.removeCallbacks(onFirstGameFrameDrawn);
         }
         startupFailureListener = null;
+        if (filterDisplay != null) filterDisplay.close();
         if (loadingOverlay != null) loadingOverlay.dispose();
         if (messageBox != null) messageBox.destroy();
         if (handle != 0) {
@@ -356,7 +402,7 @@ public final class SenaActivity extends AppCompatActivity implements Choreograph
         long generation = NativeSena.nativeFrameGeneration(handle);
         if (generation != 0L && generation != lastFrameGeneration
                 && !(loadingOverlay.isLoading() && messageBox.isPending())
-                && view.copyAndDraw(handle)) {
+                && (graphics == null ? view.copyAndDraw(handle) : view.copyToFilter(handle, graphics))) {
             lastFrameGeneration = generation;
             frameWatchStartedNanos = frameTimeNanos;
             frameWarningLogged = false;

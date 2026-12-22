@@ -88,6 +88,10 @@ object EngineSettingsResolver {
                 EngineSettingsStore.getGraphicsSettings(app, GraphicsFamily.ONS),
                 GraphicsSettingsCodec.readOverride(override, GraphicsFamily.ONS),
             ),
+            softpalGraphics = GraphicsSettingsCodec.resolve(
+                EngineSettingsStore.getGraphicsSettings(app, GraphicsFamily.SOFTPAL),
+                GraphicsSettingsCodec.readOverride(override, GraphicsFamily.SOFTPAL),
+            ),
             krEngineVersion = EffectiveEngineSettings.resolveKrVersion(
                 str(PerGameSettingsStore.F_ENGINE_VERSION),
                 EngineSettingsStore.getKrEngineVersion(app),
@@ -458,6 +462,7 @@ data class ResolvedEngineSettings(
     val siglusGraphics: GraphicsSettings = GraphicsSettings.defaults(GraphicsFamily.SIGLUS),
     /** ONScripter 共用滤镜链生效值（经 vendored SDL2 胶水代理消费）。 */
     val onsGraphics: GraphicsSettings = GraphicsSettings.defaults(GraphicsFamily.ONS),
+    val softpalGraphics: GraphicsSettings = GraphicsSettings.defaults(GraphicsFamily.SOFTPAL),
     val krEngineVersion: String,
     val krKernel: String,
     val krScopedSaveDir: Boolean,
