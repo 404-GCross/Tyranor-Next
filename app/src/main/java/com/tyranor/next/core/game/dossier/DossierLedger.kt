@@ -175,7 +175,7 @@ internal object DossierLedger {
 
 /**
  * 旧版本升级前就已移出库的游戏：时长、设置和书笺仍按旧路径留在应用里。
- * 为这些没有档案的键补建离线档案，标题取文件夹名，引擎未知。
+ * 为这些没有档案的键补建离线档案，标题取文件夹名，引擎未知。待办还要搬走的键已有归属，不算无主。
  */
 internal fun orphanDossiers(
     keys: Collection<String>,
@@ -184,7 +184,9 @@ internal fun orphanDossiers(
     titleOf: (String) -> String,
     newId: () -> String = DossierLedger::newId,
 ): List<GameDossierEntity> {
-    val known = existing.flatMapTo(HashSet()) { listOfNotNull(it.dataKey, it.boundUri) }
+    val known = existing.flatMapTo(HashSet()) { row ->
+        listOfNotNull(row.dataKey, row.boundUri) + DossierMove.decode(row.pendingMoves).map { it.from }
+    }
     return keys.distinct().filter { it.isNotBlank() && it !in known && !it.startsWith("dossier:") }.map { uri ->
         GameDossierEntity.create(
             id = newId(),

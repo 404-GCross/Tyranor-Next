@@ -4,6 +4,8 @@ import android.content.Context
 import android.util.Log
 import androidx.room.withTransaction
 import com.tyranor.next.core.cover.persistentCoverDir
+import com.tyranor.next.core.diagnostics.AppDiagnosticOperation
+import com.tyranor.next.core.diagnostics.AppDiagnostics
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.game.guide.LocalGuideStore
 import com.tyranor.next.core.game.model.ScanGame
@@ -114,7 +116,7 @@ internal class DossierSaves(context: Context) {
 
     /** 引擎没有应用保管的存档时返回 null，这一步无事可做；外部存储暂时不可用则抛出，留待重试。 */
     private fun managedDirectory(game: ScanGame): File? = directory(game) ?: run {
-        if (app.getExternalFilesDir(null) == null) throw IOException("External app storage is unavailable")
+        if (GameSaveManager.keepsSavesInExternalFiles(game.engine) && app.getExternalFilesDir(null) == null) throw IOException("External app storage is unavailable")
         null
     }
 
@@ -161,6 +163,7 @@ internal class DossierTransfers(context: Context) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
+                AppDiagnostics.record(AppDiagnosticOperation.GAME_LIBRARY, "DOSSIER_MOVE_${move.store}", error = failure)
                 Log.w(TAG, "Dossier transfer failed: ${move.store}", failure)
                 blocked += move.store
                 continue

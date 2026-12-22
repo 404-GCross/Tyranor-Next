@@ -165,4 +165,16 @@ class DossierLedgerTest {
         assertFalse(DossierMove.touches(other, listOf(waiting)))
         assertFalse(DossierMove.touches(replaced, emptyList()))
     }
+
+    @Test
+    fun keysWaitingToBeMovedAreNotOrphans() {
+        val row = register(game("/games/a")).single().let {
+            it.copy(
+                boundUri = null, dataKey = dossierDataKey(it.dossierId),
+                pendingMoves = DossierMove.encode(DossierMove.all("/games/a", dossierDataKey(it.dossierId), it.toModel())),
+            )
+        }
+        assertTrue(orphanDossiers(listOf("/games/a"), listOf(row), 30L, { it }, ::ids).isEmpty())
+        assertEquals(1, orphanDossiers(listOf("/games/a"), listOf(row.copy(pendingMoves = null)), 30L, { it }, ::ids).size)
+    }
 }

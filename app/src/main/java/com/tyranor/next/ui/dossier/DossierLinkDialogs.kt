@@ -1,6 +1,5 @@
 package com.tyranor.next.ui.dossier
 
-import android.util.Log
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -75,8 +74,7 @@ private fun DossierPickDialog(game: ScanGame, onDismiss: () -> Unit, onPick: (St
             candidates = GameDossiers.candidates(context, game.uri)
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (failure: Exception) {
-            Log.w("GameDossiers", "Could not load dossier candidates", failure)
+        } catch (_: Exception) {
             failed = true
         }
     }

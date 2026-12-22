@@ -1404,6 +1404,10 @@ class GameSaveManager(private val context: Context) {
             EngineType.TYRANO, EngineType.RPG_MV, EngineType.RPG_MZ,
         )
 
+        /** 独立存档放在外部应用目录的引擎；外部存储不可用时暂时定位不到，不等于没有存档。 */
+        internal fun keepsSavesInExternalFiles(engine: EngineType): Boolean =
+            engine in SCOPED_SAVE_ENGINES && engine != EngineType.KIRIKIRI
+
         internal fun isMajiroTemporary(engine: EngineType, lower: String): Boolean =
             engine == EngineType.MAJIRO && lower.startsWith('.') && lower.endsWith(".tmp")
 

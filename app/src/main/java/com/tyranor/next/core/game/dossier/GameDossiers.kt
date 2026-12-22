@@ -29,7 +29,6 @@ import com.tyranor.next.core.game.storage.GameLibraryRepository
 import com.tyranor.next.core.game.storage.dossierDataKey
 import com.tyranor.next.core.settings.PerGameSettingsStore
 import java.io.File
-import java.io.IOException
 import java.time.ZoneId
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -169,9 +168,18 @@ object GameDossiers {
     }
 
     /** 可关联到 [gameUri] 的档案：离线档案，以及目录已经不在的条目所用的档案。相似的排在前面，但不自动关联。 */
-    suspend fun candidates(context: Context, gameUri: String): List<GameDossierCandidate> = withContext(Dispatchers.IO) {
+    suspend fun candidates(context: Context, gameUri: String): List<GameDossierCandidate> = try {
+        findCandidates(context, gameUri)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        AppDiagnostics.record(AppDiagnosticOperation.GAME_LIBRARY, "DOSSIER_CANDIDATES", error = failure)
+        throw failure
+    }
+
+    private suspend fun findCandidates(context: Context, gameUri: String) = withContext(Dispatchers.IO) {
         val game = GameLibraryFacade.loadGames(context).firstOrNull { it.uri == gameUri }
-            ?: return@withContext emptyList()
+            ?: return@withContext emptyList<GameDossierCandidate>()
         val data = DossierData(context)
         list(context).mapNotNull { dossier ->
             val missing = dossier.linked && dossier.game.uri != gameUri && data.isPathMissing(dossier.game)
@@ -239,7 +247,8 @@ object GameDossiers {
             comparison.sameSaveDirectory,
         )
         val now = System.currentTimeMillis()
-        commit(context, listOf(dossier, replaced), game, linked, now) {
+        // 与生成计划时读到的资料比较：中途更新过的话，冲突判断已经过时。
+        commit(context, listOf(dossier, replaced), confirmed.game, linked, now) {
             listOf(
                 // 先让出数据键，再由新关联的档案占用。
                 replaced.withSnapshot(plan.replacedProfile(dossier, game), now).copy(
@@ -463,8 +472,8 @@ object GameDossiers {
         PerGameSettingsStore.clear(context, key)
         GameNotesStore.delete(context, key)
         GameLibraryFacade.cleanupDossierBook(context, row.dossierId, row.toModel(uri = key))
-        // 上面的清理尽力而为、不报告失败；攻略还在就保留档案，让用户可以重试。
-        if (LocalGuideStore.current(context, key) != null) throw IOException("Dossier guide could not be deleted")
+        // 上面的清理尽力而为、不报告失败；攻略删不掉时这里抛出，保留档案让用户可以重试。
+        LocalGuideStore.removeAndWait(context, key, report = { Log.w(TAG, "Could not clean up guide body", it) })
         GameLibraryRepository.writeAwaited(context) { app, control ->
             control.beginCommit()
             dao(app).deleteDetached(row.dossierId)

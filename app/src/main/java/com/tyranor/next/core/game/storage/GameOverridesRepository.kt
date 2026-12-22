@@ -256,7 +256,14 @@ object GameOverridesRepository {
             ensureSynced(app)
             control.beginCommit()
             val prefs = app.getSharedPreferences(EnginePrefs.GAME_OVERRIDES_PREFS, Context.MODE_PRIVATE)
+            // 镜像换键时的缓存归属；此后又有新的保存或清除时，收尾不得盖掉它们。
+            var fromOwner: Any? = null
+            var toOwner: Any? = null
             val record = synchronized(runtimeModuleSettingsMirrorLock) {
+                synchronized(cacheLock) {
+                    fromOwner = pendingRecords[from] ?: pendingClears[from]
+                    toOwner = pendingRecords[to] ?: pendingClears[to]
+                }
                 val source = prefs.all[from] as? String ?: return@synchronized null
                 val target = prefs.all[to] as? String
                 // 损坏的记录各处都读不出设置，按没有处理：源原样搬走，不让整份档案卡住。
@@ -283,12 +290,14 @@ object GameOverridesRepository {
             }
             synchronized(cacheLock) {
                 cacheGeneration++
-                if (row != null) {
+                if (row != null && (pendingRecords[to] ?: pendingClears[to]) === toOwner) {
                     pendingRecords.remove(to)
                     rowCache[to] = row
                 }
-                pendingRecords.remove(from)
-                rowCache[from] = null
+                if ((pendingRecords[from] ?: pendingClears[from]) === fromOwner) {
+                    pendingRecords.remove(from)
+                    rowCache[from] = null
+                }
             }
         }
     }
