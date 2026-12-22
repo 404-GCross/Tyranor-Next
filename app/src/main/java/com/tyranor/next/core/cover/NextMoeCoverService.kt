@@ -5,6 +5,8 @@ import androidx.annotation.VisibleForTesting
 import com.tyranor.next.BuildConfig
 import com.tyranor.next.core.auth.NextMoeAuthService
 import com.tyranor.next.core.auth.NextMoeAuthStore
+import com.tyranor.next.core.game.model.GameTitleLanguage
+import com.tyranor.next.core.game.model.NextMoeTitles
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.net.HttpJsonResult
 import com.tyranor.next.core.net.RequestThrottle
@@ -45,7 +47,7 @@ internal object NextMoeCoverService {
         game.nextmoeId?.trim()?.takeIf { it.isNotBlank() }?.let { workId ->
             addAll(requestWorks(ids = workId, query = null, refs = null, limit = 1, context = context))
         }
-        if (isEmpty()) addAll(searchCandidates(game.title, game.vndbId, 3, context))
+        if (isEmpty()) addAll(searchCandidates(game.title, game.vndbId, 3, context, automatic = true))
     }
 
     fun fetchBestCover(context: Context, game: ScanGame, candidates: List<CoverSearchCandidate> = batchCandidates(context, game)): ScanGame? {
@@ -78,6 +80,7 @@ internal object NextMoeCoverService {
         vndbId: String?,
         limit: Int,
         context: Context? = null,
+        automatic: Boolean = false,
     ): List<CoverSearchCandidate> {
         val query = cleanTitle(keyword)
         if (vndbId.isNullOrBlank() && query.isBlank()) return emptyList()
@@ -89,9 +92,11 @@ internal object NextMoeCoverService {
         // 关键词模糊匹配命中哪部作品并未被验证，故不回填 VNDB 元数据（避免把异作的 vndbId 落库）；
         // 候选自身的 nextmoeId 与标题仍保留，供用户手工绑定或缺失时补全。
         return requestWorks(ids = null, query = query, refs = null, limit = limit, context = context)
-            .map { item ->
-                val conflict = !vndbId.isNullOrBlank() && item.vndbId != null && item.vndbId != vndbId
-                item.copy(vndbId = null, names = if (conflict) emptyMap() else item.names)
+            .mapNotNull { item ->
+                // 自动命中明确冲突时不回填该作品，否则下次按 ID 反查就会绕过冲突检查。
+                // 手选时保留该作品本身的译名，不改变旧 VNDB 绑定。
+                val conflict = automatic && !vndbId.isNullOrBlank() && item.vndbId != null && item.vndbId != vndbId
+                if (conflict) null else item.copy(vndbId = null)
             }
     }
 
@@ -167,7 +172,10 @@ internal object NextMoeCoverService {
     internal fun parseWork(o: JSONObject): CoverSearchCandidate {
         val id = o.optNonBlankString("id").orEmpty()
         val original = firstNonEmpty(o.optNonBlankString("display_name"), o.optNonBlankString("latin"))
-        val localTitle = localizedTitle(o)
+        val names = LocalizedTitleResolver.nextMoe(o)
+        val localTitle = listOf(GameTitleLanguage.SIMPLIFIED, GameTitleLanguage.TRADITIONAL).firstNotNullOfOrNull { lang ->
+            names[lang]?.let { NextMoeTitles.options(lang, it, names.values).firstOrNull() }
+        }
         val title = firstNonEmpty(localTitle, original)
         val cover = o.optJSONObject("cover")
         val coverUrl = cover?.optNonBlankString("url").orEmpty()
@@ -189,7 +197,7 @@ internal object NextMoeCoverService {
             vndbId = vndbId,
             nextmoeId = resolvedNextMoeId,
             metadataTitle = title.takeIf { it.isNotBlank() && (resolvedNextMoeId != null || vndbId != null) },
-            names = LocalizedTitleResolver.nextMoe(o),
+            names = names,
         )
     }
 
@@ -205,17 +213,6 @@ internal object NextMoeCoverService {
             pinned = o.optBoolean("portrait_pinned", false),
             votes = o.optInt("vote_count", 0),
         )
-    }
-
-    /** 取 `localized` 里的中文标题（机器翻译不采信），无则返回空串。 */
-    private fun localizedTitle(o: JSONObject): String {
-        val localized = o.optJSONObject("localized") ?: return ""
-        return listOf("zh-Hans", "zh-Hant").asSequence()
-            .mapNotNull { localized.optJSONObject(it) }
-            .filter { !it.optBoolean("is_machine", false) }
-            .mapNotNull { it.optNonBlankString("value") }
-            .firstOrNull()
-            .orEmpty()
     }
 
     /** 作品 refs 里的 VNDB 作品 id（形如 `v19073`）；`r…` 是发售版引用，忽略。 */

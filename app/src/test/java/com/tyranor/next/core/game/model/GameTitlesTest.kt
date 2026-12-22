@@ -97,4 +97,23 @@ class GameTitlesTest {
         assertEquals(TRADITIONAL, GameTitleLanguage.forLocale(Locale.forLanguageTag("zh-HK")))
         assertEquals(SIMPLIFIED, GameTitleLanguage.forLocale(Locale.forLanguageTag("zh-Hans-TW")))
     }
+
+    @Test fun oldNextMoeCompoundsAndNewPreferredAliasesSurviveRoomAndRollbackMirror() {
+        val game = old.copy(titles = GameTitles(localized = mapOf(
+            SIMPLIFIED to GameLocalizedTitle("CLANNAD | 克兰纳德", source = "nextmoe"),
+            TRADITIONAL to GameLocalizedTitle("甲 / 乙", manual = "手动 | 不拆分", source = "nextmoe"),
+        )))
+        fun fromRoom(g: ScanGame) = GameWithTitles(GameEntity.from(g, 1, 2), g.titles.rows(g.uri)).toModel()
+        fun fromMirror(g: ScanGame) = GameRecordCodec.parse(GameRecordCodec.serialize(listOf(g))).single()
+        val restored = fromRoom(game)
+        assertEquals(restored, fromMirror(game))
+        assertEquals("克兰纳德", restored.displayTitle(SIMPLIFIED))
+        assertEquals("手动 | 不拆分", restored.displayTitle(TRADITIONAL))
+        val selected = restored.copy(titles = restored.titles.withScraped(mapOf(
+            SIMPLIFIED to GameLocalizedTitle("CLANNAD", source = "nextmoe", alternatives = listOf("克兰纳德")),
+        )))
+        assertEquals(selected, fromRoom(selected))
+        assertEquals(selected, fromMirror(selected))
+        assertTrue(GameEntity.from(selected, 1, 2).titleAliasKeys!!.contains("克兰纳德"))
+    }
 }

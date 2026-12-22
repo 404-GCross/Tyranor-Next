@@ -252,6 +252,21 @@ object CoverScraperService {
     fun supportsCoverDrillDown(source: String): Boolean =
         source == AppSettingsStore.COVER_SOURCE_NEXTMOE
 
+    /** 手选封面时直接复用该作品的名称，只有同种语言有多个可用译名才需要确认。 */
+    internal fun titleChoices(
+        context: Context,
+        game: ScanGame,
+        candidate: CoverSearchCandidate,
+    ): Map<GameTitleLanguage, List<String>> {
+        if (candidate.source != AppSettingsStore.COVER_SOURCE_NEXTMOE || !titlesEnabled(context, candidate.source)) {
+            return emptyMap()
+        }
+        return TitleCollection(game, refresh = !AppSettingsStore.onlyMissingTitles(context)).nextMoeChoices(candidate)
+    }
+
+    private fun titlesEnabled(context: Context, source: String) =
+        AppSettingsStore.scrapeTitles(context) && AppSettingsStore.isCoverScraperSourceEnabled(context, source)
+
     /**
      * 手动绑定封面候选：下载新图后经 [GameLibraryFacade.updateGameCoverMetadata] 单行原子落库，
      * 旧封面文件只在落库成功后回收——「下载 → 落库 → 删旧图」收敛在同一同步段内，UI 协程
@@ -259,10 +274,15 @@ object CoverScraperService {
      * 新封面孤儿」的半持久化状态。返回落库后的行；游戏不在库（已删除/测试桩）时退回纯
      * 内存合并结果（既有返回语义）。
      */
-    fun bindCoverCandidate(context: Context, game: ScanGame, candidate: CoverSearchCandidate): ScanGame? {
+    fun bindCoverCandidate(
+        context: Context,
+        game: ScanGame,
+        candidate: CoverSearchCandidate,
+        chosenTitles: TitleNames = emptyMap(),
+    ): ScanGame? {
         val prefix = "${candidate.source}_${stableKey(game.uri)}"
         val downloadUrl = candidate.downloadUrl?.takeIf { it.isNotBlank() } ?: candidate.coverUrl
-        val wasInLibrary = GameLibraryFacade.loadGames(context).any { it.uri == game.uri }
+        val existing = GameLibraryFacade.loadGames(context).firstOrNull { it.uri == game.uri }
         val cover = if (candidate.source == AppSettingsStore.COVER_SOURCE_STEAM) {
             val appId = candidate.id.toIntOrNull()
             CoverImageCache.download(context, downloadUrl, prefix, source = candidate.source)
@@ -275,14 +295,28 @@ object CoverScraperService {
                 source = candidate.source,
             )
         } ?: return null
+        // 只查询玩家选中的作品。补查发生在库锁外，失败不能阻止已经下载好的封面落库。
+        val refresh = !AppSettingsStore.onlyMissingTitles(context)
+        val names = selectedTitles(context, existing ?: game, candidate, refresh)
+        fun bind(current: ScanGame): ScanGame {
+            val bound = current.mergeCoverBind(candidate).copy(coverUri = cover, coverSource = candidate.source)
+            if (names.isEmpty()) return bound
+            val collection = TitleCollection(current, refresh)
+            // 下载期间可能改名；仅接受仍属于所选作品、仍可写入的选项。
+            val options = if (chosenTitles.isEmpty()) emptyMap() else collection.nextMoeChoices(candidate)
+            val valid = chosenTitles.filter { (lang, value) ->
+                value in options[lang].orEmpty() && current.titles.localized[lang] == game.titles.localized[lang]
+            }
+            collection.add(candidate.source, names, valid)
+            val metadata = valid[GameTitleLanguage.SIMPLIFIED]
+                ?: valid[GameTitleLanguage.TRADITIONAL]?.takeIf { GameTitleLanguage.SIMPLIFIED !in names }
+                ?: bound.metadataTitle
+            return bound.copy(titles = collection.result(preferLegacyAlias = valid.isEmpty()), metadataTitle = metadata)
+        }
         var replacedCoverUri: String? = game.coverUri
-        val includeNames = AppSettingsStore.scrapeTitles(context) && AppSettingsStore.isCoverScraperSourceEnabled(context, candidate.source)
         val persisted = GameLibraryFacade.updateGameCoverMetadata(context, game.uri) { current ->
             replacedCoverUri = current.coverUri
-            val titles = if (includeNames) TitleCollection(current, refresh = !AppSettingsStore.onlyMissingTitles(context)).apply {
-                add(candidate.source, candidate.names)
-            }.result() else current.titles
-            current.mergeCoverBind(candidate).copy(coverUri = cover, coverSource = candidate.source, titles = titles)
+            bind(current)
         }
         if (persisted != null) {
             // 通知游戏库变更：即使用户旋转屏幕取消了 UI 协程，MainLibraryViewModel 也会从 Room 同步最新封面字段
@@ -293,20 +327,45 @@ object CoverScraperService {
         val currentGames = GameLibraryFacade.loadGames(context)
         val current = currentGames.firstOrNull { it.uri == game.uri }
         if (current == null) {
-            if (wasInLibrary) {
+            if (existing != null) {
                 // 下载期间游戏已被并发删除：回收本次新建封面，避免遗留磁盘孤儿
                 if (currentGames.none { it.coverUri == cover }) {
                     CoverImageCache.deleteCachedCover(context, cover)
                 }
                 return null
             }
-            val merged = game.mergeCoverBind(candidate).copy(coverUri = cover, coverSource = candidate.source)
+            val merged = bind(game)
             CoverImageCache.deleteCachedCover(context, game.coverUri, exceptUri = cover)
             return merged
         }
         // 幂等：并发写已把行更新为同一目标态（重复绑定同一候选）；照常回收被替换的旧图
         CoverImageCache.deleteCachedCover(context, replacedCoverUri, exceptUri = current.coverUri)
         return current
+    }
+
+    private fun selectedTitles(
+        context: Context,
+        game: ScanGame,
+        candidate: CoverSearchCandidate,
+        refresh: Boolean,
+    ): TitleNames {
+        if (!titlesEnabled(context, candidate.source)) return emptyMap()
+        if (candidate.names.isNotEmpty()) return candidate.names
+        // Hikarinagi 搜索结果只有展示标题，Steam 商店名称也可能回退为其他语言。
+        val needed = GameTitleLanguage.translations.filter { refresh || game.titles.localized[it]?.value == null }
+        if (needed.isEmpty()) return emptyMap()
+        return runCatchingCancellable {
+            when (candidate.source) {
+                AppSettingsStore.COVER_SOURCE_HIKARINAGI -> {
+                    val token = HikarinagiAuthService.getValidAccessToken(context) ?: return@runCatchingCancellable emptyMap()
+                    HikarinagiCoverSource.workDetail(token, candidate.id)?.let(LocalizedTitleResolver::hikari).orEmpty()
+                }
+                AppSettingsStore.COVER_SOURCE_STEAM -> SteamCoverSource.selectedTitles(
+                    candidate, game.titles.language ?: AppSettingsStore.effectiveTitleLanguage(context), needed,
+                )
+                else -> emptyMap()
+            }
+        }.getOrDefault(emptyMap())
     }
 
     /**
@@ -405,6 +464,12 @@ private object HikarinagiCoverSource {
     private const val SEARCH_URL = "https://api.hikarinagi.org/v3/search"
     private const val IMAGE_BASE_URL = "https://imagesp.yurari.moe/"
 
+    fun workDetail(token: String, id: String): JSONObject? {
+        if (id.isEmpty() || !id.all(Char::isDigit)) return null
+        return httpJson("https://api.hikarinagi.org/v3/galgames/$id", headers = mapOf("Authorization" to "Bearer $token"))
+            ?.optJSONObject("data")?.takeIf { it.optNonBlankString("id") == id }
+    }
+
     fun fetchBestCover(context: Context, game: ScanGame, download: Boolean, names: TitleCollection?): ScanGame? {
         val token = HikarinagiAuthService.getValidAccessToken(context) ?: return null
         val query = cleanTitle(game.title)
@@ -414,18 +479,13 @@ private object HikarinagiCoverSource {
         } else emptyList()
         val id = bound ?: hits.singleOrNull { it.title.equals(query, ignoreCase = true) }?.id
             ?: hits.singleOrNull()?.id
-        if (names != null) {
-            if (id != null && id.all(Char::isDigit)) {
-                val detail = runCatchingCancellable {
-                    httpJson("https://api.hikarinagi.org/v3/galgames/$id", headers = mapOf("Authorization" to "Bearer $token"))
-                        ?.optJSONObject("data")
-                }.getOrNull()
-                if (detail != null && detail.optNonBlankString("id") == id) {
-                    val values = LocalizedTitleResolver.hikari(detail)
-                    if (id == bound || values.values.any { it.equals(query, true) } ||
-                        detail.optNonBlankString("origin_title").equals(query, true)
-                    ) names.add(AppSettingsStore.COVER_SOURCE_HIKARINAGI, values)
-                }
+        if (names != null && id != null) {
+            val detail = runCatchingCancellable { workDetail(token, id) }.getOrNull()
+            if (detail != null) {
+                val values = LocalizedTitleResolver.hikari(detail)
+                if (id == bound || values.values.any { it.equals(query, true) } ||
+                    detail.optNonBlankString("origin_title").equals(query, true)
+                ) names.add(AppSettingsStore.COVER_SOURCE_HIKARINAGI, values)
             }
         }
         if (!download) return null
@@ -543,6 +603,34 @@ private object SteamCoverSource {
     private const val SEARCH_URL = "https://store.steampowered.com/api/storesearch/"
     private const val DETAILS_URL = "https://store.steampowered.com/api/appdetails"
 
+    private fun storeLanguage(target: GameTitleLanguage?) = when (target) {
+        GameTitleLanguage.ENGLISH -> "english"
+        GameTitleLanguage.SIMPLIFIED -> "schinese"
+        GameTitleLanguage.TRADITIONAL -> "tchinese"
+        else -> null
+    }
+
+    private fun details(appId: Int, language: String): JSONObject? =
+        httpJson("$DETAILS_URL?appids=$appId&l=$language&cc=CN")?.optJSONObject(appId.toString())?.optJSONObject("data")
+
+    /** 手选候选来自简中商店；按同一 appId 补日文原文作对照，避免把商店回退的英文存成中文。 */
+    fun selectedTitles(candidate: CoverSearchCandidate, target: GameTitleLanguage?, needed: List<GameTitleLanguage>): TitleNames {
+        val appId = candidate.id.toIntOrNull()?.takeIf { it > 0 } ?: return emptyMap()
+        if (needed.none { it == GameTitleLanguage.JAPANESE || it == GameTitleLanguage.SIMPLIFIED || it == target && storeLanguage(it) != null }) {
+            return emptyMap()
+        }
+        val original = details(appId, "japanese")?.optNonBlankString("name") ?: return emptyMap()
+        return buildMap {
+            putAll(LocalizedTitleResolver.steam(original, GameTitleLanguage.JAPANESE, null))
+            putAll(LocalizedTitleResolver.steam(candidate.title, GameTitleLanguage.SIMPLIFIED, original))
+            val language = storeLanguage(target)
+            if (target != null && target in needed && language != null && language != "schinese") {
+                val name = runCatchingCancellable { details(appId, language)?.optNonBlankString("name") }.getOrNull()
+                if (name != null) putAll(LocalizedTitleResolver.steam(name, target, original))
+            }
+        }
+    }
+
     fun fetchBestCover(
         context: Context, game: ScanGame, download: Boolean, names: TitleCollection?, target: GameTitleLanguage?,
     ): ScanGame? {
@@ -555,17 +643,11 @@ private object SteamCoverSource {
         if (names != null && match != null) {
             val source = AppSettingsStore.COVER_SOURCE_STEAM
             names.add(source, LocalizedTitleResolver.steam(match.title, GameTitleLanguage.JAPANESE, null))
-            val language = when (target) {
-                GameTitleLanguage.ENGLISH -> "english"
-                GameTitleLanguage.SIMPLIFIED -> "schinese"
-                GameTitleLanguage.TRADITIONAL -> "tchinese"
-                else -> null
-            }
+            val language = storeLanguage(target)
             if (target != null && language != null && names.needs(target)) {
                 requestedDetails = language == "schinese"
                 val data = runCatchingCancellable {
-                    httpJson("$DETAILS_URL?appids=${match.id}&l=$language&cc=CN")?.optJSONObject(match.id)
-                        ?.optJSONObject("data")
+                    details(match.id.toInt(), language)
                 }.getOrNull()
                 if (requestedDetails) details = data
                 val text = data?.optNonBlankString("name")
@@ -609,8 +691,7 @@ private object SteamCoverSource {
     }
 
     fun downloadSteamHeader(context: Context, game: ScanGame, appId: Int): String? {
-        val details = httpJson("$DETAILS_URL?appids=$appId&l=schinese&cc=CN") ?: return null
-        return downloadHeader(context, game, details.optJSONObject(appId.toString())?.optJSONObject("data"))
+        return downloadHeader(context, game, details(appId, "schinese"))
     }
 
     private fun downloadHeader(context: Context, game: ScanGame, data: JSONObject?): String? {

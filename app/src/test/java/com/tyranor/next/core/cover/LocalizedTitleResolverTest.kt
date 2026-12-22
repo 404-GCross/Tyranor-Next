@@ -122,18 +122,81 @@ class LocalizedTitleResolverTest {
         val ctx = context(nm)
         NextMoeCoverService.testHttpRoundTrip = { url, _ ->
             val hits = JSONArray()
-            if (url.contains("q=")) hits.put(work().put("refs", JSONArray().put(
-                JSONObject().put("source", "vndb").put("external_id", "v99"),
-            )))
+            if (url.contains("q=") || url.contains("ids=")) hits.put(work()
+                .put("cover", JSONObject().put("url", "https://example.org/wrong.jpg"))
+                .put("refs", JSONArray().put(JSONObject().put("source", "vndb").put("external_id", "v99"))))
             HttpJsonResult(200, JSONObject().put("items", hits))
         }
+        CoverImageCache.testDownloadResult = { "file:///wrong.jpg" }
         val bound = game.copy(vndbId = "v17")
-        val result = CoverScraperService.scrapeLibraryCovers(ctx, listOf(bound), ScrapeMode.MISSING_TITLES)
+        val batch = CoverScraperService.scrapeLibraryCovers(ctx, listOf(bound))
+        assertEquals(listOf(bound), batch.games)
+        val result = CoverScraperService.scrapeLibraryCovers(ctx, batch.games, ScrapeMode.MISSING_TITLES)
         assertEquals(listOf(bound), result.games)
         val a = NextMoeCoverService.parseWork(work())
         val b = a.copy(id = "54", nextmoeId = "54")
         assertNull(LocalizedTitleResolver.match(game, listOf(a, b)))
         assertEquals(b, LocalizedTitleResolver.match(game.copy(nextmoeId = "54"), listOf(a, b)))
+    }
+
+    @Test fun nextMoeBatchMatchesAnAliasAndChoosesOneTitlePerLanguage() = runBlocking {
+        val ctx = context(nm)
+        val response = JSONObject("""{"items":[{"id":"86","display_name":"クラナド","olang":"ja",
+            "cover":{"url":"https://example.org/86.jpg"},"localized":{
+            "zh-Hans":{"value":"CLANNAD | 克兰纳德 | 团子大家族"},
+            "zh-Hant":{"value":"克蘭納德 / 糰子大家族"},"en":{"value":"CLANNAD"}}}]}""")
+        NextMoeCoverService.testHttpRoundTrip = { _, _ -> HttpJsonResult(200, response) }
+        CoverImageCache.testDownloadResult = { "file:///86.jpg" }
+        val batch = CoverScraperService.scrapeLibraryCovers(ctx, listOf(game.copy(title = "团子大家族")))
+        val result = batch.games.single()
+        assertEquals(1, batch.titleCount)
+        assertEquals("86", result.nextmoeId)
+        assertEquals("file:///86.jpg", result.coverUri)
+        assertEquals("克兰纳德", result.titles.localized[SIMPLIFIED]?.value)
+        assertEquals("克蘭納德", result.titles.localized[TRADITIONAL]?.value)
+        assertTrue(result.titles.aliases.containsAll(listOf("CLANNAD", "团子大家族", "糰子大家族")))
+        assertNull(result.titles.localized[SIMPLIFIED]?.manual)
+        assertEquals(result.titles, GameTitles.decode(result.titles.encode()))
+    }
+
+    @Test fun onlyNextMoeSplitsVariantsAndNormalTitlePunctuationStaysIntact() {
+        fun title(raw: String, source: String = nm, other: String = "其他名"): String? {
+            val names = TitleCollection(game, refresh = false)
+            names.add(source, mapOf(SIMPLIFIED to raw, TRADITIONAL to other))
+            return names.result().localized[SIMPLIFIED]?.scraped
+        }
+        assertEquals("时空轮回", title("时空轮回、時光的羈絆", other = "時光的羈絆"))
+        assertEquals("慟哭之后...", title("慟哭之后.../恸哭之后..."))
+        assertEquals("甲", title("甲｜乙"))
+        assertEquals("甲 | 乙", title("甲 | 乙", bgm))
+        for (name in listOf("Fate/stay night", "我喜欢的人的喜欢的人是、女装的我", "缘染此叶、化作恋红", "天籁人偶／冬空焰火／雪华纹样")) {
+            assertEquals(name, title(name))
+        }
+    }
+
+    @Test fun nextMoeCombinesOriginalAndLocalizedOptionsWithoutDuplicatesOrMachineTranslations() {
+        val ctx = context(nm)
+        for ((raw, expected) in listOf("甲 | 乙" to listOf("甲", "乙"), "乙" to listOf("甲", "乙"),
+            "乙 | 丙" to listOf("甲", "乙", "丙"))) {
+            val work = NextMoeCoverService.parseWork(JSONObject("""{"id":"11","olang":"zh-Hans","display_name":"甲",
+                "localized":{"zh-Hans":{"value":"$raw"},"zh-Hant":{"value":"丙 | 丁","is_machine":true}}}"""))
+            assertEquals(mapOf(SIMPLIFIED to expected), CoverScraperService.titleChoices(ctx, game, work))
+        }
+    }
+
+    @Test fun batchProtectsOnlyUniqueLegacyAliasesAndManualSelectionWins() {
+        val original = game.copy(titles = GameTitles(legacy = "团子大家族"))
+        val names = mapOf(SIMPLIFIED to "克兰纳德 | 团子大家族")
+        val collected = TitleCollection(original, refresh = false).apply { add(nm, names) }
+        val restored = collected.result().localized.getValue(SIMPLIFIED)
+        assertEquals("团子大家族", restored.value)
+        assertTrue(restored.migrated)
+        assertEquals(listOf("克兰纳德"), restored.alternatives)
+        val manual = collected.result(preferLegacyAlias = false).localized.getValue(SIMPLIFIED)
+        assertEquals("克兰纳德", manual.value)
+        assertFalse(manual.migrated)
+        collected.add(nm, mapOf(TRADITIONAL to "团子大家族"))
+        assertTrue(collected.result().localized.values.none { it.migrated })
     }
 
     @Test fun selectedTitleAndCoverSurviveAnUnsuccessfulRefresh() = runBlocking {

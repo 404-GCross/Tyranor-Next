@@ -1,5 +1,6 @@
 package com.tyranor.next.core.game.model
 
+import com.tyranor.next.core.settings.AppSettingsStore
 import java.util.Locale
 import org.json.JSONObject
 
@@ -28,8 +29,27 @@ data class GameLocalizedTitle(
     val manual: String? = null,
     val source: String? = null,
     val migrated: Boolean = false,
+    val alternatives: List<String> = emptyList(),
 ) {
     val value: String? get() = manual ?: scraped
+
+    // NextMoe's individual variants never contain line breaks. In v7 store one per line,
+    // selected first, so an explicit choice survives reload even when it isn't the default.
+    internal val storedScraped: String? get() = if (alternatives.isEmpty()) scraped
+        else (listOfNotNull(scraped) + alternatives).joinToString("\n")
+}
+
+/** Read v7 NextMoe values from both Room and the preferences mirror, including older installations. */
+internal fun Map<GameTitleLanguage, GameLocalizedTitle>.resolveTitleVariants(): Map<GameTitleLanguage, GameLocalizedTitle> {
+    if (values.none { it.source == AppSettingsStore.COVER_SOURCE_NEXTMOE }) return this
+    val siblings = values.filter { it.source == AppSettingsStore.COVER_SOURCE_NEXTMOE }.mapNotNull { it.scraped }
+    return mapValues { (lang, row) ->
+        val raw = row.scraped
+        if (row.source != AppSettingsStore.COVER_SOURCE_NEXTMOE || raw == null) return@mapValues row
+        val options = if ('\n' in raw) raw.lines().map(String::trim).filter(String::isNotBlank).distinct()
+            else NextMoeTitles.options(lang, raw, siblings)
+        row.copy(scraped = options.firstOrNull(), alternatives = options.drop(1))
+    }
 }
 
 /** Never replace ScanGame.title with a display string: it is also used for matching and launches. */
@@ -61,7 +81,10 @@ data class GameTitles(
     }
 
     /** A spelling shared by several languages (e.g. English and Latin) is not evidence for any one. */
-    fun withScraped(values: Map<GameTitleLanguage, GameLocalizedTitle>): GameTitles {
+    fun withScraped(
+        values: Map<GameTitleLanguage, GameLocalizedTitle>,
+        preferLegacyAlias: Boolean = false,
+    ): GameTitles {
         if (values.isEmpty()) return this
         val merged = localized.toMutableMap()
         for ((key, incoming) in values) {
@@ -71,9 +94,18 @@ data class GameTitles(
             }
         }
         if (legacy != null && merged.values.none { it.migrated }) {
-            val match = merged.entries.singleOrNull { it.value.scraped == legacy }
+            // Check aliases for ambiguity, but never replace a different variant just picked by the player.
+            val match = merged.entries.singleOrNull { it.value.scraped == legacy || legacy in it.value.alternatives }
             if (match != null && match.value.manual == null) {
-                merged[match.key] = match.value.copy(manual = legacy, migrated = true)
+                val row = match.value
+                if (row.scraped == legacy) {
+                    merged[match.key] = row.copy(manual = legacy, migrated = true)
+                } else if (preferLegacyAlias && localized[match.key]?.value == null) {
+                    merged[match.key] = row.copy(
+                        manual = legacy, migrated = true, scraped = legacy,
+                        alternatives = listOfNotNull(row.scraped) + (row.alternatives - legacy),
+                    )
+                }
             }
         }
         return copy(localized = merged)
@@ -85,6 +117,7 @@ data class GameTitles(
         for (entry in localized.values) {
             entry.manual?.let(::add)
             entry.scraped?.let(::add)
+            addAll(entry.alternatives)
         }
     }
 
@@ -100,7 +133,7 @@ data class GameTitles(
         put("language", language?.code)
         put("legacy", legacy)
         for ((lang, entry) in localized) {
-            put(lang.code, JSONObject().put("auto", entry.scraped).put("manual", entry.manual)
+            put(lang.code, JSONObject().put("auto", entry.storedScraped).put("manual", entry.manual)
                 .put("source", entry.source).put("migrated", entry.migrated))
         }
     }.toString()
@@ -121,7 +154,7 @@ data class GameTitles(
                         val row = json.optJSONObject(lang.code) ?: continue
                         put(lang, GameLocalizedTitle(row.field("auto"), row.field("manual"), row.field("source"), row.optBoolean("migrated")))
                     }
-                },
+                }.resolveTitleVariants(),
             )
         }
     }

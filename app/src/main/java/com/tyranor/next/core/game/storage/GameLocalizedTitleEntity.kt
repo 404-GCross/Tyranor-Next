@@ -9,6 +9,7 @@ import com.tyranor.next.core.game.model.GameLocalizedTitle
 import com.tyranor.next.core.game.model.GameTitleLanguage
 import com.tyranor.next.core.game.model.GameTitles
 import com.tyranor.next.core.game.model.ScanGame
+import com.tyranor.next.core.game.model.resolveTitleVariants
 
 @Entity(
     tableName = "game_localized_titles",
@@ -28,7 +29,7 @@ internal data class GameLocalizedTitleEntity(
 )
 
 internal fun GameTitles.rows(uri: String) = localized.map { (lang, name) ->
-    GameLocalizedTitleEntity(uri, lang.code, name.scraped, name.manual, name.source, name.migrated)
+    GameLocalizedTitleEntity(uri, lang.code, name.storedScraped, name.manual, name.source, name.migrated)
 }
 
 /** Room batches child lookups for a whole library, recent list or shortcut selection. */
@@ -45,6 +46,6 @@ internal data class GameWithTitles(
                 put(lang, GameLocalizedTitle(row.scraped, row.manual, row.source, row.migrated))
             }
         }
-        return base.copy(titles = base.titles.copy(localized = localized))
+        return base.copy(titles = base.titles.copy(localized = localized.resolveTitleVariants()))
     }
 }

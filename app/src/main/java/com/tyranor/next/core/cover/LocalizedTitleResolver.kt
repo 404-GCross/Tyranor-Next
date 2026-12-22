@@ -2,6 +2,7 @@ package com.tyranor.next.core.cover
 
 import com.tyranor.next.core.game.model.GameLocalizedTitle
 import com.tyranor.next.core.game.model.GameTitleLanguage
+import com.tyranor.next.core.game.model.NextMoeTitles
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.net.optNonBlankString
 import com.tyranor.next.core.settings.AppSettingsStore
@@ -48,7 +49,16 @@ internal object LocalizedTitleResolver {
         }
         val source = language(work.optNonBlankString("olang"))
         val original = work.optNonBlankString("display_name")
-        if (source != null && original != null) put(source, original)
+        if (source != null && original != null) {
+            // display_name and localized may each contribute titles in the original language.
+            val localizedName = get(source)
+            val combined = if (localizedName == null || localizedName == original) original else {
+                val originals = NextMoeTitles.options(source, original, values)
+                val translated = NextMoeTitles.options(source, localizedName, values)
+                (originals + translated).distinct().joinToString(" | ")
+            }
+            if (combined.isNotBlank()) put(source, combined)
+        }
         if (source == GameTitleLanguage.JAPANESE || (source == null && kana.containsMatchIn(original.orEmpty()))) {
             work.optNonBlankString("latin")?.let { put(GameTitleLanguage.LATIN, it) }
         }
@@ -103,7 +113,10 @@ internal object LocalizedTitleResolver {
         val wanted = key(cleanTitle(game.title))
         if (wanted.isEmpty()) return null
         return candidates.singleOrNull { item ->
-            key(item.title) == wanted || item.names.values.any { key(it) == wanted } ||
+            key(item.title) == wanted || item.names.any { (lang, raw) ->
+                key(raw) == wanted || (source == AppSettingsStore.COVER_SOURCE_NEXTMOE &&
+                    NextMoeTitles.options(lang, raw, item.names.values).any { key(it) == wanted })
+            } ||
                 (source != AppSettingsStore.COVER_SOURCE_HIKARINAGI && key(item.subtitle) == wanted)
         }
     }
@@ -117,11 +130,36 @@ internal class TitleCollection(private val game: ScanGame, private val refresh: 
     fun needs(lang: GameTitleLanguage): Boolean = lang !in found &&
         (refresh || game.titles.localized[lang]?.value == null)
 
-    fun add(source: String, names: TitleNames) {
-        for ((lang, name) in names) {
-            if (needs(lang) && name.isNotBlank()) found[lang] = GameLocalizedTitle(scraped = name.trim(), source = source)
+    /** Only an explicit selection can switch between existing variants in missing-only mode. */
+    fun nextMoeChoices(candidate: CoverSearchCandidate): Map<GameTitleLanguage, List<String>> = buildMap {
+        if (candidate.source != AppSettingsStore.COVER_SOURCE_NEXTMOE) return@buildMap
+        for ((lang, raw) in candidate.names) {
+            val old = game.titles.localized[lang]
+            if (old?.manual != null) continue
+            val options = NextMoeTitles.options(lang, raw, candidate.names.values)
+            if (options.size < 2) continue
+            val sameWork = game.nextmoeId == null || game.nextmoeId == candidate.nextmoeId
+            val previous = old?.scraped?.takeIf { sameWork && old.source == candidate.source && it in options }
+            if (needs(lang) || previous != null) put(lang, NextMoeTitles.prioritize(options, previous))
         }
     }
 
-    fun result() = game.titles.withScraped(found)
+    fun add(source: String, names: TitleNames, choices: TitleNames = emptyMap()) {
+        for ((lang, name) in names) {
+            if (!needs(lang) && lang !in choices) continue
+            if (source == AppSettingsStore.COVER_SOURCE_NEXTMOE) {
+                val options = NextMoeTitles.options(lang, name, names.values)
+                val old = game.titles.localized[lang]
+                val previous = old?.scraped?.takeIf { old.source == source && old.alternatives.isNotEmpty() }
+                val ordered = NextMoeTitles.prioritize(options, choices[lang] ?: previous)
+                found[lang] = GameLocalizedTitle(
+                    scraped = ordered.firstOrNull() ?: continue, source = source, alternatives = ordered.drop(1),
+                )
+            } else if (name.isNotBlank()) {
+                found[lang] = GameLocalizedTitle(scraped = name.trim(), source = source)
+            }
+        }
+    }
+
+    fun result(preferLegacyAlias: Boolean = true) = game.titles.withScraped(found, preferLegacyAlias)
 }
