@@ -21,6 +21,7 @@ import com.tyranor.next.core.game.storage.GameLibraryFacade
 import com.tyranor.next.core.game.storage.GameLibraryRepository
 import com.tyranor.next.core.game.storage.GameOverridesRepository
 import java.io.File
+import java.io.IOException
 import java.net.URI
 import java.net.URISyntaxException
 import kotlinx.coroutines.CancellationException
@@ -40,7 +41,7 @@ internal class DossierSaves(context: Context) {
 
     private fun canonical(file: File): File = try {
         file.canonicalFile
-    } catch (_: java.io.IOException) {
+    } catch (_: IOException) {
         file.absoluteFile
     }
 
@@ -95,20 +96,26 @@ internal class DossierSaves(context: Context) {
             synchronized(RpgSaveSyncState.INTEROP_LOCK) {
                 val engine = EngineType.valueOf(move.engine)
                 if (parking) {
-                    val directory = directory(game(move.from, engine)) ?: return@synchronized
+                    val directory = managedDirectory(game(move.from, engine)) ?: return@synchronized
                     park(
                         move.to.removePrefix(DOSSIER_KEY_PREFIX), move.engine, directory,
                         GameSaveManager.transactionSiblings(directory), move.from, claimants,
                     )
                     forgetInterop(move.from)
                 } else {
-                    val directory = directory(game(move.to, engine)) ?: return@synchronized
+                    val directory = managedDirectory(game(move.to, engine)) ?: return@synchronized
                     if (vault.restore(move.from.removePrefix(DOSSIER_KEY_PREFIX), move.engine, directory)) {
                         forgetInterop(move.to)
                     }
                 }
             }
         }
+    }
+
+    /** 引擎没有应用保管的存档时返回 null，这一步无事可做；外部存储暂时不可用则抛出，留待重试。 */
+    private fun managedDirectory(game: ScanGame): File? = directory(game) ?: run {
+        if (app.getExternalFilesDir(null) == null) throw IOException("External app storage is unavailable")
+        null
     }
 
     /** 存档整体换过之后，互通清单不再描述当前目录；清掉它，下次按首次同步处理。 */
@@ -186,9 +193,11 @@ internal class DossierTransfers(context: Context) {
             DossierStore.SAVES -> saves.move(move)
             // 历史版本只进档案、不放回：云同步的状态按路径记录，混入另一路径的版本会影响新旧判断。
             DossierStore.SAVE_VERSIONS -> if (move.to.startsWith(DOSSIER_KEY_PREFIX)) {
-                saves.vault.parkVersions(
-                    move.to.removePrefix(DOSSIER_KEY_PREFIX), saves.versionsDirectory(move.from),
-                )
+                SaveSyncLocks.versions(move.from, SAVE_LOCK_WAIT_MS) {
+                    saves.vault.parkVersions(
+                        move.to.removePrefix(DOSSIER_KEY_PREFIX), saves.versionsDirectory(move.from),
+                    )
+                }
             }
         }
     }

@@ -72,8 +72,9 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Scaffold as MiuixScaffold
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/** 游戏档案库：查看、导出、关联和删除全部游戏档案，包括已移出游戏库或路径失效的游戏。 */
+/** 「游戏档案」页：查看、导出、关联和删除全部游戏档案，包括已移出游戏库或路径失效的游戏。 */
 class GameDossierActivity : AppScreenActivity() {
     private val model by lazy { ViewModelProvider(this)[GameDossierViewModel::class.java] }
     private val saveZip = registerForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
@@ -292,7 +293,7 @@ private fun GameDossierScreen(model: GameDossierViewModel, onExport: (GameDossie
                             titleMaxLines = 2,
                             summary = dossierSummary(dossier, dossier.id in state.missing),
                             leadingIcon = R.drawable.ic_font_bookmark,
-                            leadingIconTint = MaterialTheme.colorScheme.primary,
+                            leadingIconTint = MiuixTheme.colorScheme.primary,
                             onClick = { selectedId = dossier.id },
                         )
                     }

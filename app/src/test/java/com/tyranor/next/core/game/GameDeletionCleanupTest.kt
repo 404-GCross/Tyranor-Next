@@ -3,6 +3,7 @@ package com.tyranor.next.core.game
 import android.content.Context
 import com.tyranor.next.core.cover.persistentCoverDir
 import com.tyranor.next.core.engine.EngineType
+import com.tyranor.next.core.game.dossier.GameDossiers
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.storage.GameLibraryFacade
 import com.tyranor.next.testing.AuthAndCoverTestStubsRule
@@ -42,6 +43,7 @@ class GameDeletionCleanupTest {
     @Before
     fun setUp() {
         filesDir = tempFolder.newFolder("files")
+        GameDossiers.seedRetainedCoversForTest(emptySet())
         cacheDir = tempFolder.newFolder("cache")
         noBackupDir = tempFolder.newFolder("no_backup")
         context = InMemoryPreferencesContext(

@@ -53,6 +53,15 @@ internal data class DossierMove(
         /** 从最新日志 [journal] 里划掉刚完成的一步；执行期间追加的步骤保留。 */
         fun complete(journal: String?, done: DossierMove): String? = encode(decode(journal) - done)
 
+        /** [pending] 里是否还有步骤要读写 [dossier] 的数据；步骤可能记在关联的另一份档案上。 */
+        fun touches(dossier: GameDossierEntity, pending: List<GameDossierEntity>): Boolean {
+            val keys = setOf(dossier.dataKey, dossierDataKey(dossier.dossierId))
+            return pending.any { row ->
+                val moves = decode(row.pendingMoves)
+                moves.isNotEmpty() && (row.dossierId == dossier.dossierId || moves.any { it.from in keys || it.to in keys })
+            }
+        }
+
         fun all(from: String, to: String, game: ScanGame): List<DossierMove> =
             DossierStore.entries.map { of(it, from, to, game) }
 

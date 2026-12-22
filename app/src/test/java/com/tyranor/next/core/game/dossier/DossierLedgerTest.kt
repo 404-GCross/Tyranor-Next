@@ -151,4 +151,18 @@ class DossierLedgerTest {
         val twice = DossierMove.encode(listOf(running, running))
         assertEquals(listOf(running), DossierMove.decode(DossierMove.complete(twice, running)))
     }
+
+    @Test
+    fun pendingStepsOfAnotherDossierAlsoBlockTheReplacedOne() {
+        val main = register(game("/games/new")).single()
+        val replaced = register(game("/games/x")).single().let { it.copy(boundUri = null, dataKey = dossierDataKey(it.dossierId)) }
+        val other = register(game("/games/other")).single()
+        val waiting = main.copy(
+            pendingMoves = DossierMove.encode(listOf(DossierMove(DossierStore.NOTES, "/games/old", replaced.dataKey))),
+        )
+        assertTrue(DossierMove.touches(replaced, listOf(waiting)))
+        assertTrue(DossierMove.touches(waiting, listOf(waiting)))
+        assertFalse(DossierMove.touches(other, listOf(waiting)))
+        assertFalse(DossierMove.touches(replaced, emptyList()))
+    }
 }

@@ -14,8 +14,10 @@ import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.notes.GameNotesStore
 import com.tyranor.next.core.game.playtime.GamePlaytimeDatabase
 import com.tyranor.next.core.game.playtime.GamePlaytimeRepository
+import com.tyranor.next.core.game.playtime.PlaytimeCheckpointStore
 import com.tyranor.next.core.game.playtime.PlaytimeDayEntity
 import com.tyranor.next.core.game.playtime.PlaytimeRecordEntity
+import com.tyranor.next.core.game.playtime.PlaytimeRecordSnapshot
 import com.tyranor.next.core.game.save.GameSaveManager
 import com.tyranor.next.core.game.storage.GameEntity
 import com.tyranor.next.core.game.storage.GameLibraryDatabase
@@ -240,7 +242,7 @@ class GameDossierDeviceTest {
         assertFalse(PerGameSettingsStore.hasOverride(context, old.uri))
         assertEquals("心得", GameNotesStore.observe(context, moved.uri).first().text)
         assertEquals("saved", File(saves(moved), "save1.dat").readText())
-        // 新条目自带的空档案没有保留价值，不留在档案库里。
+        // 新条目自带的空档案没有保留价值，不留在列表里。
         assertEquals(listOf(id), GameDossiers.list(context).map { it.id })
         // 重新加载后仍然一致，说明资料已经落库而不只在缓存里。
         GameLibraryFacade.resetCachesForTest()
@@ -425,5 +427,56 @@ class GameDossierDeviceTest {
         assertNull(managedCoverFile(context, game.coverUri))
         assertEquals("mine", inGameSave.readText())
         assertEquals("game-data", File(game.uri, "arc.nsa").readText())
+    }
+
+    @Test
+    fun deletedPlaytimeDoesNotComeBackFromAnOpenCheckpoint() = runBlocking {
+        val game = playedGame("crashed/Game")
+        val id = linkedTo(game.uri).id
+        // 宿主异常退出会留下未关闭的检查点。
+        PlaytimeCheckpointStore(context.noBackupFilesDir).write(
+            PlaytimeRecordSnapshot(
+                recordId = "crashed-session", sessionId = "crashed-session", gameUri = game.uri,
+                durationMillis = 5_000L, sessionOrderMillis = 1_000L, closed = false, processId = 1,
+            ),
+        )
+        remove(game)
+        GameDossiers.delete(context, id).value()
+        GamePlaytimeRepository.refresh(context)
+        assertTrue(GamePlaytimeRepository.totals(context).isEmpty())
+        GameDossiers.adoptOrphans(context)
+        assertTrue(GameDossiers.list(context).isEmpty())
+    }
+
+    @Test
+    fun deletingOneDossierKeepsSavesSharedWithAnotherDetachedOne() = runBlocking {
+        val first = playedGame("one/Same")
+        val second = playedGame("two/Same")
+        val firstId = linkedTo(first.uri).id
+        val secondId = linkedTo(second.uri).id
+        // 重扫找不到游戏时只转为离线，存档留在原位置。
+        GameLibraryFacade.removeGame(context, first.uri)
+        GameLibraryFacade.removeGame(context, second.uri)
+        GameLibraryRepository.awaitPendingWrites()
+
+        GameDossiers.delete(context, firstId).value()
+        assertEquals("saved", File(saves(second), "save1.dat").readText())
+        assertEquals(1, GameDossiers.details(context, secondId).value().saveCount)
+        GameDossiers.delete(context, secondId).value()
+        assertFalse(DossierSaveVault.holdsFiles(saves(second)))
+    }
+
+    @Test
+    fun settingsResetToDefaultsDoNotBlockLinking() = runBlocking {
+        val old = playedGame("reset/Old")
+        val id = linkedTo(old.uri).id
+        remove(old)
+        val live = game("reset/New")
+        add(live)
+        PerGameSettingsStore.setStr(context, live.uri, PerGameSettingsStore.F_DEFAULT_FONT, "font-b")
+        PerGameSettingsStore.setStr(context, live.uri, PerGameSettingsStore.F_DEFAULT_FONT, null)
+        GameDossiers.link(context, id, live.uri, emptyMap()).value()
+        assertEquals("font-a", PerGameSettingsStore.getStr(context, live.uri, PerGameSettingsStore.F_DEFAULT_FONT))
+        assertFalse(linkedTo(live.uri).incomplete)
     }
 }

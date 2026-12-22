@@ -1,5 +1,6 @@
 package com.tyranor.next.ui.dossier
 
+import android.util.Log
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,6 +49,7 @@ import com.tyranor.next.ui.common.DialogActionRole
 import com.tyranor.next.ui.common.NoIndication
 import com.tyranor.next.ui.common.dialogListHeight
 import com.tyranor.next.ui.common.motion.BlurCrossfade
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /** 游戏管理里的「关联档案」：先选档案，再核对并确认。书页与弹窗共用同一流程。 */
@@ -64,9 +67,22 @@ private fun DossierPickDialog(game: ScanGame, onDismiss: () -> Unit, onPick: (St
     val context = LocalContext.current.applicationContext
     var query by rememberSaveable(game.uri) { mutableStateOf("") }
     var candidates by remember(game.uri) { mutableStateOf<List<GameDossierCandidate>?>(null) }
-    LaunchedEffect(context, game.uri) { candidates = GameDossiers.candidates(context, game.uri) }
+    var failed by remember(game.uri) { mutableStateOf(false) }
+    var attempt by remember(game.uri) { mutableIntStateOf(0) }
+    LaunchedEffect(context, game.uri, attempt) {
+        failed = false
+        try {
+            candidates = GameDossiers.candidates(context, game.uri)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Log.w("GameDossiers", "Could not load dossier candidates", failure)
+            failed = true
+        }
+    }
     val shown = candidates?.filter { matchesDossierQuery(query, it.dossier.game.title, it.dossier.game.metadataTitle) }
     val message = when {
+        failed -> R.string.dossier_load_failed
         shown == null -> R.string.common_loading
         candidates?.isEmpty() == true -> R.string.dossier_link_none
         shown.isEmpty() -> R.string.dossier_no_match
@@ -93,7 +109,10 @@ private fun DossierPickDialog(game: ScanGame, onDismiss: () -> Unit, onPick: (St
                 }
             }
         },
-        actions = listOf(
+        actions = listOfNotNull(
+            DialogActionButton(
+                stringResource(R.string.common_retry), DialogActionRole.Primary, onClick = { attempt++ },
+            ).takeIf { failed },
             DialogActionButton(
                 stringResource(R.string.common_cancel), DialogActionRole.Cancel, onClick = onDismiss,
             ),
@@ -101,7 +120,7 @@ private fun DossierPickDialog(game: ScanGame, onDismiss: () -> Unit, onPick: (St
     )
 }
 
-/** 档案库里的「关联到游戏」：选择库中的一款游戏。 */
+/** 「游戏档案」页的「关联到游戏」：选择库中的一款游戏。 */
 @Composable
 internal fun DossierGamePickDialog(
     games: List<ScanGame>,
@@ -162,7 +181,7 @@ internal fun DossierLinkConfirmDialog(
         linking = true
         scope.launch {
             val linked = try {
-                GameDossiers.link(context.applicationContext, dossierId, gameUri, choices)
+                GameDossiers.link(context.applicationContext, dossierId, gameUri, choices, ready.replacedId)
             } finally {
                 linking = false
             }

@@ -2168,7 +2168,7 @@
     <string name="dossier_link_playtime_restore">Restore playtime: %1$s</string>
     <string name="dossier_link_restores">Will restore: %1$s</string>
     <string name="dossier_link_nothing">The dossier has no other data to restore.</string>
-    <string name="dossier_link_conflicts">Both sides have the items below. Choose which to use; the unused copy stays in the dossier library.</string>
+    <string name="dossier_link_conflicts">Both sides have the items below. Choose which to use; the unused copy stays in Game dossiers.</string>
     <string name="dossier_link_use_dossier">Use dossier\'s</string>
     <string name="dossier_link_keep_game">Keep current</string>
     <string name="dossier_link_engine_differs">Dossier is from %1$s, current game is %2$s. Please confirm it\'s the same game.</string>

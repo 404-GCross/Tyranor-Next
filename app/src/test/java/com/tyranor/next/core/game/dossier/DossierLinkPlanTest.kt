@@ -204,4 +204,12 @@ class DossierLinkPlanTest {
         assertEquals(DossierPresence.GAME_ONLY, profiles(named, live.copy(title = named.title)))
         assertEquals(DossierPresence.SAME, profiles(saved, saved.copy(uri = live.uri)))
     }
+
+    @Test
+    fun profileChangedInTheBackgroundIsDetected() {
+        assertTrue(sameDossierProfile(live, live.copy(openTime = 999L)))
+        assertTrue(sameDossierProfile(live.copy(coverSource = null), live.copy(coverSource = "")))
+        assertFalse(sameDossierProfile(live, live.copy(coverUri = "file:///covers/new.jpg")))
+        assertFalse(sameDossierProfile(live, live.copy(bangumiId = "9")))
+    }
 }

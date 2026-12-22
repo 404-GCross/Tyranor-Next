@@ -35,10 +35,11 @@ internal class DossierSaveVault(private val bases: List<File>) {
         val held = siblings.filter { holdsFiles(it) }
         if (!holdsFiles(directory) && held.isEmpty()) return false
         val slot = newSlot(dossierId, engine, directory)
-        if (holdsFiles(directory)) moveTree(directory, File(slot, VaultedSave.DATA))
+        // 存档本体最后移：中途断开后重做时，本体所在的槽位总是最新的一个。
         for (sibling in held) {
             moveTree(sibling, File(slot, VaultedSave.DATA + sibling.name.removePrefix(directory.name)))
         }
+        if (holdsFiles(directory)) moveTree(directory, File(slot, VaultedSave.DATA))
         return true
     }
 
@@ -58,11 +59,12 @@ internal class DossierSaveVault(private val bases: List<File>) {
     }.sortedByDescending { it.slot.name.substringAfterLast('-').toIntOrNull() ?: 0 }
 
     /**
-     * 把同引擎最近的一份存档放回 [target]。目标已有存档文件时不动任何一方并返回 false，
+     * 把同引擎最近的一份存档放回 [target]，只剩备份的槽位排在有本体的之后。目标已有存档文件时不动任何一方并返回 false，
      * 这份存档继续留在档案里，仍可导出。
      */
     fun restore(dossierId: String, engine: String, target: File): Boolean {
-        val saved = saves(dossierId).firstOrNull { it.engine == engine } ?: return false
+        val held = saves(dossierId).filter { it.engine == engine }
+        val saved = held.firstOrNull { holdsFiles(it.data) } ?: held.firstOrNull() ?: return false
         if (holdsFiles(target)) return false
         for (entry in saved.slot.listFiles().orEmpty()) {
             val suffix = entry.name.removePrefix(VaultedSave.DATA)
@@ -136,8 +138,9 @@ internal class DossierSaveVault(private val bases: List<File>) {
         fun files(directory: File): List<File> {
             val root = directory.toPath()
             if (!Files.isDirectory(root, NOFOLLOW_LINKS)) return emptyList()
+            // Stream.toList() 要到 API 34 才有，经 Sequence 收集。
             return Files.walk(root).use { paths ->
-                paths.filter { Files.isRegularFile(it, NOFOLLOW_LINKS) }.map { it.toFile() }.toList()
+                paths.iterator().asSequence().filter { Files.isRegularFile(it, NOFOLLOW_LINKS) }.map { it.toFile() }.toList()
             }.sortedBy { it.path }
         }
 

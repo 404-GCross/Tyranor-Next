@@ -119,30 +119,31 @@ object GamePlaytimeRepository {
     suspend fun refresh(context: Context) {
         try {
             if (!AppProcess.isMain(context)) return
-            withContext(Dispatchers.IO) {
-                refreshMutex.withLock {
-                    val store = PlaytimeCheckpointStore(context.applicationContext.noBackupFilesDir)
-                    val checkpoints = PlaytimeRecordLogic.merge(store.readAll())
-                    if (checkpoints.isEmpty()) return@withLock
-                    val database = GamePlaytimeDatabase.get(context)
-                    database.withTransaction {
-                        checkpoints.forEach { snapshot ->
-                            database.records().merge(snapshot.toRecordEntity())
-                            for (day in snapshot.days) {
-                                database.days().merge(snapshot.toDayEntity(day))
-                            }
-                        }
-                    }
-                    checkpoints.filter(PlaytimeRecordSnapshot::closed)
-                        .forEach { store.deleteClosed(it.recordId) }
-                }
-            }
+            withContext(Dispatchers.IO) { refreshMutex.withLock { archiveCheckpoints(context) } }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
             // Playtime is auxiliary: retain journal checkpoints and never fail app startup/foregrounding.
             Log.w(TAG, "Could not refresh playtime checkpoints", failure)
         }
+    }
+
+    /** 把日志检查点归档入库；失败时抛出。调用方持有 [refreshMutex]。 */
+    private suspend fun archiveCheckpoints(context: Context) {
+        val store = PlaytimeCheckpointStore(context.applicationContext.noBackupFilesDir)
+        val checkpoints = PlaytimeRecordLogic.merge(store.readAll())
+        if (checkpoints.isEmpty()) return
+        val database = GamePlaytimeDatabase.get(context)
+        database.withTransaction {
+            checkpoints.forEach { snapshot ->
+                database.records().merge(snapshot.toRecordEntity())
+                for (day in snapshot.days) {
+                    database.days().merge(snapshot.toDayEntity(day))
+                }
+            }
+        }
+        checkpoints.filter(PlaytimeRecordSnapshot::closed)
+            .forEach { store.deleteClosed(it.recordId) }
     }
 
     /** 每个游戏键的累计时长；键不一定还在游戏库里。 */
@@ -166,25 +167,31 @@ object GamePlaytimeRepository {
 
     /**
      * 把 [from] 的记录并入 [to]。记录 id 是合并依据：同一段游玩已经在 [to] 里时取较大值，不会重复累计。
-     * 先归档日志检查点，之后仍写着旧键的检查点会按记录 id 续到新位置。
+     * 先归档日志检查点，归档失败就不搬，留待重试；之后仍写着旧键的检查点会按记录 id 续到新位置。
      */
     internal suspend fun transfer(context: Context, from: String, to: String, packageName: String) {
         if (from == to) return
-        refresh(context)
         withContext(Dispatchers.IO) {
             refreshMutex.withLock {
+                archiveCheckpoints(context)
                 GamePlaytimeDatabase.get(context).transferGame(from, to, packageName)
             }
         }
     }
 
+    /** 永久删除 [key] 的时长。异常退出留下的检查点一并清除，否则下次归档会把它们重新写回来。 */
     internal suspend fun delete(context: Context, key: String) = withContext(Dispatchers.IO) {
         refreshMutex.withLock {
+            archiveCheckpoints(context)
             val database = GamePlaytimeDatabase.get(context)
-            database.withTransaction {
+            val recordIds = database.withTransaction {
+                val ids = database.records().readGame(key).map { it.recordId }
                 database.days().deleteGame(key)
                 database.records().deleteGame(key)
+                ids
             }
+            val store = PlaytimeCheckpointStore(context.applicationContext.noBackupFilesDir)
+            recordIds.forEach(store::delete)
         }
     }
 

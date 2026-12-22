@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 import com.tyranor.next.core.engine.EngineType
@@ -121,6 +122,12 @@ object GameOverridesRepository {
             if (av != bv) return false
         }
         return true
+    }
+
+    private fun parseOrNull(text: String): JSONObject? = try {
+        JSONObject(text)
+    } catch (_: JSONException) {
+        null
     }
 
     /** 实际的单游戏设置；恢复默认后留下的空对象和内部迁移标记都不算设置，此时返回 null。 */
@@ -251,12 +258,12 @@ object GameOverridesRepository {
             val prefs = app.getSharedPreferences(EnginePrefs.GAME_OVERRIDES_PREFS, Context.MODE_PRIVATE)
             val record = synchronized(runtimeModuleSettingsMirrorLock) {
                 val source = prefs.all[from] as? String ?: return@synchronized null
-                // 解析失败说明镜像已损坏：在改动任何一侧之前就中止。
-                val parsed = JSONObject(source)
                 val target = prefs.all[to] as? String
-                // 目标损坏时各处都读不出设置，按没有处理。
-                val merged = mergeForTransfer(parsed, target?.let { runCatching { JSONObject(it) }.getOrNull() })
-                if (!prefs.edit().putString(to, merged.toString()).remove(from).commit()) {
+                // 损坏的记录各处都读不出设置，按没有处理：源原样搬走，不让整份档案卡住。
+                val parsed = parseOrNull(source)
+                val held = target?.let(::parseOrNull)
+                val merged = if (parsed != null) mergeForTransfer(parsed, held) else held?.takeIf { effectiveSettings(it) != null }
+                if (!prefs.edit().putString(to, merged?.toString() ?: source).remove(from).commit()) {
                     // SharedPreferences 先改内存再写盘；写盘失败时把内存恢复原样。
                     prefs.edit().putString(from, source)
                         .apply { if (target == null) remove(to) else putString(to, target) }.apply()
@@ -266,8 +273,14 @@ object GameOverridesRepository {
             }
             val dao = GameLibraryDatabase.get(app).gameLibraryDao()
             val row = record?.let { GameOverridePartitions.split(to, it, System.currentTimeMillis()) }
-            if (row != null) dao.upsertOverrideRows(listOf(row))
-            dao.deleteOverrideRow(from)
+            try {
+                if (row != null) dao.upsertOverrideRows(listOf(row))
+                dao.deleteOverrideRow(from)
+            } catch (failure: Exception) {
+                // 镜像已经换键，数据库没跟上：下次读取或重试先从镜像回灌。
+                invalidateRowCache()
+                throw failure
+            }
             synchronized(cacheLock) {
                 cacheGeneration++
                 if (row != null) {

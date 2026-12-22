@@ -6,7 +6,7 @@ import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.notes.GameNotes
 import com.tyranor.next.core.game.playtime.PlaytimeHistory
 
-/** 档案库的一条记录。[game] 对关联中的档案是当前库条目，对离线档案是离线时的快照。 */
+/** 「游戏档案」里的一条记录。[game] 对关联中的档案是当前库条目，对离线档案是离线时的快照。 */
 data class GameDossier(
     val id: String,
     val game: ScanGame,
@@ -39,6 +39,9 @@ data class GameDossierCandidate(val dossier: GameDossier, val match: DossierMatc
 
 enum class DossierError {
     NOT_FOUND, IN_USE, GAME_RUNNING, CHANGED, UNRESOLVED_CONFLICT, STORAGE,
+
+    /** 上次的数据还没搬完，这份档案暂时不能操作。 */
+    INCOMPLETE,
 
     /** 关联或解除已经生效，但还有数据没搬完；下次启动或库变化时自动继续。 */
     PARTIAL,

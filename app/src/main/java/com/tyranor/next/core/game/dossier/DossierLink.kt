@@ -15,6 +15,8 @@ enum class DossierSide { DOSSIER, GAME }
 /** 关联前给用户确认的对比结果。 */
 data class DossierLinkPreview(
     val dossierId: String,
+    /** 当前游戏自己的档案；确认时若已换成另一份，需要重新核对。 */
+    val replacedId: String,
     val dossierTitle: String,
     val dossierEngine: EngineType,
     val game: ScanGame,
@@ -177,6 +179,15 @@ internal fun compareProfiles(
         // 当前只有默认名称时，名称不同不算冲突，随档案一起恢复。
         else -> compareDossierData(saved, live) { a, b -> b.customTitle == null && a.copy(customTitle = null) == b }
     }
+}
+
+/** 关联会改写的条目资料是否一致。 */
+internal fun sameDossierProfile(first: ScanGame, second: ScanGame): Boolean {
+    fun fields(game: ScanGame) = listOf(
+        game.title, game.coverUri, game.coverSource, game.vndbId, game.bangumiId, game.hikarinagiId, game.nextmoeId,
+        game.metadataTitle, game.launchFile,
+    ).map { it.orEmpty() }
+    return fields(first) == fields(second)
 }
 
 internal fun matchDossier(game: ScanGame, dossier: ScanGame, folderOf: (String) -> String): DossierMatch {

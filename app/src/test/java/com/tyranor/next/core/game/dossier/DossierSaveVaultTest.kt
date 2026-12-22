@@ -115,4 +115,29 @@ class DossierSaveVaultTest {
     fun damagedIdsCannotEscapeTheVault() {
         assertThrows(IllegalArgumentException::class.java) { vault.delete("../krkr_saves") }
     }
+
+    @Test
+    fun interruptedParkingStillRestoresTheMainSave() {
+        // 第一次只移走了同级备份就中断：备份在 1 号槽位，本体仍在原处。
+        val directory = File(files, "save/a").also { save(it, text = "main") }
+        val backup = File(files, "save/a.import_backup").also { save(it, text = "backup") }
+        File(files, "game_dossiers/id/saves/ONS-1").mkdirs()
+        assertTrue(backup.renameTo(File(files, "game_dossiers/id/saves/ONS-1/data.import_backup")))
+
+        assertTrue(vault.park("id", "ONS", directory))
+        val target = File(files, "save/b")
+        assertTrue(vault.restore("id", "ONS", target))
+        assertEquals("main", File(target, "a.sav").readText())
+        // 备份没有丢，仍可随档案导出。
+        assertEquals("backup", DossierSaveVault.files(vault.saves("id").single().slot).single().readText())
+    }
+
+    @Test
+    fun slotWithOnlyABackupNeverHidesTheMainSave() {
+        vault.park("id", "ONS", File(files, "save/a").also { save(it, text = "main") })
+        save(File(files, "game_dossiers/id/saves/ONS-2/data.import_backup"), text = "backup")
+        val target = File(files, "save/b")
+        assertTrue(vault.restore("id", "ONS", target))
+        assertEquals("main", File(target, "a.sav").readText())
+    }
 }

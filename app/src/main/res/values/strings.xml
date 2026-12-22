@@ -313,7 +313,7 @@
     <string name="game_save_management">存档管理</string>
     <string name="game_online_patch">在线补丁</string>
     <string name="game_delete_title">删除游戏</string>
-    <string name="game_delete_message">将从游戏库移除「%1$s」，不会删除游戏文件。时长、设置、封面和独立存档会保留在游戏档案库，可以重新关联或永久删除。</string>
+    <string name="game_delete_message">将从游戏库移除「%1$s」，不会删除游戏文件。时长、设置、封面和独立存档会保留在「游戏档案」中，可以重新关联或永久删除。</string>
     <string name="game_select_cover_source">选择封面来源</string>
     <string name="game_cover_download_failed">封面下载失败</string>
     <string name="game_cover_no_match">未找到匹配结果</string>
@@ -401,7 +401,7 @@
     <string name="engine_settings_xsys35_integer_scale_title">整数倍缩放</string>
     <string name="engine_settings_xsys35_mute_unfocus_title">切后台静音</string>
     <string name="engine_settings_xsys35_note">文本自动识别 Shift-JIS / GBK，UTF-8 依赖游戏的消息表或自身声明（没有消息表且不声明时不会判成 UTF-8）；游戏自己声明编码时以游戏为准（该声明在游戏内重启后失效）；独立存档开启时存档位于应用存档目录，关闭时位于游戏目录 save/</string>
-    <string name="engine_settings_xsys35_uninstall_hint">卸载应用会清除独立存档目录；从游戏库移除游戏时，存档保留在游戏档案库</string>
+    <string name="engine_settings_xsys35_uninstall_hint">卸载应用会清除独立存档目录；从游戏库移除游戏时，存档保留在「游戏档案」中</string>
     <string name="engine_settings_xsys4_title">System4引擎设置</string>
     <string name="engine_settings_xsys4_encoding_title">文本编码</string>
     <string name="engine_settings_xsys4_encoding_sjis">Shift-JIS（日文版）</string>
@@ -417,7 +417,7 @@
     <string name="engine_settings_xsys4_msgskip_default">引擎默认</string>
     <string name="engine_settings_xsys4_msgskip_value">%1$d ms</string>
     <string name="engine_settings_xsys4_note">文本编码须与游戏版本一致；独立存档开启时存档位于应用存档目录，关闭时位于游戏目录</string>
-    <string name="engine_settings_xsys4_uninstall_hint">卸载应用会清除独立存档目录；从游戏库移除游戏时，存档保留在游戏档案库</string>
+    <string name="engine_settings_xsys4_uninstall_hint">卸载应用会清除独立存档目录；从游戏库移除游戏时，存档保留在「游戏档案」中</string>
     <string name="engine_settings_xsys4_compat_hint">Rance X 及之后作品、Evenicle 等不受支持；影像仅支持 MPEG-1</string>
     <string name="engine_settings_ppsspp_title">PPSSPP引擎设置</string>
     <string name="engine_settings_input_title">输入与手柄</string>
@@ -2114,7 +2114,7 @@
     <string name="game_book_notes_write_failed">书笺尚未保存，请重试。</string>
     <string name="game_book_screens_load_failed">截图加载失败。</string>
     <!-- Game dossiers: permanent per-game records kept after a game leaves the library -->
-    <string name="dossier_library_title">游戏档案库</string>
+    <string name="dossier_library_title">游戏档案</string>
     <string name="dossier_link_title">关联档案</string>
     <string name="dossier_tab_all">全部</string>
     <string name="dossier_tab_detached">离线</string>
@@ -2168,7 +2168,7 @@
     <string name="dossier_link_playtime_restore">恢复游玩时长：%1$s</string>
     <string name="dossier_link_restores">将恢复：%1$s</string>
     <string name="dossier_link_nothing">档案里没有其他需要恢复的数据。</string>
-    <string name="dossier_link_conflicts">以下内容两边都有，请选择使用哪一份。未选用的一份仍留在档案库。</string>
+    <string name="dossier_link_conflicts">以下内容两边都有，请选择使用哪一份。未选用的一份仍留在「游戏档案」中。</string>
     <string name="dossier_link_use_dossier">用档案的</string>
     <string name="dossier_link_keep_game">保留当前的</string>
     <string name="dossier_link_engine_differs">档案来自 %1$s，当前游戏是 %2$s，请确认是同一款游戏。</string>
