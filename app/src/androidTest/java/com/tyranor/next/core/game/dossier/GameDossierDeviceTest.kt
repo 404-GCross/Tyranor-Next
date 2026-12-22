@@ -34,6 +34,9 @@ import com.tyranor.next.core.settings.AppStorageNames
 import com.tyranor.next.core.settings.PerGameSettingsStore
 import java.io.File
 import java.util.zip.ZipFile
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -577,6 +580,32 @@ class GameDossierDeviceTest {
         assertEquals("left-behind", DossierData(context).saves.vault.saves("gone").single().data.resolve("save1.dat").readText())
         // 当前游戏还在用这个目录，只复制、不移走。
         assertEquals("left-behind", File(saves(live), "save1.dat").readText())
+    }
+
+    /** 登记流程读过档案快照之后，删除要等条目发布完才能放弃自动接回，不能清掉它即将使用的数据。 */
+    @Test
+    fun deletionWaitsForARegistrationThatAlreadyReadTheDossier() = runBlocking {
+        val game = playedGame("race/Game")
+        val id = linkedTo(game.uri).id
+        // 重扫找不到游戏时只转为离线。
+        GameLibraryFacade.removeGame(context, game.uri)
+        GameLibraryRepository.awaitPendingWrites()
+
+        lateinit var deletion: Deferred<DossierResult<Unit>>
+        GameLibraryFacade.registerGames(context) { current ->
+            deletion = async(Dispatchers.IO) { GameDossiers.delete(context, id) }
+            // 留出时间让删除走到换绑那一步。
+            Thread.sleep(3_000)
+            assertFalse(deletion.isCompleted)
+            current + game
+        }
+
+        assertEquals(DossierError.CHANGED, deletion.await().error())
+        GameLibraryRepository.awaitPendingWrites()
+        assertEquals(id, linkedTo(game.uri).id)
+        assertEquals("font-a", font(game.uri))
+        assertEquals("心得", notesOf(game.uri))
+        assertEquals(60_000L, playtime(game.uri))
     }
 
     @Test
