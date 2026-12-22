@@ -476,3 +476,16 @@ adb shell am instrument -w -e class com.tyranor.next.core.engine.builtin.KrMirro
 ```
 
 首组覆盖两个内核的启动参数、合成镜像、独立存档迁移和失败分支。第二组检查随包运行库的文件接口绑定。实际 SD 卡的 SAF 授权、资源读取、游戏内跨内核存读档及 WebDAV 远端往返需要另行验收。
+
+## SoftPAL、BGI、FVP 画质滤镜启动探针
+
+使用独立包名 `TYRANOR_APPLICATION_ID=com.tyranor.next.filterreview` 构建并安装 Debug 与 androidTest APK，确认测试包可访问指定的可写样本副本。测试会实际启动游戏，运行库可能写入存档。禁止传入唯一原件。一次只运行一个用例，先退出上一次的测试会话。按上文关闭 Android CLI 辅助连接。
+
+```sh
+adb shell am instrument -w -e filter_test true -e host sena \
+  -e sample_copy '<设备上的样本副本绝对路径>' -e filter_id vnsr_c08_x2 \
+  -e class com.core.gl.FilterHostDeviceTest \
+  com.tyranor.next.filterreview.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+`host` 可选 `sena`、`bgi`、`fvp`。使用 `filter_id direct` 测直出，也可以指定一个已注册预设。用例临时写入单游戏覆盖，经设置解析和宿主适配器构建 Intent，检查五个图形参数后恢复原覆盖。验证远程任务以及 BGI 令牌认领。添加 `-e rebuild true` 可将观察期由 15 秒延长到 30 秒，在此期间切到后台再返回。测试自身不操作其他应用，不自动判定画质。须另行确认实际游戏帧、分析器尺寸、节点执行及恢复后的窗口状态，参见[验收表](../../../docs/SoftPAL-BGI-FVP画质滤镜接入计划.md)。

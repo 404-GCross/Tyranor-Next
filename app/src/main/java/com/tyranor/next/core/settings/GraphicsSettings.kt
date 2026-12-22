@@ -74,7 +74,6 @@ fun EngineType.graphicsFamily(): GraphicsFamily? = when (this) {
     EngineType.PSP,
     EngineType.NINTENDO_SWITCH,
     EngineType.CMVS,
-    // SoftPAL（sena-rs）：一期自建 SenaFrameView，不接入现有滤镜链（M3 再评估 FramebufferGraphicsProxy）。
     EngineType.UNKNOWN,
     -> null
 }
@@ -209,8 +208,7 @@ data class GraphicsCapabilities(val supported: Boolean, val runtimeDependent: Bo
                 // 恒可配置：Siglus 走 engine owner + GLES consumer，
                 // RealLive / AVG32 / UK2 经应用自有 GLES 线程上传 CPU 帧；GLES3 不可用时后三者回退经典路径。
                 GraphicsFamily.SIGLUS -> true
-                // ONScripter 经 vendored SDL2 胶水代理接入，恒可配置；
-                // 运行时动态获取脚本逻辑尺寸，SDL 将输出完整画入代理窗口。
+                // 宿主按运行时输出能力选择代理或回退直出。
                 GraphicsFamily.SOFTPAL, GraphicsFamily.ETHORNELL, GraphicsFamily.FVP, GraphicsFamily.ONS -> true
             }
             return GraphicsCapabilities(supported)

@@ -57,7 +57,11 @@ public final class FilterDisplay implements TextureView.SurfaceTextureListener {
         overlay = analyzer(activity) ? new ArtemisPerformanceOverlay(activity, output) : null;
         view = new TextureView(activity);
         view.setSurfaceTextureListener(this);
-        parent.addView(view, index, new FrameLayout.LayoutParams(-1, -1));
+        // SurfaceHolder callbacks can run inside ViewGroup.dispatchWindowVisibilityChanged.
+        // Mutating its child array during that traversal can skip siblings or crash the window.
+        main.post(() -> {
+            if (!closed) parent.addView(view, index, new FrameLayout.LayoutParams(-1, -1));
+        });
         deadline.arm(SystemClock.elapsedRealtime());
         deadline.pause(SystemClock.elapsedRealtime());
     }
@@ -113,7 +117,7 @@ public final class FilterDisplay implements TextureView.SurfaceTextureListener {
 
     @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture texture) {
         if (window == null || window.texture != texture) return true;
-        output.detachOutput();
+        if (!closed) output.detachOutput();
         window.release();
         window = null;
         return false;
@@ -141,7 +145,9 @@ public final class FilterDisplay implements TextureView.SurfaceTextureListener {
         main.removeCallbacks(checkWindow);
         main.removeCallbacks(timeout);
         if (overlay != null) overlay.hide();
-        if (view.getParent() instanceof FrameLayout) ((FrameLayout) view.getParent()).removeView(view);
+        main.post(() -> {
+            if (view.getParent() instanceof FrameLayout) ((FrameLayout) view.getParent()).removeView(view);
+        });
         output.release();
     }
 }

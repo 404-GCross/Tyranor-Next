@@ -5,14 +5,18 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.test.platform.app.InstrumentationRegistry
 import com.core.engine.LaunchContract
-import com.core.ethornell.EthornellActivity
 import com.core.ethornell.EthornellDispatchRegistry
-import com.core.ethornell.EthornellPaths
-import com.core.fvp.FvpActivity
-import com.core.fvp.FvpLaunchContract
 import com.core.nativeplugin.NativeRuntimePack
-import com.core.sena.SenaActivity
-import com.core.sena.SenaLaunchContract
+import com.tyranor.next.core.engine.builtin.ethornellAdapter
+import com.tyranor.next.core.engine.builtin.fvpAdapter
+import com.tyranor.next.core.engine.builtin.senaAdapter
+import com.tyranor.next.core.game.model.ScanGame
+import com.tyranor.next.core.settings.EngineSettingsResolver
+import com.tyranor.next.core.settings.GraphicsNode
+import com.tyranor.next.core.settings.GraphicsOverride
+import com.tyranor.next.core.settings.PerGameSettingsStore
+import com.tyranor.next.core.settings.graphicsFamily
+import org.junit.Assert.assertEquals
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -30,43 +34,54 @@ class FilterHostDeviceTest {
         require(root.isDirectory && root.canWrite())
         val path = root.path
         val identity = Uri.fromFile(root).toString()
-        val intent = Intent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        val pack = when (host) {
-            "sena" -> {
-                intent.setClass(app, SenaActivity::class.java)
-                SenaLaunchContract.write(intent, path, identity, path, "sjis", "jp", false, false)
-                NativeRuntimePack.PACK_SENA
-            }
-            "bgi" -> {
-                intent.setClass(app, EthornellActivity::class.java)
-                    .putExtra(LaunchContract.ROOT_URI, identity)
-                    .putExtra(LaunchContract.PATH, path)
-                    .putExtra(LaunchContract.LAUNCH_MODE, LaunchContract.LAUNCH_MODE_ETHORNELL)
-                    .putExtra(LaunchContract.ETHORNELL_USER_DATA_DIR, EthornellPaths.gameUserDataDir(root).path)
-                NativeRuntimePack.PACK_ETHORNELL
-            }
-            "fvp" -> {
-                intent.setClass(app, FvpActivity::class.java)
-                FvpLaunchContract.write(intent, path, identity, path, "sjis", true, true, "")
-                NativeRuntimePack.PACK_FVP
-            }
+        val adapter = when (host) {
+            "sena" -> senaAdapter
+            "bgi" -> ethornellAdapter
+            "fvp" -> fvpAdapter
             else -> error("Unknown host")
         }
-        assertTrue(NativeRuntimePack.ensure(app, pack))
-        args.getString("filter_id")?.let { id ->
-            val chain = GraphicsFilterChain.of(listOf(GraphicsFilterChain.Step(id, true)))
-            intent.putExtra(LaunchContract.GRAPHICS_FILTER_CHAIN, chain.encode())
-                .putExtra(LaunchContract.GRAPHICS_FILTER_ENABLED, true)
-                .putExtra(LaunchContract.GRAPHICS_FILTER_ANALYZER, true)
+        val id = requireNotNull(args.getString("filter_id")) { "Specify direct or a registered preset" }
+        val enabled = id != "direct"
+        val family = requireNotNull(adapter.engine.graphicsFamily())
+        val game = ScanGame("Filter test", identity, adapter.engine, path)
+        assertTrue(NativeRuntimePack.ensure(app, requireNotNull(adapter.resolve().pack)))
+        val previous = PerGameSettingsStore.getGraphicsOverride(app, identity, family)
+        val intent = try {
+            val config = GraphicsOverride(
+                enabled = enabled,
+                chain = if (enabled) listOf(GraphicsNode(id)) else emptyList(),
+                analyzer = true,
+                refreshIntervalMs = 1000,
+            )
+            PerGameSettingsStore.setGraphicsOverride(app, identity, family, config)
+            adapter.buildIntent(app, path, game, EngineSettingsResolver.resolve(app, game, path))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        } finally {
+            PerGameSettingsStore.setGraphicsOverride(app, identity, family, previous)
         }
+        assertEquals(enabled, intent.getBooleanExtra(LaunchContract.GRAPHICS_FILTER_ENABLED, !enabled))
+        assertEquals(enabled, intent.getBooleanExtra(LaunchContract.GRAPHICS_FILTER_ANALYZER, !enabled))
+        assertEquals(1000, intent.getIntExtra(LaunchContract.GRAPHICS_FILTER_REFRESH_INTERVAL_MS, -1))
+        assertTrue(intent.hasExtra(LaunchContract.GRAPHICS_FILTER_ANALYZER_POSITION))
+        val chain = requireNotNull(GraphicsFilterChain.parse(intent.getStringExtra(LaunchContract.GRAPHICS_FILTER_CHAIN)))
+        assertEquals(if (enabled) listOf(id) else emptyList(), chain.steps().map { it.id })
         val token = if (host == "bgi") EthornellDispatchRegistry.issue(app.filesDir, identity) else null
         if (token != null) intent.putExtra(LaunchContract.ETHORNELL_DISPATCH_TOKEN, token)
         try {
             app.startActivity(intent)
-        } catch (failure: RuntimeException) {
+            val tasks = app.getSystemService(android.app.ActivityManager::class.java)
+            fun running() = tasks.appTasks.any { it.taskInfo?.topActivity == intent.component }
+            val deadline = SystemClock.uptimeMillis() + 10000
+            while (!running() && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(100)
+            assertTrue("Host task did not start", running())
+            SystemClock.sleep(if (args.getString("rebuild") == "true") 30000 else 15000)
+            assertTrue("Host task exited", running())
+            if (token != null) {
+                assertEquals(EthornellDispatchRegistry.Stage.CLAIMED,
+                    EthornellDispatchRegistry.status(app.filesDir, token)?.stage)
+            }
+        } finally {
             if (token != null) EthornellDispatchRegistry.revokeUnclaimed(app.filesDir, token, identity)
-            throw failure
         }
-        SystemClock.sleep(15000)
     }
 }

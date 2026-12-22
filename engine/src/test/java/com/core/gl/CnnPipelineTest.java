@@ -1722,6 +1722,7 @@ public final class CnnPipelineTest {
                 "GraphicsFilterPipeline.java",
                 "GraphicsGpuTimer.java",
                 "KirikiroidRawFrameBridge.java",
+                "FilterDisplay.java",
                 "TextureDisplayWindow.java"
         };
         Set<String> pureSet = new HashSet<>(Arrays.asList(pureJavaFiles));

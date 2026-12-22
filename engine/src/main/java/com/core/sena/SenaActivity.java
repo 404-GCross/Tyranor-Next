@@ -70,6 +70,7 @@ public final class SenaActivity extends AppCompatActivity implements Choreograph
     private float pendingMs;
     private long lastBackMs;
     private long lastFrameGeneration;
+    private long rejectedFrameSince;
     private FilterDisplay filterDisplay;
     private FramebufferGraphicsProxy graphics;
     private long frameWatchStartedNanos;
@@ -308,6 +309,7 @@ public final class SenaActivity extends AppCompatActivity implements Choreograph
         Log.i(TAG, "resume audio=" + audio);
         running = true;
         lastFrameNanos = 0L;
+        rejectedFrameSince = 0L;
         frameWatchStartedNanos = 0L;
         frameWarningLogged = false;
         pendingMs = 0f;
@@ -400,9 +402,19 @@ public final class SenaActivity extends AppCompatActivity implements Choreograph
             return;
         }
         long generation = NativeSena.nativeFrameGeneration(handle);
-        if (generation != 0L && generation != lastFrameGeneration
-                && !(loadingOverlay.isLoading() && messageBox.isPending())
-                && (graphics == null ? view.copyAndDraw(handle) : view.copyToFilter(handle, graphics))) {
+        boolean needsFrame = generation != 0L && generation != lastFrameGeneration
+                && !(loadingOverlay.isLoading() && messageBox.isPending());
+        boolean accepted = needsFrame && (graphics == null ? view.copyAndDraw(handle)
+                : view.copyToFilter(handle, graphics));
+        // A static frame is healthy. Only bound continuous failures to submit a new generation.
+        if (!needsFrame || accepted || graphics == null || !hasWindowFocus()) {
+            rejectedFrameSince = 0;
+        } else if (rejectedFrameSince == 0) {
+            rejectedFrameSince = frameTimeNanos;
+        } else if (frameTimeNanos - rejectedFrameSince >= FRAME_WARNING_NS) {
+            filterDisplay.fail(new IllegalStateException("Frame submission stalled"));
+        }
+        if (accepted) {
             lastFrameGeneration = generation;
             frameWatchStartedNanos = frameTimeNanos;
             frameWarningLogged = false;
