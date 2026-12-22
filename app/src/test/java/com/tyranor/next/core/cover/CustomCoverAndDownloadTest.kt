@@ -210,6 +210,40 @@ class CustomCoverAndDownloadTest {
     }
 
     @Test
+    fun rejectingOneBindingCannotDeleteAnotherPendingCopyOfTheSameUrl() {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val payload = byteArrayOf(7, 9, 11)
+        server.createContext("/cover") { exchange ->
+            exchange.sendResponseHeaders(200, payload.size.toLong())
+            exchange.responseBody.use { it.write(payload) }
+        }
+        server.start()
+        try {
+            val game = ScanGame("Game", "content://games/same", EngineType.ONS, "0.txt")
+            val source = AppSettingsStore.COVER_SOURCE_NEXTMOE
+            val url = "http://127.0.0.1:${server.address.port}/cover"
+            fun download() = requireNotNull(CoverImageCache.downloadForBinding(context, url, game.uri, source) {
+                it.toURI().toString()
+            })
+            GameLibraryFacade.updateGames(context) { listOf(game) }
+            val stale = download()
+            GameLibraryFacade.removeGame(context, game.uri)
+            GameLibraryFacade.updateGames(context) { listOf(game) }
+            val pending = download()
+            // 新任务已拿到文件但还没提交引用，旧任务在此刻清理自己的文件。
+            discardUncommittedCover(context, stale, null)
+            assertFalse(File(java.net.URI(stale)).exists())
+            val saved = GameLibraryFacade.commitCoverUpdate(context, game.uri) {
+                it.copy(coverUri = pending, coverSource = source)
+            }
+            assertEquals(pending, saved.game?.coverUri)
+            assertArrayEquals(payload, File(java.net.URI(pending)).readBytes())
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
     fun coverImageCacheDownloadStreamsBytesEnforcesLimitsAndCleansTempFiles() {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val payload = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 1, 2, 3, 4)

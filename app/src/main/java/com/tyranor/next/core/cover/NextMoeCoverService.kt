@@ -55,10 +55,10 @@ internal object NextMoeCoverService {
         for (candidate in candidates) {
             val url = candidate.downloadUrl ?: candidate.coverUrl
             if (url.isBlank()) continue
-            val cover = CoverImageCache.download(
+            val cover = CoverImageCache.downloadForBinding(
                 context,
                 url,
-                "nextmoe_${stableKey(game.uri)}",
+                game.uri,
                 source = AppSettingsStore.COVER_SOURCE_NEXTMOE,
             ) ?: continue
             return game.copy(

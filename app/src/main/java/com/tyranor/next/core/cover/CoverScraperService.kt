@@ -279,23 +279,15 @@ object CoverScraperService {
         candidate: CoverSearchCandidate,
         chosenTitles: TitleNames = emptyMap(),
     ): ScanGame? {
-        val prefix = "${candidate.source}_${stableKey(game.uri)}"
         val downloadUrl = candidate.downloadUrl?.takeIf { it.isNotBlank() } ?: candidate.coverUrl
         val (snapshot, revisions) = GameLibraryFacade.loadGamesWithBindingRevisions(context, listOf(game))
         val existing = snapshot.singleOrNull() ?: return null
         val generation = revisions.getValue(game.uri).entryGeneration
-        val cover = if (candidate.source == AppSettingsStore.COVER_SOURCE_STEAM) {
-            val appId = candidate.id.toIntOrNull()
-            CoverImageCache.download(context, downloadUrl, prefix, source = candidate.source)
-                ?: appId?.let { SteamCoverSource.downloadSteamHeader(context, game, it) }
-        } else {
-            CoverImageCache.download(
-                context = context,
-                imageUrl = downloadUrl,
-                prefix = prefix,
-                source = candidate.source,
-            )
-        } ?: return null
+        val cover = CoverImageCache.downloadForBinding(context, downloadUrl, game.uri, candidate.source)
+            ?: if (candidate.source == AppSettingsStore.COVER_SOURCE_STEAM) {
+                candidate.id.toIntOrNull()?.let { SteamCoverSource.downloadSteamHeader(context, game, it) }
+            } else null
+        if (cover == null) return null
         // 只查询玩家选中的作品。补查发生在库锁外，失败不能阻止已经下载好的封面落库。
         val refresh = !AppSettingsStore.onlyMissingTitles(context)
         val names = selectedTitles(context, existing, candidate, refresh)
@@ -392,8 +384,8 @@ object CoverScraperService {
                 val hits = searchWithSource(context, source, game.title, 5, game.vndbId)
                 val hit = collect(hits) ?: hits.firstOrNull() ?: return null
                 if (!download || hit.coverUrl.isBlank()) return null
-                val uri = CoverImageCache.download(context, hit.downloadUrl ?: hit.coverUrl,
-                    "vndb_${stableKey(game.uri)}", source = source) ?: return null
+                val uri = CoverImageCache.downloadForBinding(context, hit.downloadUrl ?: hit.coverUrl, game.uri, source)
+                    ?: return null
                 game.copy(coverUri = uri, coverSource = source, vndbId = hit.id, metadataTitle = hit.metadataTitle)
             }
             AppSettingsStore.COVER_SOURCE_HIKARINAGI -> HikarinagiCoverSource.fetchBestCover(context, game, download, names.takeIf { lookupTitles })
@@ -478,10 +470,10 @@ private object HikarinagiCoverSource {
         if (!download) return null
         val candidate = hits.filter { it.coverUrl.isNotBlank() && (id == null || it.id == id) }.maxByOrNull { it.score } ?: return null
 
-        val cover = CoverImageCache.download(
+        val cover = CoverImageCache.downloadForBinding(
             context,
             candidate.coverUrl,
-            "hikarinagi_${stableKey(game.uri)}",
+            game.uri,
             source = AppSettingsStore.COVER_SOURCE_HIKARINAGI,
         )
             ?: return null
@@ -652,7 +644,7 @@ private object SteamCoverSource {
         if (!download) return null
         for (candidate in match?.let(::listOf) ?: candidates) {
             val appId = candidate.id.toIntOrNull() ?: continue
-            val cover = CoverImageCache.download(context, candidate.coverUrl, "steam_${stableKey(game.uri)}", source = AppSettingsStore.COVER_SOURCE_STEAM)
+            val cover = CoverImageCache.downloadForBinding(context, candidate.coverUrl, game.uri, AppSettingsStore.COVER_SOURCE_STEAM)
                 ?: if (match != null) downloadHeader(context, game, simplifiedDetails) else downloadSteamHeader(context, game, appId)
             if (cover != null) {
                 return game.copy(
@@ -692,7 +684,7 @@ private object SteamCoverSource {
     private fun downloadHeader(context: Context, game: ScanGame, data: JSONObject?): String? {
         val header = data?.optNonBlankString("header_image").orEmpty()
         if (header.isBlank()) return null
-        return CoverImageCache.download(context, header, "steam_${stableKey(game.uri)}", source = AppSettingsStore.COVER_SOURCE_STEAM)
+        return CoverImageCache.downloadForBinding(context, header, game.uri, AppSettingsStore.COVER_SOURCE_STEAM)
     }
 }
 

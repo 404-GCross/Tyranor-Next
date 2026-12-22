@@ -171,7 +171,7 @@ object CoverScrapeTaskManager {
         if (persisted != null && persisted.coverUri == scraped.coverUri) {
             // 换封面成功后清理被替换的旧图。mergeScrapedCover 仅在 current 与任务快照一致时生效，
             // 因此此时 original.coverUri 就是落库前的旧封面；deleteCachedCover 只在 covers_remote
-            // 目录内删除，并自动跳过与新封面相同的文件（重复刮削同一 URL 时新旧为同一文件）。
+            // 目录内删除，并自动跳过与新封面相同的文件。
             CoverImageCache.deleteCachedCover(context, original.coverUri, exceptUri = persisted.coverUri)
             return persisted to revisionsAfter
         }

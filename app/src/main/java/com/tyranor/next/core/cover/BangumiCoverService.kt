@@ -60,10 +60,10 @@ internal object BangumiCoverService {
         candidate: CoverSearchCandidate,
     ): ScanGame? {
         if (candidate.coverUrl.isBlank()) return null
-        val cover = CoverImageCache.download(
+        val cover = CoverImageCache.downloadForBinding(
             context,
             candidate.coverUrl,
-            "bangumi_${stableKey(game.uri)}",
+            game.uri,
             source = AppSettingsStore.COVER_SOURCE_BANGUMI,
         ) ?: return null
         return game.copy(
