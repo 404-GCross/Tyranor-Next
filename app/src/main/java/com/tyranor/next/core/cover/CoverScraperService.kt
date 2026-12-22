@@ -391,7 +391,9 @@ object CoverScraperService {
                 game.copy(coverUri = uri, coverSource = source, vndbId = hit.id, metadataTitle = hit.metadataTitle)
             }
             AppSettingsStore.COVER_SOURCE_HIKARINAGI -> HikarinagiCoverSource.fetchBestCover(context, game, download, names.takeIf { lookupTitles })
-            AppSettingsStore.COVER_SOURCE_STEAM -> SteamCoverSource.fetchBestCover(context, game, download, names.takeIf { lookupTitles }, requestedLanguages)
+            AppSettingsStore.COVER_SOURCE_STEAM -> SteamCoverSource.fetchBestCover(
+                context, game, download, names, requestedLanguages, lookupTitles,
+            )
             else -> null
         }
     }
@@ -629,25 +631,30 @@ private object SteamCoverSource {
     }
 
     fun fetchBestCover(
-        context: Context, game: ScanGame, download: Boolean, names: TitleCollection?, requestedLanguages: List<GameTitleLanguage>,
+        context: Context, game: ScanGame, download: Boolean, names: TitleCollection?,
+        requestedLanguages: List<GameTitleLanguage>, lookupTitles: Boolean,
     ): ScanGame? {
         val query = cleanTitle(game.title)
         if (query.isBlank()) return null
-        val primary = runCatchingCancellable { searchCandidates(query, 3) }
-        val candidates = primary.getOrDefault(emptyList())
         val hasSteamTitle = game.titles.localized.values.any { it.source == AppSettingsStore.COVER_SOURCE_STEAM }
-        val simplifiedMatch = LocalizedTitleResolver.match(game, candidates)
-        val match = simplifiedMatch ?: if (names != null || hasSteamTitle) runCatchingCancellable {
+        // 关闭名称获取后只搜索一次。已知本地名是 Steam 日文名时直接查询对应商店。
+        val japanese = game.titles.localized[GameTitleLanguage.JAPANESE]
+        val searchJapanese = names == null && japanese?.source == AppSettingsStore.COVER_SOURCE_STEAM &&
+            japanese.scraped?.let(LocalizedTitleResolver::matchKey) == LocalizedTitleResolver.matchKey(query)
+        val primary = runCatchingCancellable { searchCandidates(query, 3, if (searchJapanese) "japanese" else "schinese") }
+        val candidates = primary.getOrDefault(emptyList())
+        val firstMatch = LocalizedTitleResolver.match(game, candidates)
+        val match = firstMatch ?: if (names != null && (lookupTitles || hasSteamTitle)) runCatchingCancellable {
             LocalizedTitleResolver.match(game, searchCandidates(query, 3, "japanese"))
         }.getOrNull() else null
         if (match == null) primary.exceptionOrNull()?.let { throw it }
         val simplifiedDetails by lazy {
             match?.id?.toIntOrNull()?.let { details(it, "schinese") }
         }
-        if (names != null && match != null) {
+        if (lookupTitles && names != null && match != null) {
             val titles = runCatchingCancellable {
                 selectedTitles(match, requestedLanguages, GameTitleLanguage.translations.filter(names::needs),
-                    simplifiedSearch = simplifiedMatch != null) { simplifiedDetails }
+                    simplifiedSearch = firstMatch != null) { simplifiedDetails }
             }.getOrDefault(emptyMap())
             names.add(AppSettingsStore.COVER_SOURCE_STEAM, titles)
         }
@@ -656,7 +663,7 @@ private object SteamCoverSource {
         val covers = when {
             hasSteamTitle -> listOfNotNull(match)
             match == null -> candidates
-            names != null -> listOf(match)
+            lookupTitles -> listOf(match)
             else -> listOf(match) + candidates.filterNot { it.id == match.id }
         }
         for (candidate in covers) {

@@ -95,6 +95,8 @@ internal object LocalizedTitleResolver {
         return if (valid) mapOf(lang to text) else emptyMap()
     }
 
+    internal fun matchKey(value: String): String = Normalizer.normalize(value.trim(), Normalizer.Form.NFKC).lowercase()
+
     /** Never assign a title just because a remote search ranked a game first. */
     fun match(game: ScanGame, candidates: List<CoverSearchCandidate>): CoverSearchCandidate? {
         val source = candidates.firstOrNull()?.source ?: return null
@@ -109,15 +111,14 @@ internal object LocalizedTitleResolver {
         if (source == AppSettingsStore.COVER_SOURCE_NEXTMOE && !game.vndbId.isNullOrBlank()) {
             candidates.singleOrNull { it.vndbId == game.vndbId }?.let { return it }
         }
-        fun key(value: String) = Normalizer.normalize(value.trim(), Normalizer.Form.NFKC).lowercase()
-        val wanted = key(cleanTitle(game.title))
+        val wanted = matchKey(cleanTitle(game.title))
         if (wanted.isEmpty()) return null
         return candidates.singleOrNull { item ->
-            key(item.title) == wanted || item.names.any { (lang, raw) ->
-                key(raw) == wanted || (source == AppSettingsStore.COVER_SOURCE_NEXTMOE &&
-                    NextMoeTitles.options(lang, raw, item.names.values).any { key(it) == wanted })
+            matchKey(item.title) == wanted || item.names.any { (lang, raw) ->
+                matchKey(raw) == wanted || (source == AppSettingsStore.COVER_SOURCE_NEXTMOE &&
+                    NextMoeTitles.options(lang, raw, item.names.values).any { matchKey(it) == wanted })
             } ||
-                (source != AppSettingsStore.COVER_SOURCE_HIKARINAGI && key(item.subtitle) == wanted)
+                (source != AppSettingsStore.COVER_SOURCE_HIKARINAGI && matchKey(item.subtitle) == wanted)
         }
     }
 }

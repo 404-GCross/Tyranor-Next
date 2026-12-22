@@ -272,6 +272,15 @@ class LocalizedTitleResolverTest {
         CoverImageCache.testDownloadResult = { downloaded += it; "file:///winner.jpg" }
         CoverScraperService.scrapeLibraryCovers(ctx, listOf(updated))
         assertTrue(downloaded.single().contains("/apps/111/"))
+        // 关闭名称获取后可以用已确认的日文名直接搜图，不再向第二个商店发相同关键词。
+        AppSettingsStore.setScrapeTitles(ctx, false)
+        urls.clear()
+        downloaded.clear()
+        val halfWidth = updated.copy(title = "ｻﾉﾊﾞｳｨｯﾁ")
+        val coverOnly = CoverScraperService.scrapeLibraryCovers(ctx, listOf(halfWidth)).games.single()
+        assertTrue(urls.single().contains("storesearch") && urls.single().contains("l=japanese"))
+        assertTrue(downloaded.single().contains("/apps/111/"))
+        assertEquals(updated.titles, coverOnly.titles)
     }
 
     @Test fun steamMatchesChineseLocalNamesWithAndWithoutCoverDownload() = runBlocking {
