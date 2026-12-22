@@ -102,6 +102,11 @@ class DossierLinkPlanTest {
         stores.run(plan(DossierPresence.CONFLICT, DossierSide.DOSSIER).steps())
         assertEquals("dossier", stores.at(live.uri, DossierStore.SAVES))
         assertEquals("game", stores.at(dossierDataKey("current"), DossierStore.SAVES))
+        assertTrue(
+            plan(DossierPresence.CONFLICT, DossierSide.DOSSIER).steps().any {
+                it.store == DossierStore.SAVE_VERSIONS && it.from == live.uri && it.to == dossierDataKey("current")
+            },
+        )
         assertNull(stores.at(saved.uri, DossierStore.SAVES))
         assertEquals("dossier+game", stores.at(saved.uri, DossierStore.PLAYTIME))
         assertNull(stores.at(live.uri, DossierStore.PLAYTIME))

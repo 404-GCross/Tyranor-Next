@@ -17,6 +17,7 @@ import com.tyranor.next.core.game.save.sync.SaveSyncException
 import com.tyranor.next.core.game.scan.GameRootMatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -233,6 +234,12 @@ object GameLibraryFacade {
                 }
             }.also { if (!skipPersistForTest) GameDossiers.onLibraryChanged(context) }
         }
+
+    /**
+     * 档案换绑或放弃自动接回时使用：与 [registerGames] 互斥，它读到的档案快照在条目发布之前不会过时，
+     * 不会让新条目拿到刚被别处接管或即将删除的数据键。写队列不取这把锁，[write] 里可以等它。
+     */
+    internal fun <T> withoutRegistration(write: suspend () -> T): T = gameWrites.update { runBlocking { write() } }
 
     /** 档案关联或解除后发布已经落库的资料，并同步最近打开与快捷启动里的同一条目。 */
     internal fun applyDossierProfile(context: Context, game: ScanGame) {

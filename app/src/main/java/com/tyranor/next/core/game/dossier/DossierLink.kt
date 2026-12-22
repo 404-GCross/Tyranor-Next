@@ -105,7 +105,8 @@ internal class DossierLinkPlan(
         }
         if (takesDossier(DossierField.SAVES)) {
             if (presence[DossierField.SAVES] == DossierPresence.CONFLICT) {
-                add(DossierMove.of(DossierStore.SAVES, game.uri, dossierDataKey(replaced.dossierId), game))
+                // 当前游戏的本机历史版本随它的存档一起归被换下的档案。
+                addAll(DossierMove.parkSaves(game.uri, replaced.dossierId, game))
             }
             add(DossierMove.of(DossierStore.SAVES, vault, game.uri, game))
         }

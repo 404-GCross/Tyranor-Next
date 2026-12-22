@@ -46,6 +46,9 @@ internal class DossierSaveVault(private val bases: List<File>) {
     /** 与 [park] 相同，但保留 [directory]，用于同名目录仍被其他游戏使用的情况。 */
     fun copyIn(dossierId: String, engine: String, directory: File): Boolean {
         if (!holdsFiles(directory)) return false
+        // 记账前中断会重放同一步；最近的一份内容相同就不再多存。
+        val latest = saves(dossierId).firstOrNull { it.engine == engine }
+        if (latest != null && sameFiles(directory, latest.data)) return true
         copyTree(directory, File(newSlot(dossierId, engine, directory), VaultedSave.DATA))
         return true
     }
@@ -66,7 +69,8 @@ internal class DossierSaveVault(private val bases: List<File>) {
         val held = saves(dossierId).filter { it.engine == engine }
         val saved = held.firstOrNull { holdsFiles(it.data) } ?: held.firstOrNull() ?: return false
         if (holdsFiles(target)) return false
-        for (entry in saved.slot.listFiles().orEmpty()) {
+        // 本体最后放回：中途断开时目标仍没有本体，重放能把剩下的接着放回。
+        for (entry in saved.slot.listFiles().orEmpty().sortedBy { it.name == VaultedSave.DATA }) {
             val suffix = entry.name.removePrefix(VaultedSave.DATA)
             val destination = File(target.parentFile, target.name + suffix)
             if (holdsFiles(destination)) continue
@@ -142,6 +146,15 @@ internal class DossierSaveVault(private val bases: List<File>) {
             return Files.walk(root).use { paths ->
                 paths.iterator().asSequence().filter { Files.isRegularFile(it, NOFOLLOW_LINKS) }.map { it.toFile() }.toList()
             }.sortedBy { it.path }
+        }
+
+        private fun sameFiles(first: File, second: File): Boolean {
+            val left = files(first)
+            val right = files(second)
+            return left.size == right.size && left.zip(right).all { (a, b) ->
+                a.relativeTo(first) == b.relativeTo(second) && a.length() == b.length() &&
+                    a.readBytes().contentEquals(b.readBytes())
+            }
         }
 
         private fun moveTree(source: File, target: File) {

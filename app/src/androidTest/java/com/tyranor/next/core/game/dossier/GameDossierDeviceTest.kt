@@ -25,6 +25,7 @@ import com.tyranor.next.core.game.playtime.PlaytimeRecordEntity
 import com.tyranor.next.core.game.playtime.PlaytimeRecordSnapshot
 import com.tyranor.next.core.game.save.GameSaveManager
 import com.tyranor.next.core.game.storage.GameDataKeys
+import com.tyranor.next.core.game.storage.GameDossierEntity
 import com.tyranor.next.core.game.storage.GameEntity
 import com.tyranor.next.core.game.storage.GameLibraryDatabase
 import com.tyranor.next.core.game.storage.GameLibraryFacade
@@ -557,6 +558,25 @@ class GameDossierDeviceTest {
         assertTrue(meta.deleteRecursively())
         GameDossiers.delete(context, id).value()
         assertTrue(GameDossiers.list(context).isEmpty())
+    }
+
+    /** 别的路径上没收完的存档与这款同名文件夹的游戏共用目录时，启动前要先收走。 */
+    @Test
+    fun launchSettlesAPendingCollectionFromAnotherPathSharingTheDirectory() = runBlocking {
+        val live = game("here/Same")
+        add(live)
+        writeSave(live, "left-behind")
+        val gone = game("there/Same")
+        val row = GameDossierEntity.create("gone", gone, now = 1L, boundUri = null, detachedAt = 1L)
+        GameLibraryDatabase.get(context).gameDossierDao().upsert(
+            listOf(row.copy(pendingMoves = DossierMove.encode(DossierMove.parkSaves(gone.uri, "gone", gone)))),
+        )
+
+        assertTrue(GameDossiers.settleSaves(context, live))
+        assertTrue(GameLibraryDatabase.get(context).gameDossierDao().pending().isEmpty())
+        assertEquals("left-behind", DossierData(context).saves.vault.saves("gone").single().data.resolve("save1.dat").readText())
+        // 当前游戏还在用这个目录，只复制、不移走。
+        assertEquals("left-behind", File(saves(live), "save1.dat").readText())
     }
 
     @Test

@@ -11,6 +11,7 @@ import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.notes.GameNotes
 import com.tyranor.next.core.game.playtime.GamePlaytimeRepository
 import com.tyranor.next.core.game.playtime.PlaytimeRecordSnapshot
+import com.tyranor.next.core.game.save.GameSaveManager
 import com.tyranor.next.core.game.storage.GameDossierEntity
 import java.io.File
 import java.io.IOException
@@ -153,6 +154,10 @@ internal class GameDossierExporter(context: Context) {
     private val app = context.applicationContext
 
     suspend fun export(row: GameDossierEntity, game: ScanGame, destination: Uri) {
+        // 外部存储暂时不可用时找不到那里的存档，不能导出一份缺存档却报告成功的档案。
+        if (GameSaveManager.keepsSavesInExternalFiles(game.engine) && app.getExternalFilesDir(null) == null) {
+            throw IOException("External app storage is unavailable")
+        }
         val data = DossierData(app)
         GamePlaytimeRepository.refresh(app)
         val guide = LocalGuideStore.current(app, row.guideKey)
@@ -179,7 +184,17 @@ internal class GameDossierExporter(context: Context) {
             staging.outputStream().use { content.writeTo(it, coroutine::ensureActive) }
             val output = app.contentResolver.openOutputStream(destination, "wt")
                 ?: throw IOException("Export destination is unavailable")
-            output.use { target -> staging.inputStream().use { it.copyTo(target) } }
+            output.use { target ->
+                staging.inputStream().use { source ->
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    while (true) {
+                        coroutine.ensureActive()
+                        val count = source.read(buffer)
+                        if (count < 0) break
+                        target.write(buffer, 0, count)
+                    }
+                }
+            }
             delivered = true
         } finally {
             staging.delete()

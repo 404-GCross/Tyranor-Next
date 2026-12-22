@@ -91,6 +91,18 @@ class DossierSaveVaultTest {
     }
 
     @Test
+    fun replayedCopyDoesNotKeepADuplicate() {
+        val directory = File(external, "save/shared").also { save(it) }
+        assertTrue(vault.copyIn("id", "ONS", directory))
+        assertTrue(vault.copyIn("id", "ONS", directory))
+        assertEquals(1, vault.saves("id").size)
+        // 内容变过就另存一份。
+        save(directory, text = "two")
+        assertTrue(vault.copyIn("id", "ONS", directory))
+        assertEquals(2, vault.saves("id").size)
+    }
+
+    @Test
     fun emptyDirectoriesDoNotCreateSaves() {
         assertFalse(vault.park("id", "ONS", File(files, "missing")))
         assertFalse(vault.park("id", "ONS", File(files, "empty").apply { mkdirs() }))

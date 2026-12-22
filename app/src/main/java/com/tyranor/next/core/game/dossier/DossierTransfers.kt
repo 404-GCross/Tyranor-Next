@@ -14,7 +14,10 @@ import com.tyranor.next.core.game.save.RpgSavePendingStore
 import com.tyranor.next.core.game.save.RpgSaveSyncState
 import com.tyranor.next.core.game.save.sync.SaveContentHash
 import com.tyranor.next.core.game.save.sync.SaveRetention
+import com.tyranor.next.core.game.save.sync.SaveSyncError
+import com.tyranor.next.core.game.save.sync.SaveSyncException
 import com.tyranor.next.core.game.save.sync.SaveSyncLocks
+import com.tyranor.next.core.game.save.sync.SaveSyncRuntime
 import com.tyranor.next.core.game.storage.GameDossierEntity
 import com.tyranor.next.core.game.storage.GameLibraryDatabase
 import com.tyranor.next.core.game.storage.GameLibraryFacade
@@ -57,10 +60,12 @@ internal class DossierSaves(context: Context) {
     fun sharedWithOthers(directory: File, claimants: List<ScanGame>, ownUris: Set<String>): Boolean =
         sharesSaveDirectory(directory, claimants, ownUris, ::directory)
 
-    /** 未收走的存档 [moves] 是否就在 [game] 将要使用的目录里。 */
+    /** [moves] 里还要收走的存档是否就在 [game] 将要使用的目录里；按文件夹名寻址时可能来自别的路径。 */
     fun occupies(moves: List<DossierMove>, game: ScanGame): Boolean {
+        val parking = moves.filter { it.store == DossierStore.SAVES && it.to.startsWith(DOSSIER_KEY_PREFIX) }
+        if (parking.isEmpty()) return false
         val target = directory(game) ?: return false
-        return moves.any { directory(game(it.from, EngineType.valueOf(it.engine))) == target }
+        return parking.any { directory(game(it.from, EngineType.valueOf(it.engine))) == target }
     }
 
     fun versionsDirectory(uri: String): File =
@@ -101,7 +106,10 @@ internal class DossierSaves(context: Context) {
             synchronized(RpgSaveSyncState.INTEROP_LOCK) {
                 val engine = EngineType.valueOf(move.engine)
                 if (parking) {
-                    val directory = managedDirectory(game(move.from, engine)) ?: return@synchronized
+                    val source = game(move.from, engine)
+                    val directory = managedDirectory(source) ?: return@synchronized
+                    // 待办可能在提交之后、甚至下次启动时才执行，此时游戏也许正在用这个目录。
+                    if (SaveSyncRuntime.isGameRunning(app, source)) throw SaveSyncException(SaveSyncError.GAME_RUNNING)
                     park(
                         move.to.removePrefix(DOSSIER_KEY_PREFIX), move.engine, directory,
                         GameSaveManager.transactionSiblings(directory), move.from, claimants,

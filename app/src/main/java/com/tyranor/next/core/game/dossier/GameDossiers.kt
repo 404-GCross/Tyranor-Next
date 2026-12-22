@@ -85,23 +85,23 @@ object GameDossiers {
     }
 
     /**
-     * 启动 [game] 前续做与它的路径有关的存档搬动。返回 false 表示上一份档案的存档还占着它的存档目录，
+     * 启动 [game] 前续做与它有关的存档搬动。返回 false 表示上一份档案的存档还占着它的存档目录，
      * 此时启动会让新游戏读到旧存档，应稍后重试。放回失败不影响启动，存档仍在档案里。
      */
     internal suspend fun settleSaves(context: Context, game: ScanGame): Boolean {
         GameLibraryRepository.awaitPendingWrites()
         val app = context.applicationContext
-        suspend fun waiting(incoming: Boolean) = dao(app).pending().filter { row ->
-            DossierMove.decode(row.pendingMoves).any {
-                it.store == DossierStore.SAVES && (it.from == game.uri || (incoming && it.to == game.uri))
-            }
-        }
-        if (waiting(incoming = true).isEmpty()) return true
+        suspend fun pending() = dao(app).pending().map { row ->
+            row.dossierId to DossierMove.decode(row.pendingMoves).filter { it.store == DossierStore.SAVES }
+        }.filter { it.second.isNotEmpty() }
+        if (pending().isEmpty()) return true
+        val saves = DossierSaves(app)
+        fun related(moves: List<DossierMove>) =
+            moves.any { it.from == game.uri || it.to == game.uri } || saves.occupies(moves, game)
+        if (pending().none { related(it.second) }) return true
         return operations.withLock {
-            for (row in waiting(incoming = true)) DossierTransfers(app).run(row.dossierId)
-            val left = waiting(incoming = false).flatMap { DossierMove.decode(it.pendingMoves) }
-                .filter { it.store == DossierStore.SAVES && it.from == game.uri }
-            left.isEmpty() || !DossierSaves(app).occupies(left, game)
+            for ((id, moves) in pending()) if (related(moves)) DossierTransfers(app).run(id)
+            !saves.occupies(pending().flatMap { it.second }, game)
         }
     }
 
@@ -423,20 +423,22 @@ object GameDossiers {
         now: Long,
         rows: () -> List<GameDossierEntity>,
     ) {
-        val committed = GameLibraryRepository.writeAwaited(context) { app, control ->
-            control.beginCommit()
-            val database = GameLibraryDatabase.get(app)
-            database.withTransaction {
-                val dossiers = database.gameDossierDao()
-                if (expected.any { dossiers.find(it.dossierId) != it }) return@withTransaction false
-                val library = database.gameLibraryDao()
-                val existing = library.getGameByUri(game.uri) ?: return@withTransaction false
-                // 后台刮削可能刚写入新封面或绑定，不能用旧资料盖掉。
-                if (!sameDossierProfile(existing.toModel(), current)) return@withTransaction false
-                for (row in rows()) dossiers.upsert(listOf(row))
-                library.upsertGames(listOf(GameEntity.from(game, existing.discoveredAt, now, existing.rootUri)))
-                true
-            }.also { if (it) GameDataKeys.publish(app, database.gameDossierDao().all()) }
+        val committed = GameLibraryFacade.withoutRegistration {
+            GameLibraryRepository.writeAwaited(context) { app, control ->
+                control.beginCommit()
+                val database = GameLibraryDatabase.get(app)
+                database.withTransaction {
+                    val dossiers = database.gameDossierDao()
+                    if (expected.any { dossiers.find(it.dossierId) != it }) return@withTransaction false
+                    val library = database.gameLibraryDao()
+                    val existing = library.getGameByUri(game.uri) ?: return@withTransaction false
+                    // 后台刮削可能刚写入新封面或绑定，不能用旧资料盖掉。
+                    if (!sameDossierProfile(existing.toModel(), current)) return@withTransaction false
+                    for (row in rows()) dossiers.upsert(listOf(row))
+                    library.upsertGames(listOf(GameEntity.from(game, existing.discoveredAt, now, existing.rootUri)))
+                    true
+                }.also { if (it) GameDataKeys.publish(app, database.gameDossierDao().all()) }
+            }
         }
         if (!committed) fail(DossierError.CHANGED)
         GameLibraryFacade.applyDossierProfile(context, game)
@@ -479,14 +481,16 @@ object GameDossiers {
             data.saves.sharedWithOthers(directory, data.saves.claimants(), setOf(uri))
         val moves = DossierMove.parkSaves(uri, row.dossierId, game)
             .filterNot { shared && it.store == DossierStore.SAVES }
-        val withdrawn = GameLibraryRepository.writeAwaited(context) { app, control ->
-            control.beginCommit()
-            val database = GameLibraryDatabase.get(app)
-            database.withTransaction {
-                val dossiers = database.gameDossierDao()
-                if (dossiers.find(row.dossierId) != row) return@withTransaction false
-                dossiers.upsert(listOf(row.copy(reattachUri = null, pendingMoves = DossierMove.encode(moves))))
-                true
+        val withdrawn = GameLibraryFacade.withoutRegistration {
+            GameLibraryRepository.writeAwaited(context) { app, control ->
+                control.beginCommit()
+                val database = GameLibraryDatabase.get(app)
+                database.withTransaction {
+                    val dossiers = database.gameDossierDao()
+                    if (dossiers.find(row.dossierId) != row) return@withTransaction false
+                    dossiers.upsert(listOf(row.copy(reattachUri = null, pendingMoves = DossierMove.encode(moves))))
+                    true
+                }
             }
         }
         if (!withdrawn) fail(DossierError.CHANGED)
