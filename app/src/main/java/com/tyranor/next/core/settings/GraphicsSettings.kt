@@ -18,6 +18,7 @@ enum class GraphicsFamily(val preferenceKey: String, val overrideKey: String) {
     // 共用同一套滤镜设置与单游戏覆盖键。
     SIGLUS("siglus_graphics_v1", "siglus_graphics_v1"),
     ONS("ons_graphics_v1", "ons_graphics_v1"),
+    ETHORNELL("ethornell_graphics_v1", "ethornell_graphics_v1"),
     SOFTPAL("softpal_graphics_v1", "softpal_graphics_v1"),
 }
 
@@ -41,6 +42,7 @@ fun EngineType.graphicsFamily(): GraphicsFamily? = when (this) {
     EngineType.ARTEMIS -> GraphicsFamily.ARTEMIS
     EngineType.SIGLUS, EngineType.REALLIVE, EngineType.AVG32, EngineType.UK2 -> GraphicsFamily.SIGLUS
     EngineType.ONS -> GraphicsFamily.ONS
+    EngineType.ETHORNELL -> GraphicsFamily.ETHORNELL
     EngineType.SOFTPAL -> GraphicsFamily.SOFTPAL
     // 不写 `else -> null`：新增枚举值必须在此显式表态，否则编译失败（R18-3）。
     EngineType.TYRANO,
@@ -53,7 +55,6 @@ fun EngineType.graphicsFamily(): GraphicsFamily? = when (this) {
     EngineType.XSYS4,
     EngineType.SYSTEMNNN,
     EngineType.FVP,
-    EngineType.ETHORNELL,
     EngineType.RENPY,
     EngineType.RUFFLE,
     EngineType.GODOT3,
@@ -209,7 +210,7 @@ data class GraphicsCapabilities(val supported: Boolean, val runtimeDependent: Bo
                 GraphicsFamily.SIGLUS -> true
                 // ONScripter 经 vendored SDL2 胶水代理接入，恒可配置；
                 // 运行时动态获取脚本逻辑尺寸，SDL 将输出完整画入代理窗口。
-                GraphicsFamily.SOFTPAL, GraphicsFamily.ONS -> true
+                GraphicsFamily.SOFTPAL, GraphicsFamily.ETHORNELL, GraphicsFamily.ONS -> true
             }
             return GraphicsCapabilities(supported)
         }
@@ -283,7 +284,7 @@ object GraphicsSettingsCodec {
                 artEnabled = snapshot[EngineSettingsStore.KEY_ARTEMIS_ANIME4K_ENABLED] as? Boolean ?: false,
                 artMode = EngineSettingsStore.normalizeArtAnime4kMode(snapshot[EngineSettingsStore.KEY_ARTEMIS_ANIME4K_MODE] as? String))
             GraphicsFamily.SIGLUS -> GraphicsSettings.defaults(family)
-            GraphicsFamily.SOFTPAL, GraphicsFamily.ONS -> GraphicsSettings.defaults(family)
+            GraphicsFamily.SOFTPAL, GraphicsFamily.ETHORNELL, GraphicsFamily.ONS -> GraphicsSettings.defaults(family)
         }
     }
 
@@ -331,7 +332,7 @@ object GraphicsSettingsCodec {
             chain = listOf(GraphicsNode(artMode.takeIf { it in IDS && it != "lanczos" } ?: "s"), GraphicsNode("lanczos")),
         )
         GraphicsFamily.SIGLUS -> GraphicsSettings.defaults(family)
-        GraphicsFamily.SOFTPAL, GraphicsFamily.ONS -> GraphicsSettings.defaults(family)
+        GraphicsFamily.SOFTPAL, GraphicsFamily.ETHORNELL, GraphicsFamily.ONS -> GraphicsSettings.defaults(family)
     }
 
     fun legacyOverride(json: JSONObject, family: GraphicsFamily): GraphicsOverride = when (family) {
@@ -351,7 +352,7 @@ object GraphicsSettingsCodec {
             )
         }
         GraphicsFamily.SIGLUS -> GraphicsOverride()
-        GraphicsFamily.SOFTPAL, GraphicsFamily.ONS -> GraphicsOverride()
+        GraphicsFamily.SOFTPAL, GraphicsFamily.ETHORNELL, GraphicsFamily.ONS -> GraphicsOverride()
     }
 
     private fun decodeRefresh(value: Any?): Int? {

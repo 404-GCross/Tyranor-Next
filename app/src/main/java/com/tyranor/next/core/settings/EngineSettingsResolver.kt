@@ -88,6 +88,10 @@ object EngineSettingsResolver {
                 EngineSettingsStore.getGraphicsSettings(app, GraphicsFamily.ONS),
                 GraphicsSettingsCodec.readOverride(override, GraphicsFamily.ONS),
             ),
+            ethornellGraphics = GraphicsSettingsCodec.resolve(
+                EngineSettingsStore.getGraphicsSettings(app, GraphicsFamily.ETHORNELL),
+                GraphicsSettingsCodec.readOverride(override, GraphicsFamily.ETHORNELL),
+            ),
             softpalGraphics = GraphicsSettingsCodec.resolve(
                 EngineSettingsStore.getGraphicsSettings(app, GraphicsFamily.SOFTPAL),
                 GraphicsSettingsCodec.readOverride(override, GraphicsFamily.SOFTPAL),
@@ -462,6 +466,7 @@ data class ResolvedEngineSettings(
     val siglusGraphics: GraphicsSettings = GraphicsSettings.defaults(GraphicsFamily.SIGLUS),
     /** ONScripter 共用滤镜链生效值（经 vendored SDL2 胶水代理消费）。 */
     val onsGraphics: GraphicsSettings = GraphicsSettings.defaults(GraphicsFamily.ONS),
+    val ethornellGraphics: GraphicsSettings = GraphicsSettings.defaults(GraphicsFamily.ETHORNELL),
     val softpalGraphics: GraphicsSettings = GraphicsSettings.defaults(GraphicsFamily.SOFTPAL),
     val krEngineVersion: String,
     val krKernel: String,

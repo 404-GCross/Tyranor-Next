@@ -310,6 +310,7 @@ class GraphicsSettingsCodecTest {
             EngineType.AVG32 to GraphicsFamily.SIGLUS,
             EngineType.UK2 to GraphicsFamily.SIGLUS,
             EngineType.SOFTPAL to GraphicsFamily.SOFTPAL,
+            EngineType.ETHORNELL to GraphicsFamily.ETHORNELL,
             EngineType.ONS to GraphicsFamily.ONS,
         )
         // 显式列出「确认没有滤镜族」的引擎：不在 expected 也不在此处的引擎一律判失败，
@@ -317,7 +318,7 @@ class GraphicsSettingsCodecTest {
         val noFamily = setOf(
             EngineType.TYRANO, EngineType.RPGMAKER, EngineType.RPG_MV, EngineType.RPG_MZ,
             EngineType.VN, EngineType.WEB_OTHER, EngineType.XSYS35, EngineType.XSYS4,
-            EngineType.SYSTEMNNN, EngineType.FVP, EngineType.ETHORNELL, EngineType.RENPY,
+            EngineType.SYSTEMNNN, EngineType.FVP, EngineType.RENPY,
             EngineType.RUFFLE, EngineType.RUNTIME_MODULE, EngineType.YURIS, EngineType.CATSYSTEM2,
             EngineType.GODOT3, EngineType.GODOT4,
             EngineType.IMPACTO, EngineType.EASYRPG, EngineType.SHIINARIO, EngineType.AGE, EngineType.MINORI, EngineType.MAJIRO, EngineType.PC, EngineType.ANDROID_APP, EngineType.PSP,

@@ -96,12 +96,13 @@ class EngineSettingsKindGraphicsTest {
             EngineSettingsKind.SIGLUS to GraphicsFamily.SIGLUS,
             EngineSettingsKind.FRAMEBUFFER to GraphicsFamily.SIGLUS,
             EngineSettingsKind.SOFTPAL to GraphicsFamily.SOFTPAL,
+            EngineSettingsKind.ETHORNELL to GraphicsFamily.ETHORNELL,
             EngineSettingsKind.ONS to GraphicsFamily.ONS,
         )
         val noFamily = setOf(
             EngineSettingsKind.RPG_MAKER, EngineSettingsKind.TYRANO, EngineSettingsKind.RENPY,
             EngineSettingsKind.RUFFLE, EngineSettingsKind.IMPACTO, EngineSettingsKind.EASYRPG, EngineSettingsKind.SHIINARIO, EngineSettingsKind.AGE, EngineSettingsKind.MINORI, EngineSettingsKind.MAJIRO, EngineSettingsKind.FVP,
-            EngineSettingsKind.ETHORNELL, EngineSettingsKind.CMVS, EngineSettingsKind.SYSTEMNNN,
+            EngineSettingsKind.CMVS, EngineSettingsKind.SYSTEMNNN,
             EngineSettingsKind.XSYS35, EngineSettingsKind.XSYS4, EngineSettingsKind.PPSSPP,
             EngineSettingsKind.YURIS, EngineSettingsKind.WINLATOR,
             EngineSettingsKind.GODOT3, EngineSettingsKind.GODOT4,

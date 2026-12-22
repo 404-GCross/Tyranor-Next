@@ -94,6 +94,7 @@ internal fun EngineSettingsKind.graphicsFamily(): GraphicsFamily? = when (this) 
     // RealLive / AVG32 / UK2 与 Siglus 共用 libsiglus.so 运行库，滤镜设置共用。
     EngineSettingsKind.SIGLUS, EngineSettingsKind.FRAMEBUFFER -> GraphicsFamily.SIGLUS
     EngineSettingsKind.ONS -> GraphicsFamily.ONS
+    EngineSettingsKind.ETHORNELL -> GraphicsFamily.ETHORNELL
     EngineSettingsKind.SOFTPAL -> GraphicsFamily.SOFTPAL
     // 不写 `else -> null`：新增枚举值必须在此显式表态，否则编译失败（R18-3）。
     EngineSettingsKind.RPG_MAKER,
@@ -109,7 +110,6 @@ internal fun EngineSettingsKind.graphicsFamily(): GraphicsFamily? = when (this) 
     EngineSettingsKind.MINORI,
     EngineSettingsKind.MAJIRO,
     EngineSettingsKind.FVP,
-    EngineSettingsKind.ETHORNELL,
     EngineSettingsKind.CMVS,
     EngineSettingsKind.SYSTEMNNN,
     EngineSettingsKind.XSYS35,

@@ -6,6 +6,7 @@ import android.widget.FrameLayout;
 
 import com.core.gl.FilterDisplay;
 import com.core.gl.GraphicsFilterChain;
+import com.core.gl.GraphicsFilterDefinitions;
 
 import java.util.function.Consumer;
 
@@ -23,6 +24,16 @@ public final class SurfaceFilterOutput implements OnsGraphicsProxy.Listener {
             proxy.release();
             throw failure;
         }
+    }
+
+    /** Large windows would upscale already screen-sized buffers beyond the chain budget.
+     * Keep the window aspect and apply the same ratio to native input coordinates. */
+    public static int divisor(GraphicsFilterChain chain, int width, int height) {
+        if ((long) width * height <= 1920L * 1080L || width < 2 || height < 2) return 1;
+        for (GraphicsFilterChain.Step step : chain.steps()) {
+            if (step.enabled && GraphicsFilterDefinitions.find(step.id).nativeScale == 2) return 2;
+        }
+        return 1;
     }
 
     public void prepare(int width, int height, Consumer<Surface> ready) {
