@@ -2188,5 +2188,6 @@
     <string name="dossier_error_changed">記録簿の状態が変化しました。もう一度操作してください。</string>
     <string name="dossier_error_conflict">未選択の競合があります</string>
     <string name="dossier_error_storage">一部のデータの処理が完了していません。アプリを再起動すると続行されます。</string>
+    <string name="dossier_error_partial">操作は完了しました。一部のデータは次回の起動時に引き続き処理されます</string>
     <string name="dossier_error_export">エクスポートに失敗しました。ストレージの空き容量を確認して再試行してください。</string>
 </resources>

@@ -30,9 +30,17 @@ private const val SAVE_LOCK_WAIT_MS = 5_000L
 internal class DossierSaves(context: Context) {
     private val app = context.applicationContext
     private val manager = GameSaveManager(app)
-    val vault = DossierSaveVault(listOfNotNull(app.filesDir, app.getExternalFilesDir(null)))
+    // 应用进程看到的私有目录路径可能经过符号链接（数据隔离的挂载方式），存档安全校验会拒绝；
+    // 与 GameSaveManager 的清理流程一致，统一使用规范路径。
+    val vault = DossierSaveVault(listOfNotNull(app.filesDir, app.getExternalFilesDir(null)).map(::canonical))
 
-    fun directory(game: ScanGame): File? = manager.appManagedSaveDirectory(game)
+    fun directory(game: ScanGame): File? = manager.appManagedSaveDirectory(game)?.let(::canonical)
+
+    private fun canonical(file: File): File = try {
+        file.canonicalFile
+    } catch (_: java.io.IOException) {
+        file.absoluteFile
+    }
 
     /** 部分引擎按文件夹名存放独立存档，同名文件夹的另一款游戏会用到同一个目录。 */
     fun sharedWithOthers(directory: File, uri: String): Boolean =

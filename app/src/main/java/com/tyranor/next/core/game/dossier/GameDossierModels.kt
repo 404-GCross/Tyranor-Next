@@ -37,7 +37,12 @@ data class GameDossierDetails(
 
 data class GameDossierCandidate(val dossier: GameDossier, val match: DossierMatch, val pathMissing: Boolean)
 
-enum class DossierError { NOT_FOUND, IN_USE, GAME_RUNNING, CHANGED, UNRESOLVED_CONFLICT, STORAGE }
+enum class DossierError {
+    NOT_FOUND, IN_USE, GAME_RUNNING, CHANGED, UNRESOLVED_CONFLICT, STORAGE,
+
+    /** 关联或解除已经生效，但还有数据没搬完；下次启动或库变化时自动继续。 */
+    PARTIAL,
+}
 
 sealed interface DossierResult<out T> {
     data class Success<T>(val value: T) : DossierResult<T>

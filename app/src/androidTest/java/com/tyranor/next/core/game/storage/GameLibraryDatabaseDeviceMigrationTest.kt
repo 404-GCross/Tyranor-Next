@@ -406,10 +406,16 @@ class GameLibraryDatabaseDeviceMigrationTest {
                 GameLibraryDatabase.MIGRATION_3_4,
                 GameLibraryDatabase.MIGRATION_4_5,
                 GameLibraryDatabase.MIGRATION_5_6,
+                GameLibraryDatabase.MIGRATION_6_7,
             )
             .build()
         try {
             block(db)
+            // v7 只新增档案表；旧条目由启动流程补建档案，迁移本身不写入数据。
+            db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM game_dossiers").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
         } finally {
             db.close()
         }

@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tyranor.next.R
+import com.tyranor.next.core.game.dossier.DossierError
 import com.tyranor.next.core.game.dossier.DossierField
 import com.tyranor.next.core.game.dossier.DossierLinkPreview
 import com.tyranor.next.core.game.dossier.DossierResult
@@ -114,7 +115,7 @@ internal fun DossierGamePickDialog(
         title = { Text(stringResource(R.string.dossier_pick_game_title), style = MaterialTheme.typography.titleMedium) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                DossierSearch(query) { query = it }
+                DossierSearch(query, R.string.game_search_content_description) { query = it }
                 DossierChoices(R.string.dossier_pick_game_empty.takeIf { shown.isEmpty() }) {
                     items(shown, key = { it.uri }) { game ->
                         AppNavItem(
@@ -165,7 +166,8 @@ internal fun DossierLinkConfirmDialog(
             } finally {
                 linking = false
             }
-            if (linked.announce(context, R.string.dossier_linked)) latestOnLinked() else {
+            val committed = (linked as? DossierResult.Failure)?.error == DossierError.PARTIAL
+            if (linked.announce(context, R.string.dossier_linked) || committed) latestOnLinked() else {
                 // 状态可能已经变了，重新核对后再让用户决定。
                 choices = emptyMap()
                 preview = GameDossiers.preview(context.applicationContext, dossierId, gameUri)
@@ -275,14 +277,18 @@ private fun LinkSummary(
 }
 
 @Composable
-private fun DossierSearch(query: String, onQueryChange: (String) -> Unit) {
+private fun DossierSearch(
+    query: String,
+    label: Int = R.string.dossier_search,
+    onQueryChange: (String) -> Unit,
+) {
     // 弹窗正文内的输入框禁用点击反馈
     CompositionLocalProvider(LocalIndication provides NoIndication) {
         AppSearchField(
             query = query,
             onQueryChange = onQueryChange,
             leadingIcon = painterResource(R.drawable.ic_game_search),
-            iconContentDescription = stringResource(R.string.dossier_search),
+            iconContentDescription = stringResource(label),
             textStyle = MaterialTheme.typography.bodyMedium,
         )
     }

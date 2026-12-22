@@ -2188,5 +2188,6 @@
     <string name="dossier_error_changed">The dossier changed. Please try again.</string>
     <string name="dossier_error_conflict">Some conflicts are unresolved</string>
     <string name="dossier_error_storage">Some data was not processed. It will continue after the app restarts.</string>
+    <string name="dossier_error_partial">Done. Some data will finish moving the next time the app starts</string>
     <string name="dossier_error_export">Export failed. Check storage space and try again.</string>
 </resources>

@@ -238,7 +238,8 @@ object GameDossiers {
                 ),
             )
         }
-        if (!DossierTransfers(context).run(id)) fail(DossierError.STORAGE)
+        // 关联已经提交，数据没搬完时留在待办里续做；被换下的档案此时不能判断为空。
+        if (!DossierTransfers(context).run(id)) fail(DossierError.PARTIAL)
         if (!plan.keepsReplacedProfile) {
             val leftover = find(context, replaced.dossierId)
             if (data.isEmpty(leftover)) discard(context, data, leftover)
@@ -269,7 +270,7 @@ object GameDossiers {
                 GameDossierEntity.create(DossierLedger.newId(), fresh, now),
             )
         }
-        if (!DossierTransfers(context).run(id)) fail(DossierError.STORAGE)
+        if (!DossierTransfers(context).run(id)) fail(DossierError.PARTIAL)
     }
 
     /** 永久删除离线档案及其应用内数据，不触碰游戏目录。关联中的档案必须先从库中移除或解除关联。 */

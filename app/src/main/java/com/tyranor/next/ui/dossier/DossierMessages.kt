@@ -25,6 +25,7 @@ internal val DossierError.message: Int
         DossierError.CHANGED -> R.string.dossier_error_changed
         DossierError.UNRESOLVED_CONFLICT -> R.string.dossier_error_conflict
         DossierError.STORAGE -> R.string.dossier_error_storage
+        DossierError.PARTIAL -> R.string.dossier_error_partial
     }
 
 @get:StringRes

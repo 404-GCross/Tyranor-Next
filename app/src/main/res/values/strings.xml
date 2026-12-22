@@ -2188,5 +2188,6 @@
     <string name="dossier_error_changed">档案状态已变化，请重新操作</string>
     <string name="dossier_error_conflict">还有冲突没有选择</string>
     <string name="dossier_error_storage">部分数据没有处理完，重启应用后会继续</string>
+    <string name="dossier_error_partial">操作已生效，部分数据会在下次启动时继续处理</string>
     <string name="dossier_error_export">导出失败，请检查存储空间后重试</string>
 </resources>

@@ -77,6 +77,8 @@ class GameDossierDeviceTest {
         for (base in listOfNotNull(context.filesDir, context.getExternalFilesDir(null))) {
             File(base, DossierSaveVault.ROOT).deleteRecursively()
             File(base, "save").deleteRecursively()
+            File(base, "krkr_saves").deleteRecursively()
+            File(base, "cmvs/users").deleteRecursively()
         }
         root.deleteRecursively()
         Unit
@@ -245,6 +247,34 @@ class GameDossierDeviceTest {
         assertEquals(restored, current(moved.uri))
         assertEquals(DossierError.IN_USE, GameDossiers.link(context, id, moved.uri, emptyMap()).error())
         assertEquals(60_000L, linkedTo(moved.uri).playtimeMillis)
+    }
+
+    /** 这两种引擎的存档在内部 files 目录，应用进程经符号链接 `/data/user/0` 访问；其余用例只覆盖外部存储。 */
+    @Test
+    fun internalSavesFollowTheDossierThroughRemovalAndRelink() = runBlocking {
+        for (engine in listOf(EngineType.KIRIKIRI, EngineType.CMVS)) {
+            val old = game("internal/$engine", engine)
+            add(old)
+            PerGameSettingsStore.setBool(context, old.uri, PerGameSettingsStore.F_SCOPED_SAVE_DIR, true)
+            val id = linkedTo(old.uri).id
+            writeSave(old, "saved-$engine")
+            // 中断导入留下的同级备份也要一起收走、一起放回。
+            val sibling = File(saves(old).path + ".import_backup_retained/old.dat")
+                .apply { parentFile!!.mkdirs(); writeText("backup") }
+            remove(old)
+            // CMVS 定位存档时会重建空目录，只核对没有文件留下。
+            assertFalse(DossierSaveVault.holdsFiles(saves(old)))
+            assertFalse(sibling.exists())
+            assertEquals(engine.name, DossierData(context).saves.vault.saves(id).single().engine)
+
+            val moved = game("internal/$engine-moved", engine)
+            add(moved)
+            GameDossiers.link(context, id, moved.uri, emptyMap()).value()
+            assertFalse(linkedTo(moved.uri).incomplete)
+            assertEquals("saved-$engine", File(saves(moved), "save1.dat").readText())
+            assertEquals("backup", File(saves(moved).path + ".import_backup_retained/old.dat").readText())
+            assertTrue(DossierData(context).saves.vault.saves(id).isEmpty())
+        }
     }
 
     @Test

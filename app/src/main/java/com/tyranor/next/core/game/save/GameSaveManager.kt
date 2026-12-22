@@ -1005,13 +1005,17 @@ class GameSaveManager(private val context: Context) {
         if (game.engine == EngineType.RUNTIME_MODULE) return
         if (game.engine == EngineType.CMVS) {
             if (CmvsLaunchFiles.isRunning(appContext)) return
-            val directory = CmvsPaths.userDataDir(appContext.filesDir, game.uri)
             if (retire != null) {
+                // filesDir 在应用进程内可能经过符号链接（/data/user/0），同级备份的安全校验只接受规范路径。
+                val directory = CmvsPaths.userDataDir(appContext.filesDir.canonicalFile, game.uri)
                 retire(directory, transactionSiblings(directory))
                 return
             }
             try {
-                deleteSaveDirectory(directory, excludeFor(EngineType.CMVS))
+                deleteSaveDirectory(
+                    CmvsPaths.userDataDir(appContext.filesDir, game.uri),
+                    excludeFor(EngineType.CMVS),
+                )
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: IOException) {
