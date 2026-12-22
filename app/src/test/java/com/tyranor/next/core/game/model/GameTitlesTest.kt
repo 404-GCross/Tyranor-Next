@@ -62,6 +62,9 @@ class GameTitlesTest {
         assertEquals(GameTitles.Empty, GameRecordCodec.parse(cleared, backup).single().titles)
         val replaced = downgraded.replace("0.txt", "other.txt")
         assertNull(GameRecordCodec.parse(replaced, backup).single().titles.custom)
+        val rebound = GameRecordCodec.serializeGame(old.copy(vndbId = "v123")).substringBeforeLast('\u0001')
+        val previous = mapOf(v7.uri to v7.copy(vndbId = "v456"))
+        assertNull(GameRecordCodec.parse(rebound, previous).single().titles.custom)
     }
 
     @Test fun ambiguousLegacyIsNotClassifiedAndRescanRemovesOnlyFalseAutomaticOverrides() {

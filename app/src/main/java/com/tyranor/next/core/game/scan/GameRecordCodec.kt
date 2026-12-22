@@ -18,9 +18,16 @@ internal object GameRecordCodec {
             // Only a pre-v7 row can have lost the extra column during rollback.
             val saved = titleBackup[game.uri]
             if (saved != null && line.count { it == '\u0001' } < 16 && saved.title == game.title &&
-                saved.engine == game.engine && saved.launchTarget == game.launchTarget
+                saved.engine == game.engine && saved.launchTarget == game.launchTarget &&
+                !saved.hasConflictingBinding(game)
             ) game.copy(titles = saved.titles) else game
         }.toList()
+
+    private fun ScanGame.hasConflictingBinding(other: ScanGame): Boolean {
+        fun differs(a: String?, b: String?) = !a.isNullOrBlank() && !b.isNullOrBlank() && a != b
+        return differs(vndbId, other.vndbId) || differs(nextmoeId, other.nextmoeId) ||
+            differs(bangumiId, other.bangumiId) || differs(hikarinagiId, other.hikarinagiId)
+    }
 
     fun serializeGame(g: ScanGame): String {
         // 标题/元数据可能来自 VNDB，含 \n 或 \u0001 会把整个持久化文件解析错乱，需清洗。

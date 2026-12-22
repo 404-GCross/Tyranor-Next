@@ -8,6 +8,7 @@ import com.tyranor.next.core.game.guide.cleanupRemovedBooks
 import com.tyranor.next.core.game.guide.attemptBookCleanup
 import com.tyranor.next.core.game.guide.retryCatalogImageCleanup
 import com.tyranor.next.core.game.model.ScanGame
+import com.tyranor.next.core.game.model.GameTitleEdit
 import com.tyranor.next.core.game.save.SystemNnnCleanupQueue
 import com.tyranor.next.core.game.save.sync.SaveSyncError
 import com.tyranor.next.core.game.save.sync.SaveSyncException
@@ -184,11 +185,21 @@ object GameLibraryFacade {
 
     /** Use [registerGames] when adding URI references. Existing entries can be edited or removed here. */
     fun updateGames(context: Context, transform: (List<ScanGame>) -> List<ScanGame>): List<ScanGame> =
-        updateGames(context, afterCommit = null, transform)
+        updateGames(context, afterCommit = null, transform = transform)
+
+    /** 最近与快捷启动是主表派生视图，改名只更新它们的缓存，不重复写播放时间和槽位。 */
+    internal fun editGameTitles(context: Context, uri: String, edit: GameTitleEdit) = synchronized(cacheLock) {
+        val game = updateGames(context, afterCommit = null, mirrorTitlesNow = true) { games ->
+            games.map { if (it.uri == uri) edit.applyTo(it) else it }
+        }.firstOrNull { it.uri == uri } ?: return@synchronized
+        recentGamesCache = recentGamesCache?.map { if (it.uri == uri) game.copy(openTime = it.openTime) else it }
+        quickLaunchCache = quickLaunchCache?.map { if (it.uri == uri) game else it }
+    }
 
     private fun updateGames(
         context: Context,
         afterCommit: (suspend (Context, List<ScanGame>) -> Unit)?,
+        mirrorTitlesNow: Boolean = false,
         transform: (List<ScanGame>) -> List<ScanGame>,
     ): List<ScanGame> =
         synchronized(cacheLock) {
@@ -199,7 +210,7 @@ object GameLibraryFacade {
                 recordBindingRevisionsLocked(current, updated)
                 if (!skipPersistForTest) {
                     // 差量落库：仅 upsert 变更行、删除消失行，封面单字段变化不再触发整库序列化。
-                    GameLibraryRepository.post(context) {
+                    GameLibraryRepository.postWithReceipt(context, mirrorTitlesNow) {
                         GameLibraryRepository.applyDiff(it, current, updated)
                         afterCommit?.invoke(it, current)
                     }
@@ -333,7 +344,7 @@ object GameLibraryFacade {
             bindingRevisions[uri] ?: BindingRevisionSnapshot()
         }
         val receipt = if (skipPersistForTest) null else {
-            GameLibraryRepository.postWithReceipt(context) {
+            GameLibraryRepository.postWithReceipt(context, mirrorTitlesNow = confirmUnchanged && after.titles != before.titles) {
                 val updated = GameLibraryRepository.updateCover(
                     it,
                     uri,

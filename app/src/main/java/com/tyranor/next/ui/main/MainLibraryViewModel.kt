@@ -271,10 +271,10 @@ class MainLibraryViewModel(application: Application) : AndroidViewModel(applicat
 
     /** Apply only user-edited fields to the latest row, including any concurrent scrape. */
     fun renameGame(uri: String, edit: GameTitleEdit) {
-        val current = _uiState.value.games.firstOrNull { it.uri == uri } ?: return
+        if (_uiState.value.games.none { it.uri == uri }) return
         val revision = stateRevision.incrementAndGet()
         _uiState.update { MainLibraryStateReducer.editGameTitles(it, uri, edit) }
-        persistSingleGameMutation(revision, edit.applyTo(current), edit::applyTo)
+        enqueuePersistence(revision) { GameLibraryFacade.editGameTitles(appContext, uri, edit) }
     }
 
     /** 局部更新启动文件：仅覆写 `launchFile` 字段，避免回滚并发封面或绑定变更。 */
