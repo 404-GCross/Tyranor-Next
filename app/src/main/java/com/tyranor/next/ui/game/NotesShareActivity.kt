@@ -291,7 +291,7 @@ private fun NotesShareScreen(game: ScanGame, original: String?, openTime: Long) 
     val scope = rememberCoroutineScope()
     val locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
     val notes by remember(game.uri) { GameNotesStore.observe(app, game.uri) }.collectAsStateWithLifecycle(initialValue = null)
-    val notesFailure by remember(game.uri) { GameNotesStore.observeFailure(game.uri) }.collectAsStateWithLifecycle()
+    val notesFailure by remember(game.uri) { GameNotesStore.observeFailure(app, game.uri) }.collectAsStateWithLifecycle(initialValue = null)
     val stats by remember(game.uri) { GamePlaytimeRepository.observe(app, game.uri) }.collectAsStateWithLifecycle(initialValue = null)
     var options by remember { mutableStateOf(initialNotesShareOptions(NotesCardPrefs.load(app))) }
     var play by remember { mutableStateOf(initialPlayShareOptions(PlayCardPrefs.load(app))) }

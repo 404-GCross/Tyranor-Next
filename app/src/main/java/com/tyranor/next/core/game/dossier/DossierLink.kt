@@ -4,6 +4,7 @@ import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.game.model.GameSortKeys
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.storage.GameDossierEntity
+import com.tyranor.next.core.game.storage.GameKeys
 import com.tyranor.next.core.game.storage.dossierDataKey
 
 /** 关联时逐项处理的数据。游玩时长总是合并，不在此列。 */
@@ -62,45 +63,51 @@ internal class DossierLinkPlan(
         else -> false
     }
 
+    /** 关联后档案使用的键：用游戏那一份的数据时，两份档案互换指向，不搬动内容。 */
+    fun linkedKeys(dossier: GameKeys, game: GameKeys): GameKeys = pick(dossier, game, ::keepsGame)
+
+    /** 被换下的档案使用的键，与 [linkedKeys] 互补。 */
+    fun replacedKeys(dossier: GameKeys, game: GameKeys): GameKeys =
+        pick(dossier, game) { !keepsGame(it) }.copy(playtime = game.playtime)
+
+    private fun keepsGame(field: DossierField) = when (presence[field]) {
+        DossierPresence.GAME_ONLY -> true
+        DossierPresence.CONFLICT -> choices[field] == DossierSide.GAME
+        else -> false
+    }
+
+    private fun pick(dossier: GameKeys, game: GameKeys, useGame: (DossierField) -> Boolean) = GameKeys(
+        playtime = dossier.playtime,
+        settings = if (useGame(DossierField.SETTINGS)) game.settings else dossier.settings,
+        notes = if (useGame(DossierField.NOTES)) game.notes else dossier.notes,
+        guide = if (useGame(DossierField.GUIDE)) game.guide else dossier.guide,
+    )
+
     /**
-     * 搬动顺序保证目标先腾空再写入。落选的一方移到被换下的档案 [replacedId] 名下，不会丢弃。
-     * [dossierKey] 是档案数据当前所在的键，[uri] 是要关联的游戏。
+     * 仍需搬动的数据：被换下档案的时长并入关联的档案，独立存档按引擎约定的目录收取与放回。
+     * 目标先腾空再写入；落选的存档移到被换下的档案 [replaced] 名下，不会丢弃。
      */
     fun moves(
-        dossierId: String,
-        dossierKey: String,
-        replacedId: String,
-        uri: String,
-        dossierGame: ScanGame,
+        dossier: GameDossierEntity,
+        replaced: GameDossierEntity,
         game: ScanGame,
         sameSaveDirectory: Boolean = false,
     ): List<DossierMove> = buildList {
-        val vault = dossierDataKey(dossierId)
-        val replaced = dossierDataKey(replacedId)
-        fun move(store: DossierStore, from: String, to: String, source: ScanGame) =
-            add(DossierMove.of(store, from, to, source))
-
-        move(DossierStore.PLAYTIME, dossierKey, uri, dossierGame)
-        for ((field, store) in TEXT_STORES) {
-            when (presence[field]) {
-                DossierPresence.DOSSIER_ONLY, DossierPresence.SAME -> move(store, dossierKey, uri, dossierGame)
-                DossierPresence.CONFLICT -> if (takesDossier(field)) {
-                    move(store, uri, replaced, game)
-                    move(store, dossierKey, uri, dossierGame)
-                } else {
-                    move(store, dossierKey, replaced, dossierGame)
-                }
-                else -> Unit
-            }
-        }
+        val vault = dossierDataKey(dossier.dossierId)
+        val source = dossier.toModel()
+        add(DossierMove.of(DossierStore.PLAYTIME, replaced.playtimeKey, dossier.playtimeKey, game))
         // 离线时仍留在旧位置的存档先收进档案自己的保管处，再决定是否放回。
-        if (dossierKey != vault) {
-            if (!sameSaveDirectory) move(DossierStore.SAVES, dossierKey, vault, dossierGame)
-            move(DossierStore.SAVE_VERSIONS, dossierKey, vault, dossierGame)
+        dossier.savesUri?.let { old ->
+            addAll(
+                DossierMove.parkSaves(old, dossier.dossierId, source)
+                    .filterNot { sameSaveDirectory && it.store == DossierStore.SAVES },
+            )
         }
         if (takesDossier(DossierField.SAVES)) {
-            if (presence[DossierField.SAVES] == DossierPresence.CONFLICT) move(DossierStore.SAVES, uri, replaced, game)
-            move(DossierStore.SAVES, vault, uri, game)
+            if (presence[DossierField.SAVES] == DossierPresence.CONFLICT) {
+                add(DossierMove.of(DossierStore.SAVES, game.uri, dossierDataKey(replaced.dossierId), game))
+            }
+            add(DossierMove.of(DossierStore.SAVES, vault, game.uri, game))
         }
     }
 
@@ -132,18 +139,8 @@ internal class DossierLinkPlan(
         return profile.copy(uri = game.uri, launchFile = launchFile)
     }
 
-    /** 有冲突就说明有落选内容，即使搬动后没有剩余文件也保留被换下的档案。 */
-    val keepsReplacedProfile: Boolean
-        get() = presence[DossierField.PROFILE] == DossierPresence.CONFLICT ||
-            presence[DossierField.SETTINGS] == DossierPresence.CONFLICT
-
-    private companion object {
-        val TEXT_STORES = listOf(
-            DossierField.SETTINGS to DossierStore.SETTINGS,
-            DossierField.NOTES to DossierStore.NOTES,
-            DossierField.GUIDE to DossierStore.GUIDE,
-        )
-    }
+    /** 有冲突就说明有落选内容，需要保留被换下的档案；否则它只剩空数据或与关联后相同的一份。 */
+    val keepsReplaced: Boolean get() = DossierPresence.CONFLICT in presence.values
 }
 
 /** 会随关联变化的资料：条目绑定、应用保管的封面，以及与另一边不同的自定义名称。 */

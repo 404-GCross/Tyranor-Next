@@ -584,7 +584,7 @@ class BuiltinLaunchAttemptTest {
                 "session-fixture"
             },
         )
-        assertEquals(BuiltinPlaytimeSession("session-fixture", 222L, 111L), session)
+        assertEquals(BuiltinPlaytimeSession("session-fixture", 222L, 111L, "content://fixture/game"), session)
         assertEquals(listOf("now", "nextOrder:111", "newSessionId"), events)
     }
 }

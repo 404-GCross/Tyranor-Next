@@ -7,9 +7,13 @@ import android.os.Environment
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.core.engine.EnginePrefs
+import com.core.engine.GameDataKeyAliases
 import com.tyranor.next.core.cover.persistentCoverDir
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.game.cleanupDeletedGame
+import com.tyranor.next.core.game.guide.LocalGuideCandidate
+import com.tyranor.next.core.game.guide.LocalGuideImport
+import com.tyranor.next.core.game.guide.LocalGuideStore
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.notes.GameNotesStore
 import com.tyranor.next.core.game.playtime.GamePlaytimeDatabase
@@ -19,6 +23,7 @@ import com.tyranor.next.core.game.playtime.PlaytimeDayEntity
 import com.tyranor.next.core.game.playtime.PlaytimeRecordEntity
 import com.tyranor.next.core.game.playtime.PlaytimeRecordSnapshot
 import com.tyranor.next.core.game.save.GameSaveManager
+import com.tyranor.next.core.game.storage.GameDataKeys
 import com.tyranor.next.core.game.storage.GameEntity
 import com.tyranor.next.core.game.storage.GameLibraryDatabase
 import com.tyranor.next.core.game.storage.GameLibraryFacade
@@ -75,6 +80,8 @@ class GameDossierDeviceTest {
         context.getSharedPreferences(EnginePrefs.GAME_OVERRIDES_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences(AppStorageNames.GAME_SCANNER_PREFS, Context.MODE_PRIVATE).edit().clear()
             .putBoolean("storage_migration_v1_done", true).commit()
+        context.getSharedPreferences(GameDataKeyAliases.PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+        GameDataKeys.resetForTest()
         GameLibraryFacade.resetCachesForTest()
         for (base in listOfNotNull(context.filesDir, context.getExternalFilesDir(null))) {
             File(base, DossierSaveVault.ROOT).deleteRecursively()
@@ -110,8 +117,22 @@ class GameDossierDeviceTest {
 
     private suspend fun writeNotes(uri: String, text: String) {
         GameNotesStore.submitText(context, uri, text)
-        GameNotesStore.current(context, uri)
+        notesOf(uri)
     }
+
+    private suspend fun notesOf(uri: String) = GameNotesStore.current(context, GameDataKeys.of(context, uri).notes).text
+
+    private suspend fun guideOf(uri: String) = LocalGuideStore.observe(context, uri).first().guide?.fileName
+
+    private suspend fun importGuide(game: ScanGame, name: String) {
+        val file = File(game.uri, name).apply { writeText("攻略 $name") }
+        val result = LocalGuideStore.import(context, game.uri, LocalGuideCandidate(name, file.length(), file.absolutePath))
+        assertTrue(result is LocalGuideImport.Success)
+    }
+
+    private fun font(uri: String) = PerGameSettingsStore.getStr(context, uri, PerGameSettingsStore.F_DEFAULT_FONT)
+
+    private suspend fun playtime(uri: String) = GamePlaytimeRepository.observe(context, uri).first().totalMillis
 
     private fun saves(game: ScanGame) = checkNotNull(GameSaveManager(context).appManagedSaveDirectory(game))
 
@@ -239,7 +260,6 @@ class GameDossierDeviceTest {
         assertEquals(old.coverUri, restored.coverUri)
         assertEquals(5_000L, restored.openTime)
         assertEquals("font-a", PerGameSettingsStore.getStr(context, moved.uri, PerGameSettingsStore.F_DEFAULT_FONT))
-        assertFalse(PerGameSettingsStore.hasOverride(context, old.uri))
         assertEquals("心得", GameNotesStore.observe(context, moved.uri).first().text)
         assertEquals("saved", File(saves(moved), "save1.dat").readText())
         // 新条目自带的空档案没有保留价值，不留在列表里。
@@ -249,6 +269,14 @@ class GameDossierDeviceTest {
         assertEquals(restored, current(moved.uri))
         assertEquals(DossierError.IN_USE, GameDossiers.link(context, id, moved.uri, emptyMap()).error())
         assertEquals(60_000L, linkedTo(moved.uri).playtimeMillis)
+        // 数据仍按原路径存放，但属于换了位置的这份档案；原路径上再放一款游戏读不到它。
+        add(game("old/Game"))
+        assertNull(font(old.uri))
+        assertEquals("", notesOf(old.uri))
+        assertEquals(0L, playtime(old.uri))
+        assertEquals("font-a", font(moved.uri))
+        assertEquals("心得", notesOf(moved.uri))
+        assertEquals(60_000L, playtime(moved.uri))
     }
 
     /** 这两种引擎的存档在内部 files 目录，应用进程经符号链接 `/data/user/0` 访问；其余用例只覆盖外部存储。 */
@@ -325,7 +353,7 @@ class GameDossierDeviceTest {
         assertEquals("v1", current(live.uri).vndbId)
         assertEquals("1.txt", current(live.uri).launchFile)
         assertEquals("font-b", PerGameSettingsStore.getStr(context, live.uri, PerGameSettingsStore.F_DEFAULT_FONT))
-        assertEquals("新的心得", GameNotesStore.current(context, live.uri).text)
+        assertEquals("新的心得", notesOf(live.uri))
         assertEquals("saved", File(saves(live), "save1.dat").readText())
         // 两边各玩 60 秒：合并一次，不多不少。
         assertEquals(120_000L, linkedTo(live.uri).playtimeMillis)
@@ -368,6 +396,86 @@ class GameDossierDeviceTest {
         assertEquals(id, linkedTo(game.uri).id)
         assertEquals("saved", File(saves(game), "save1.dat").readText())
         assertEquals(60_000L, linkedTo(game.uri).playtimeMillis)
+    }
+
+    /** 旧版本的数据都以路径为键：升级后原样读到，不改写任何文件，重复启动结果不变。 */
+    @Test
+    fun upgradeFromAnOlderVersionReadsExistingDataUntouched() = runBlocking {
+        val game = game("upgrade/Game")
+        GameLibraryDatabase.get(context).gameLibraryDao().upsertGames(listOf(GameEntity.from(game, 1L, 1L)))
+        play(game.uri, "legacy", 45_000L)
+        PerGameSettingsStore.setStr(context, game.uri, PerGameSettingsStore.F_DEFAULT_FONT, "font-old")
+        writeNotes(game.uri, "旧心得")
+        importGuide(game, "old.txt")
+        GameLibraryRepository.awaitPendingWrites()
+        fun files() = listOf("game_notes", "game_guides").flatMap { File(context.filesDir, it).listFiles().orEmpty().toList() }
+            .associate { it.name to (it.readText() to it.lastModified()) }
+        fun overrides() = context.getSharedPreferences(EnginePrefs.GAME_OVERRIDES_PREFS, Context.MODE_PRIVATE).all
+        val filesBefore = files()
+        val overridesBefore = overrides()
+        assertEquals(0, GameLibraryDatabase.get(context).gameDossierDao().count())
+
+        repeat(2) {
+            GameLibraryRepository.resetMigrationForTest(false)
+            GameDataKeys.resetForTest()
+            GameLibraryFacade.resetCachesForTest()
+            GameLibraryRepository.ensureMigrated(context)
+            GameDossiers.adoptOrphans(context)
+            val only = GameDossiers.list(context).single()
+            assertTrue(only.linked)
+            assertEquals(45_000L, only.playtimeMillis)
+            assertEquals(45_000L, playtime(game.uri))
+            assertEquals("font-old", font(game.uri))
+            assertEquals("旧心得", notesOf(game.uri))
+            assertEquals("old.txt", guideOf(game.uri))
+        }
+        assertEquals(filesBefore, files())
+        assertEquals(overridesBefore, overrides())
+        assertTrue(context.getSharedPreferences(GameDataKeyAliases.PREFS, Context.MODE_PRIVATE).all.isEmpty())
+    }
+
+    @Test
+    fun anotherEngineAtTheSamePathStartsCleanAndCanBeDeletedIndependently() = runBlocking {
+        val old = playedGame("swap/Game")
+        importGuide(old, "first.txt")
+        val oldId = linkedTo(old.uri).id
+        remove(old)
+        val new = game("swap/Game", EngineType.KIRIKIRI)
+        add(new)
+        val newId = linkedTo(new.uri).id
+        assertNotEquals(oldId, newId)
+        assertNull(font(new.uri))
+        assertEquals("", notesOf(new.uri))
+        assertNull(guideOf(new.uri))
+        assertEquals(0L, playtime(new.uri))
+        // 引擎子进程按对照表读取，同样看不到旧设置。
+        assertNotEquals(new.uri, GameDataKeyAliases.settingsKey(context, new.uri))
+
+        PerGameSettingsStore.setStr(context, new.uri, PerGameSettingsStore.F_DEFAULT_FONT, "font-new")
+        writeNotes(new.uri, "新游戏")
+        importGuide(new, "second.txt")
+        play(GameDataKeys.of(context, new.uri).playtime, "new-record", 7_000L)
+        val details = GameDossiers.details(context, oldId).value()
+        assertEquals("心得", details.notes.text)
+        assertEquals("first.txt", details.guide?.fileName)
+        assertEquals(60_000L, details.history.totalMillis)
+        assertEquals(1, details.settingCount)
+
+        // 新游戏刚移出库时迟到的写入仍归它自己，不会落进以路径为键的旧档案。
+        remove(new)
+        writeNotes(new.uri, "移除后补写")
+        assertEquals("移除后补写", GameDossiers.details(context, newId).value().notes.text)
+        assertEquals("心得", GameDossiers.details(context, oldId).value().notes.text)
+        add(new)
+        assertEquals(newId, linkedTo(new.uri).id)
+        writeNotes(new.uri, "新游戏")
+
+        GameDossiers.delete(context, oldId).value()
+        assertEquals("font-new", font(new.uri))
+        assertEquals("新游戏", notesOf(new.uri))
+        assertEquals("second.txt", guideOf(new.uri))
+        assertEquals(7_000L, playtime(new.uri))
+        assertEquals(listOf(newId), GameDossiers.list(context).map { it.id })
     }
 
     @Test

@@ -4,6 +4,9 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tyranor.next.core.engine.EngineType
@@ -379,6 +382,75 @@ class GameLibraryDatabaseDeviceMigrationTest {
         }
     }
 
+    /** v7 只随测试包发布过：单一数据键要拆成四个键，没搬完的设置、书笺步骤按数据实际位置回指。 */
+    @Test
+    fun migrateV7SplitsTheSingleDataKeyWithoutLosingDossiers() {
+        val dbName = registerDb("test_game_library_migration_v7_to_v8.db")
+        val context = targetContext()
+        seedRawDatabase(
+            context = context,
+            dbName = dbName,
+            version = 5,
+            identityHash = "27886b6e1425d8734b192b361b75780a",
+            extraGameColumnsSql = ", `bangumi_id` TEXT, `hikarinagi_id` TEXT, `runtime_module_package` TEXT",
+            extraGameIndexSql = "CREATE INDEX IF NOT EXISTS `index_games_runtime_module_package` ON `games` (`runtime_module_package`)",
+            gameInsertSql = "INSERT INTO `games` (`uri`, `title`, `engine`, `launch_target`, `last_opened_at`, " +
+                "`discovered_at`, `updated_at`, `sort_title`, `sort_tag`) VALUES (" +
+                "'/games/live', 'Live', 'ONS', 'arc.nsa', 0, 100, 200, 'live', '')",
+            quickLaunchUri = "/games/live",
+        )
+        upgradeRaw(context, dbName, 7) { db ->
+            GameLibraryDatabase.MIGRATION_5_6.migrate(db)
+            GameLibraryDatabase.MIGRATION_6_7.migrate(db)
+            fun insert(id: String, bound: String?, key: String, moves: String?) = db.execSQL(
+                "INSERT INTO `game_dossiers` (`dossier_id`, `bound_uri`, `data_key`, `last_uri`, `title`, `engine`, " +
+                    "`launch_target`, `last_opened_at`, `created_at`, `pending_moves`, `updated_at`) " +
+                    "VALUES (?, ?, ?, ?, 'T', 'ONS', 'arc.nsa', 0, 1, ?, 2)",
+                arrayOf(id, bound, key, bound ?: key, moves),
+            )
+            insert("live", "/games/live", "/games/live", null)
+            insert("gone", null, "/games/gone", null)
+            insert(
+                "parked", null, "dossier:parked",
+                "[{\"store\":\"NOTES\",\"from\":\"/games/parked\",\"to\":\"dossier:parked\"}]",
+            )
+        }
+
+        val db = Room.databaseBuilder(context, GameLibraryDatabase::class.java, dbName)
+            .addMigrations(GameLibraryDatabase.MIGRATION_7_8)
+            .build()
+        try {
+            runBlocking {
+                val rows = db.gameDossierDao().all().associateBy { it.dossierId }
+                assertEquals(3, rows.size)
+                val live = rows.getValue("live")
+                assertEquals(GameKeys.of("/games/live"), live.keys)
+                assertEquals("/games/live", live.boundUri)
+                assertNull(live.reattachUri)
+                assertEquals("/games/gone", rows.getValue("gone").reattachUri)
+                val parked = rows.getValue("parked")
+                assertNull(parked.reattachUri)
+                assertEquals("/games/parked", parked.notesKey)
+                assertEquals("dossier:parked", parked.settingsKey)
+                assertNull(parked.pendingMoves)
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    private fun upgradeRaw(context: Context, dbName: String, version: Int, block: (SupportSQLiteDatabase) -> Unit) {
+        val callback = object : SupportSQLiteOpenHelper.Callback(version) {
+            override fun onCreate(db: SupportSQLiteDatabase) = Unit
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = block(db)
+        }
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context).name(dbName).callback(callback).build(),
+        )
+        helper.writableDatabase
+        helper.close()
+    }
+
     private fun registerDb(name: String): String {
         createdDbs += name
         targetContext().deleteDatabase(name)
@@ -407,6 +479,7 @@ class GameLibraryDatabaseDeviceMigrationTest {
                 GameLibraryDatabase.MIGRATION_4_5,
                 GameLibraryDatabase.MIGRATION_5_6,
                 GameLibraryDatabase.MIGRATION_6_7,
+                GameLibraryDatabase.MIGRATION_7_8,
             )
             .build()
         try {

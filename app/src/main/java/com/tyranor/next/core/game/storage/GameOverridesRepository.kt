@@ -9,9 +9,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.json.JSONException
 import org.json.JSONObject
-import java.io.IOException
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.engine.runtime.RuntimeModuleSettingsSpec
 import com.tyranor.next.core.engine.runtime.RuntimeModuleRegistry
@@ -23,6 +21,8 @@ import com.tyranor.next.core.settings.PerGameSettingsStore
  * 旧 tyranor_game_overrides prefs 保留为引擎子进程的同步镜像——
  * App 写路径双写（DB 异步落库 + prefs 同步镜像），启动时按 prefs 差异回灌
  * （覆盖旧数据导入；引擎侧已改为只读，不再有写回）。
+ *
+ * 这里的 gameId 一律是数据键（[GameDataKeys]），不是当前路径；由 [PerGameSettingsStore] 负责换算。
  */
 object GameOverridesRepository {
 
@@ -124,30 +124,10 @@ object GameOverridesRepository {
         return true
     }
 
-    private fun parseOrNull(text: String): JSONObject? = try {
-        JSONObject(text)
-    } catch (_: JSONException) {
-        null
-    }
-
     /** 实际的单游戏设置；恢复默认后留下的空对象和内部迁移标记都不算设置，此时返回 null。 */
     internal fun effectiveSettings(record: JSONObject): JSONObject? = JSONObject(record.toString())
         .apply { remove(PerGameSettingsStore.F_LEGACY_MIGRATED) }
         .takeIf { it.length() > 0 }
-
-    /**
-     * [source] 搬到 [target] 所在的键之后应写入的内容。是否有设置、是否相同都按 [effectiveSettings] 判断，
-     * 与关联前的对比一致；目标已有不同设置时抛出 [IOException]。目标的迁移标记保留，避免旧触屏布局重复迁移。
-     */
-    internal fun mergeForTransfer(source: JSONObject, target: JSONObject?): JSONObject {
-        val moving = effectiveSettings(source)
-        val held = target?.let(::effectiveSettings)
-        if (moving == null) return target ?: source
-        if (held != null && !sameContent(held, moving)) throw IOException("Target game settings are not empty")
-        val merged = JSONObject(source.toString())
-        target?.opt(PerGameSettingsStore.F_LEGACY_MIGRATED)?.let { merged.put(PerGameSettingsStore.F_LEGACY_MIGRATED, it) }
-        return merged
-    }
 
     /** 阻塞读单行（App 设置页/启动器路径）：先等启动同步完成，再走缓存 → 单行索引读。 */
     internal fun loadRowBlocking(context: Context, gameId: String): GameOverrideEntity? =
@@ -246,62 +226,6 @@ object GameOverridesRepository {
         }
     }
 
-    /**
-     * 把 [from] 的整份覆盖改挂到 [to]，prefs 镜像先同步提交，引擎进程随即可读。
-     * 目标已有不同内容时不覆盖，抛出 [IOException]。
-     */
-    internal suspend fun transfer(context: Context, from: String, to: String) {
-        if (from == to) return
-        GameLibraryRepository.writeAwaited(context) { app, control ->
-            ensureSynced(app)
-            control.beginCommit()
-            val prefs = app.getSharedPreferences(EnginePrefs.GAME_OVERRIDES_PREFS, Context.MODE_PRIVATE)
-            // 镜像换键时的缓存归属；此后又有新的保存或清除时，收尾不得盖掉它们。
-            var fromOwner: Any? = null
-            var toOwner: Any? = null
-            val record = synchronized(runtimeModuleSettingsMirrorLock) {
-                synchronized(cacheLock) {
-                    fromOwner = pendingRecords[from] ?: pendingClears[from]
-                    toOwner = pendingRecords[to] ?: pendingClears[to]
-                }
-                val source = prefs.all[from] as? String ?: return@synchronized null
-                val target = prefs.all[to] as? String
-                // 损坏的记录各处都读不出设置，按没有处理：源原样搬走，不让整份档案卡住。
-                val parsed = parseOrNull(source)
-                val held = target?.let(::parseOrNull)
-                val merged = if (parsed != null) mergeForTransfer(parsed, held) else held?.takeIf { effectiveSettings(it) != null }
-                if (!prefs.edit().putString(to, merged?.toString() ?: source).remove(from).commit()) {
-                    // SharedPreferences 先改内存再写盘；写盘失败时把内存恢复原样。
-                    prefs.edit().putString(from, source)
-                        .apply { if (target == null) remove(to) else putString(to, target) }.apply()
-                    throw IOException("Game settings mirror commit failed")
-                }
-                merged
-            }
-            val dao = GameLibraryDatabase.get(app).gameLibraryDao()
-            val row = record?.let { GameOverridePartitions.split(to, it, System.currentTimeMillis()) }
-            try {
-                if (row != null) dao.upsertOverrideRows(listOf(row))
-                dao.deleteOverrideRow(from)
-            } catch (failure: Exception) {
-                // 镜像已经换键，数据库没跟上：下次读取或重试先从镜像回灌。
-                invalidateRowCache()
-                throw failure
-            }
-            synchronized(cacheLock) {
-                cacheGeneration++
-                if (row != null && (pendingRecords[to] ?: pendingClears[to]) === toOwner) {
-                    pendingRecords.remove(to)
-                    rowCache[to] = row
-                }
-                if ((pendingRecords[from] ?: pendingClears[from]) === fromOwner) {
-                    pendingRecords.remove(from)
-                    rowCache[from] = null
-                }
-            }
-        }
-    }
-
     internal fun clearRow(context: Context, gameId: String) {
         val clearRecord = Any()
         synchronized(cacheLock) {
@@ -329,6 +253,7 @@ object GameOverridesRepository {
     internal suspend fun writeRuntimeModuleSettings(
         context: Context,
         gameUri: String,
+        key: String,
         packageName: String,
         spec: RuntimeModuleSettingsSpec,
         overrides: JSONObject,
@@ -371,7 +296,7 @@ object GameOverridesRepository {
                             return@withTransaction RuntimeSettingsWriteResult.ModuleDisabled
                         }
 
-                        val currentRow = dao.getOverrideRow(gameUri)
+                        val currentRow = dao.getOverrideRow(key)
                         val record = currentRow?.let(GameOverridePartitions::assemble) ?: JSONObject()
                         val allModules = record.optJSONObject(GameOverridePartitions.KEY_RUNTIME_MODULE_SETTINGS) ?: JSONObject()
                         if (validOverrides.length() == 0) allModules.remove(packageName)
@@ -383,21 +308,21 @@ object GameOverridesRepository {
                         val mirrorCommitted = synchronized(runtimeModuleSettingsMirrorLock) {
                             // A queued caller cancellation is checked before the first durable write.
                             writeControl.beginCommit()
-                            val previousMirror = prefs.all[gameUri] as? String
+                            val previousMirror = prefs.all[key] as? String
                             // A later ordinary clear owns the absent mirror. Its queued DB deletion
                             // will run after this transaction.
-                            val pendingClear = synchronized(cacheLock) { gameUri in pendingClears }
+                            val pendingClear = synchronized(cacheLock) { key in pendingClears }
                             if (pendingClear) return@synchronized true
                             val mirror = previousMirror?.let { runCatching { JSONObject(it) }.getOrNull() }
                                 ?: JSONObject(record.toString())
                             preserveRuntimeModuleSettings(record, mirror)
-                            val committed = prefs.edit().putString(gameUri, mirror.toString()).commit()
+                            val committed = prefs.edit().putString(key, mirror.toString()).commit()
                             if (!committed) {
                                 // SharedPreferences commits memory before disk IO. Restore that memory
                                 // snapshot immediately so ensureSynced cannot import a failed value.
                                 val restore = prefs.edit()
-                                if (previousMirror == null) restore.remove(gameUri)
-                                else restore.putString(gameUri, previousMirror)
+                                if (previousMirror == null) restore.remove(key)
+                                else restore.putString(key, previousMirror)
                                 restore.apply()
                             }
                             committed
@@ -405,7 +330,7 @@ object GameOverridesRepository {
                         if (!mirrorCommitted) {
                             return@withTransaction RuntimeSettingsWriteResult.StorageFailure("prefs mirror commit failed")
                         }
-                        val updatedRow = GameOverridePartitions.split(gameUri, record, System.currentTimeMillis())
+                        val updatedRow = GameOverridePartitions.split(key, record, System.currentTimeMillis())
                         dao.upsertOverrideRows(listOf(updatedRow))
                         savedRow = updatedRow
                         RuntimeSettingsWriteResult.Saved
@@ -413,15 +338,15 @@ object GameOverridesRepository {
                     if (writeResult == RuntimeSettingsWriteResult.Saved) {
                         synchronized(cacheLock) {
                             cacheGeneration++
-                            if (gameUri !in pendingClears) {
-                                val pending = pendingRecords[gameUri]
-                                rowCache[gameUri] = if (pending == null) {
+                            if (key !in pendingClears) {
+                                val pending = pendingRecords[key]
+                                rowCache[key] = if (pending == null) {
                                     savedRow
                                 } else {
                                     val pendingRecord = GameOverridePartitions.assemble(pending)
                                     val committedRecord = GameOverridePartitions.assemble(checkNotNull(savedRow))
                                     preserveRuntimeModuleSettings(committedRecord, pendingRecord)
-                                    GameOverridePartitions.split(gameUri, pendingRecord, pending.updatedAt)
+                                    GameOverridePartitions.split(key, pendingRecord, pending.updatedAt)
                                 }
                             }
                         }

@@ -4,6 +4,7 @@ import com.tyranor.next.core.game.guide.objects
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.scan.GameRecordCodec
 import com.tyranor.next.core.game.storage.GameDossierEntity
+import com.tyranor.next.core.game.storage.GameKeys
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -17,7 +18,11 @@ internal object DossierBackupCodec {
                 JSONObject()
                     .put("id", row.dossierId)
                     .put("bound", row.boundUri)
-                    .put("key", row.dataKey)
+                    .put("reattach", row.reattachUri)
+                    .put("playtime", row.playtimeKey)
+                    .put("settings", row.settingsKey)
+                    .put("notes", row.notesKey)
+                    .put("guide", row.guideKey)
                     .put("game", GameRecordCodec.serializeGame(row.toModel()))
                     .put("created", row.createdAt)
                     .put("detached", row.detachedAt)
@@ -36,12 +41,14 @@ internal object DossierBackupCodec {
         } catch (_: JSONException) {
             return emptyList()
         }
-        // 单条损坏只丢弃该条；重复的 id 或数据键保留先出现的一条，避免违反唯一约束。
+        // 单条损坏只丢弃该条；重复的 id、时长键或路径保留先出现的一条，避免违反唯一约束。
         val ids = HashSet<String>()
         val keys = HashSet<String>()
+        val paths = HashSet<String>()
         return rows.mapNotNull { row ->
             val id = row.optString("id")
-            val key = row.optString("key")
+            // 早期测试版的镜像只有一个 key，四项数据共用。
+            val key = row.text("playtime") ?: row.optString("key")
             val game = GameRecordCodec.parseGame(row.optString("game"))
             if (id.isBlank() || key.isBlank() || game == null || !ids.add(id) || !keys.add(key)) return@mapNotNull null
             GameDossierEntity.create(
@@ -49,7 +56,11 @@ internal object DossierBackupCodec {
                 game = game,
                 now = row.optLong("created"),
                 boundUri = row.text("bound"),
-                dataKey = key,
+                keys = GameKeys(
+                    key, row.text("settings") ?: key, row.text("notes") ?: key, row.text("guide") ?: key,
+                ),
+                reattachUri = (row.text("reattach") ?: key.takeIf { row.isNull("playtime") && row.isNull("bound") && !it.startsWith("dossier:") })
+                    ?.takeIf(paths::add),
                 detachedAt = if (row.isNull("detached")) null else row.optLong("detached"),
             ).copy(
                 replacedBy = row.text("replacedBy"),
@@ -66,7 +77,7 @@ internal object DossierBackupCodec {
     fun reconcile(row: GameDossierEntity, games: List<ScanGame>): GameDossierEntity {
         val bound = row.boundUri ?: return row
         if (games.any { it.uri == bound }) return row
-        return row.copy(boundUri = null, detachedAt = row.updatedAt)
+        return row.copy(boundUri = null, reattachUri = bound, detachedAt = row.updatedAt)
     }
 
     private fun JSONObject.text(key: String): String? =

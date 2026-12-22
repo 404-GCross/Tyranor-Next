@@ -151,6 +151,7 @@ class VirtualHostDrillDeviceTest {
                         sessionId = "virtual-session",
                         sessionOrder = 42L,
                         wallStartedAt = 1_700_000_000_000L,
+                        dataKey = "data-key-fixture",
                     ),
                 )
             },

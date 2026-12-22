@@ -7,9 +7,7 @@ import com.tyranor.next.core.cover.persistentCoverDir
 import com.tyranor.next.core.diagnostics.AppDiagnosticOperation
 import com.tyranor.next.core.diagnostics.AppDiagnostics
 import com.tyranor.next.core.engine.EngineType
-import com.tyranor.next.core.game.guide.LocalGuideStore
 import com.tyranor.next.core.game.model.ScanGame
-import com.tyranor.next.core.game.notes.GameNotesStore
 import com.tyranor.next.core.game.playtime.GamePlaytimeRepository
 import com.tyranor.next.core.game.save.GameSaveManager
 import com.tyranor.next.core.game.save.RpgSavePendingStore
@@ -21,7 +19,6 @@ import com.tyranor.next.core.game.storage.GameDossierEntity
 import com.tyranor.next.core.game.storage.GameLibraryDatabase
 import com.tyranor.next.core.game.storage.GameLibraryFacade
 import com.tyranor.next.core.game.storage.GameLibraryRepository
-import com.tyranor.next.core.game.storage.GameOverridesRepository
 import java.io.File
 import java.io.IOException
 import java.net.URI
@@ -56,9 +53,15 @@ internal class DossierSaves(context: Context) {
         return library + detachedClaimants(GameLibraryDatabase.get(app).gameDossierDao().detached())
     }
 
-    /** 部分引擎按文件夹名存放独立存档，同名文件夹的其他条目会用到同一个目录。[ownKeys] 是自己的键。 */
-    fun sharedWithOthers(directory: File, claimants: List<ScanGame>, ownKeys: Set<String>): Boolean =
-        sharesSaveDirectory(directory, claimants, ownKeys, ::directory)
+    /** 部分引擎按文件夹名存放独立存档，同名文件夹的其他条目会用到同一个目录。[ownUris] 是自己的路径。 */
+    fun sharedWithOthers(directory: File, claimants: List<ScanGame>, ownUris: Set<String>): Boolean =
+        sharesSaveDirectory(directory, claimants, ownUris, ::directory)
+
+    /** 未收走的存档 [moves] 是否就在 [game] 将要使用的目录里。 */
+    fun occupies(moves: List<DossierMove>, game: ScanGame): Boolean {
+        val target = directory(game) ?: return false
+        return moves.any { directory(game(it.from, EngineType.valueOf(it.engine))) == target }
+    }
 
     fun versionsDirectory(uri: String): File =
         File(app.noBackupFilesDir, "save_sync/versions/${SaveContentHash.text(uri)}")
@@ -133,17 +136,17 @@ internal class DossierSaves(context: Context) {
 /** 存档目录按游戏 URI 区分，不可能与其他条目共用，不必逐个解析。 */
 private val URI_KEYED_ENGINES = setOf(EngineType.KIRIKIRI, EngineType.CMVS)
 
-/** 数据仍按旧路径存放的离线档案；重扫离库的游戏不搬存档，它们的存档还在原位置。 */
+/** 独立存档仍在原位置的离线档案；重扫离库的游戏不搬存档。 */
 internal fun detachedClaimants(dossiers: List<GameDossierEntity>): List<ScanGame> =
-    dossiers.filter { it.boundUri == null && !it.isParked }.map { it.toModel(uri = it.dataKey) }
+    dossiers.mapNotNull { row -> row.reattachUri?.takeIf { row.boundUri == null }?.let { row.toModel(uri = it) } }
 
 internal fun sharesSaveDirectory(
     directory: File,
     claimants: List<ScanGame>,
-    ownKeys: Set<String>,
+    ownUris: Set<String>,
     directoryOf: (ScanGame) -> File?,
 ): Boolean = claimants.any {
-    it.uri !in ownKeys && it.engine !in URI_KEYED_ENGINES && directoryOf(it) == directory
+    it.uri !in ownUris && it.engine !in URI_KEYED_ENGINES && directoryOf(it) == directory
 }
 
 /** 逐步执行档案的数据搬动，每完成一步就更新日志，失败的步骤留待下次启动重试。 */
@@ -190,9 +193,6 @@ internal class DossierTransfers(context: Context) {
         if (move.from == move.to) return
         when (move.store) {
             DossierStore.PLAYTIME -> GamePlaytimeRepository.transfer(app, move.from, move.to, move.runtimePackage)
-            DossierStore.SETTINGS -> GameOverridesRepository.transfer(app, move.from, move.to)
-            DossierStore.NOTES -> GameNotesStore.transfer(app, move.from, move.to)
-            DossierStore.GUIDE -> LocalGuideStore.transfer(app, move.from, move.to)
             DossierStore.SAVES -> saves.move(move)
             // 历史版本只进档案、不放回：云同步的状态按路径记录，混入另一路径的版本会影响新旧判断。
             DossierStore.SAVE_VERSIONS -> if (move.to.startsWith(DOSSIER_KEY_PREFIX)) {

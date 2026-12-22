@@ -50,7 +50,7 @@ flowchart TD
 
 ## 3. 游戏库与持久化
 
-[GameLibraryDatabase.kt](app/src/main/java/com/tyranor/next/core/game/storage/GameLibraryDatabase.kt) 定义主进程专用 Room 数据库 `game_library.db`，当前 schema v7：
+[GameLibraryDatabase.kt](app/src/main/java/com/tyranor/next/core/game/storage/GameLibraryDatabase.kt) 定义主进程专用 Room 数据库 `game_library.db`，当前 schema v8：
 
 | 表 | 内容 |
 | --- | --- |
@@ -59,11 +59,11 @@ flowchart TD
 | `quick_launch` | 有序快捷启动关系 |
 | `game_overrides` | 单游戏设置覆盖 |
 | `engine_detection_cache` | 可重建的引擎识别缓存 |
-| `game_dossiers` | 游戏档案：永久 id、当前关联的条目、数据键、离线快照与未完成的数据搬动 |
+| `game_dossiers` | 游戏档案：永久 id、当前关联的条目、各项数据的键、离线快照与未完成的数据搬动 |
 
 数据写入链为 UI 命令队列 → [GameLibraryFacade](app/src/main/java/com/tyranor/next/core/game/storage/GameLibraryFacade.kt) 缓存与修订号 → [GameLibraryRepository](app/src/main/java/com/tyranor/next/core/game/storage/GameLibraryRepository.kt) 单线程 FIFO + mutex → Room。封面更新只修改对应字段；一致性搜索先等待已排队写入，避免旧结果覆盖新状态。
 
-游戏档案在 `core/game/dossier`。`DossierLedger` 随 `games` 的增删在同一 Room 事务内登记、离线和接回档案，因此重扫、删除与移除扫描目录不需要各自处理。时长、设置、书笺、攻略和独立存档仍由原来的仓库按键存放，`game_dossiers.data_key` 记录档案当前使用的键：离库时数据不动，只有换绑、解除或路径被另一款游戏占用时才搬动。`GameDossiers` 串行执行关联、解除、删除与导出，先在事务里换绑并写下待办（`pending_moves`），再由 `DossierTransfers` 逐步搬动，每步完成后更新待办；启动时续做未完成的部分。各仓库的搬动都拒绝覆盖目标已有的内容。`DossierSaveVault` 在同一存储根内以改名方式保管独立存档，并经 `SaveSyncLocks` 与启动、同步互斥。档案镜像随 prefs 镜像写回，库被重建或从备份恢复时用来保住原 id。取舍见 [ADR 0004](docs/adr/0004-game-dossier-data-stays-under-its-key.md)。
+游戏档案在 `core/game/dossier`。`DossierLedger` 随 `games` 的增删在同一 Room 事务内登记、离线和接回档案，因此重扫、删除与移除扫描目录不需要各自处理。时长、设置、书笺和攻略仍由原来的仓库存放，键记在档案上（旧数据的键就是游戏路径）；读写方经 `core/game/storage/GameDataKeys` 由路径找到键，引擎子进程从启动 Intent 取键，没有时读 `GameDataKeyAliases` 对照表。关联与解除只改键的指向，同一路径换游戏时新档案用私有键。`GameDossiers` 串行执行关联、解除、删除与导出；时长合并和独立存档需要搬动，先在事务里换绑并写下待办（`pending_moves`），再由 `DossierTransfers` 逐步执行，启动应用和启动游戏前续做未完成的部分。搬动拒绝覆盖目标已有的内容。`DossierSaveVault` 在同一存储根内以改名方式保管独立存档，并经 `SaveSyncLocks` 与启动、同步互斥。档案镜像随 prefs 镜像写回，库被重建或从备份恢复时用来保住原 id。取舍见 [ADR 0004](docs/adr/0004-game-dossier-owns-data-keys.md)。
 
 游戏页的排序与筛选由 `core/game/model` 在内存完成。Room 与等待查询时的内存回退使用相同的标题键做字面匹配。Room 只返回命中的 URI，页面再对当前游戏库快照应用排序与筛选，更改条件不重查 Room。发布库快照前等待已排队写入，失效引擎条件仅在确认引擎已不存在后清除。
 
@@ -71,7 +71,7 @@ flowchart TD
 
 `game_overrides` 的普通字段在单游戏设置镜像锁内读取、修改并发布，然后进入 Room 写队列。第三方模块事务持有同一镜像锁时合并模块命名空间，保留已排队的普通字段和清除操作。Web 外部网络策略在主进程解析全局与单游戏值，经启动 Intent 交给两个 Web 宿主。
 
-Schema 导出到 `app/schemas/`。v1→v2 及降级仍允许破坏性恢复并从镜像修复；v2→v3（`games.runtime_module_package` 列及索引）、v3→v4（`games.bangumi_id`）、v4→v5（`games.hikarinagi_id`）、v5→v6（`games.nextmoe_id`）分别通过显式 `Migration(2,3)`、`Migration(3,4)`、`Migration(4,5)`、`Migration(5,6)` 升级，对应 `3.json`–`6.json` 已导出。后续版本必须显式注册 `Migration`，不能扩大全局破坏性回退。当前数据库、加密凭据、存档同步状态与备份边界统一见 [持久化数据清单](docs/应用持久化数据清单.md)；专题验收记录仍只对各自标注的版本有效。
+Schema 导出到 `app/schemas/`。v1→v2 及降级仍允许破坏性恢复并从镜像修复；v2→v3（`games.runtime_module_package` 列及索引）、v3→v4（`games.bangumi_id`）、v4→v5（`games.hikarinagi_id`）、v5→v6（`games.nextmoe_id`）、v6→v7（新增 `game_dossiers`）、v7→v8（档案的单一数据键拆成四个）分别通过显式 `Migration(2,3)` 至 `Migration(7,8)` 升级，对应 `3.json`–`8.json` 已导出。v7 只随测试包发布过，正式版本从 v6 连续升到 v8。后续版本必须显式注册 `Migration`，不能扩大全局破坏性回退。当前数据库、加密凭据、存档同步状态与备份边界统一见 [持久化数据清单](docs/应用持久化数据清单.md)；专题验收记录仍只对各自标注的版本有效。
 
 ### 类级预编译规则
 

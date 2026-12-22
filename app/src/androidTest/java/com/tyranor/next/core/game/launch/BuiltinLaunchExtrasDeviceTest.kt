@@ -1,7 +1,11 @@
 package com.tyranor.next.core.game.launch
 
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.core.engine.GameDataKeyAliases
 import com.core.engine.LaunchContract
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.engine.builtin.BuiltinPlaytimeSession
@@ -59,6 +63,7 @@ class BuiltinLaunchExtrasDeviceTest {
             sessionId = "session-fixture",
             sessionOrder = 42L,
             wallStartedAt = 1_700_000_000_000L,
+            dataKey = "data-key-fixture",
         )
         val intent = Intent()
             .putExtra(LaunchContract.ROOT_URI, "content://stale-root")
@@ -69,6 +74,7 @@ class BuiltinLaunchExtrasDeviceTest {
             diagnostics = diagnostics,
             cmvsToken = token,
             playtime = playtime,
+            settingsKey = "settings-key-fixture",
         )
         assertEquals(game.uri, intent.getStringExtra(LaunchContract.ROOT_URI))
         assertEquals(game.engine.name, intent.getStringExtra(LaunchContract.DIAGNOSTIC_ENGINE))
@@ -80,6 +86,8 @@ class BuiltinLaunchExtrasDeviceTest {
         assertEquals(token, intent.getStringExtra(LaunchContract.CMVS_LAUNCH_TOKEN))
         assertEquals("session-fixture", intent.getStringExtra(LaunchContract.PLAYTIME_SESSION_ID))
         assertEquals(42L, intent.getLongExtra(LaunchContract.PLAYTIME_SESSION_STARTED_AT, 0L))
+        assertEquals("data-key-fixture", intent.getStringExtra(LaunchContract.PLAYTIME_DATA_KEY))
+        assertEquals("settings-key-fixture", intent.getStringExtra(LaunchContract.SETTINGS_DATA_KEY))
         assertEquals(
             1_700_000_000_000L,
             intent.getLongExtra(LaunchContract.PLAYTIME_SESSION_WALL_STARTED_AT, 0L),
@@ -90,6 +98,25 @@ class BuiltinLaunchExtrasDeviceTest {
         assertTrue(extras.get(LaunchContract.PLAYTIME_SESSION_ID) is String)
         assertTrue(extras.get(LaunchContract.PLAYTIME_SESSION_STARTED_AT) is Long)
         assertTrue(extras.get(LaunchContract.PLAYTIME_SESSION_WALL_STARTED_AT) is Long)
+    }
+
+    /** 引擎进程被复用时对照表缓存可能是旧的，启动 Intent 里的键优先；别的游戏的 Intent 不算数。 */
+    @Test
+    fun engineReadsItsDataKeysFromTheLaunchIntentFirst() {
+        val launch = Intent()
+            .putExtra(LaunchContract.ROOT_URI, "/games/a")
+            .putExtra(LaunchContract.SETTINGS_DATA_KEY, "dossier:a")
+            .putExtra(LaunchContract.PLAYTIME_DATA_KEY, "/old/a")
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val host = object : Activity() {
+                fun attach(base: Context) = attachBaseContext(base)
+            }
+            host.attach(InstrumentationRegistry.getInstrumentation().targetContext)
+            host.intent = launch
+            assertEquals("dossier:a", GameDataKeyAliases.settingsKey(host, "/games/a"))
+            assertEquals("/old/a", GameDataKeyAliases.playtimeKey(host, "/games/a"))
+            assertEquals("/games/none", GameDataKeyAliases.settingsKey(host, "/games/none"))
+        }
     }
 
     @Test

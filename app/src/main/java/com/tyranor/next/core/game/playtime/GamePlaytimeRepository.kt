@@ -4,10 +4,14 @@ import android.content.Context
 import android.util.Log
 import androidx.room.withTransaction
 import com.tyranor.next.core.engine.EngineType
+import com.tyranor.next.core.game.storage.GameDataKeys
 import com.tyranor.next.core.process.AppProcess
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flow
@@ -82,13 +86,18 @@ object GamePlaytimeRepository {
         next
     }
 
+    /** 记录表的 gameUri 列存的是数据键；多数游戏的键就是它的路径。 */
+    private fun observeKey(context: Context, gameUri: String): Flow<String> =
+        GameDataKeys.observe(context, gameUri).map { it.playtime }.distinctUntilChanged()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(context: Context, gameUri: String): Flow<GamePlaytimeStats> {
         if (gameUri.isBlank() || !AppProcess.isMain(context)) return flowOf(GamePlaytimeStats())
-        return flow {
+        return observeKey(context, gameUri).flatMapLatest { key ->
             val database = withContext(Dispatchers.IO) { GamePlaytimeDatabase.get(context) }
-            emitAll(database.records().observeGame(gameUri).map { rows ->
-                PlaytimeRecordLogic.statsFor(gameUri, rows.map { it.toSnapshot() })
-            })
+            database.records().observeGame(key).map { rows ->
+                PlaytimeRecordLogic.statsFor(key, rows.map { it.toSnapshot() })
+            }
         }.catch { failure ->
             if (failure is CancellationException || failure !is Exception) throw failure
             Log.w(TAG, "Could not observe playtime; reporting empty statistics", failure)
@@ -96,19 +105,22 @@ object GamePlaytimeRepository {
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun observeHistory(context: Context, gameUri: String, zone: ZoneId): Flow<PlaytimeHistory> = flow {
         if (gameUri.isBlank() || !AppProcess.isMain(context)) {
             emit(PlaytimeHistory())
             return@flow
         }
         val database = withContext(Dispatchers.IO) { GamePlaytimeDatabase.get(context) }
-        emitAll(database.records().observeGameWithDays(gameUri).map { rows ->
-            val snapshots = rows.map { row ->
-                row.record.toSnapshot().copy(
-                    days = row.days.map { day -> PlaytimeDay(day.epochDay, day.durationMillis) },
-                )
+        emitAll(observeKey(context, gameUri).flatMapLatest { key ->
+            database.records().observeGameWithDays(key).map { rows ->
+                val snapshots = rows.map { row ->
+                    row.record.toSnapshot().copy(
+                        days = row.days.map { day -> PlaytimeDay(day.epochDay, day.durationMillis) },
+                    )
+                }
+                PlaytimeRecordLogic.historyFor(key, snapshots, zone)
             }
-            PlaytimeRecordLogic.historyFor(gameUri, snapshots, zone)
         }.flowOn(Dispatchers.Default))
     }.catch { failure ->
         if (failure is CancellationException || failure !is Exception) throw failure
@@ -166,7 +178,8 @@ object GamePlaytimeRepository {
         }
 
     /**
-     * 把 [from] 的记录并入 [to]。记录 id 是合并依据：同一段游玩已经在 [to] 里时取较大值，不会重复累计。
+     * 关联档案时把 [from] 的记录并入 [to]，两者都是档案自己的键，不会涉及其他游戏。
+     * 记录 id 是合并依据：同一段游玩已经在 [to] 里时取较大值，不会重复累计。
      * 先归档日志检查点，归档失败就不搬，留待重试；之后仍写着旧键的检查点会按记录 id 续到新位置。
      */
     internal suspend fun transfer(context: Context, from: String, to: String, packageName: String) {
@@ -207,8 +220,12 @@ object GamePlaytimeRepository {
         return try {
             withContext(Dispatchers.IO) {
                 if (records.isEmpty()) return@withContext isCurrentBinding()
-                val snapshots = runtimeModulePlaytimeSnapshots(gameUri, packageName, records)
-                GamePlaytimeDatabase.get(context).importRuntimeModuleSnapshots(gameUri, snapshots, isCurrentBinding)
+                val key = GameDataKeys.of(context, gameUri).playtime
+                val snapshots = runtimeModulePlaytimeSnapshots(key, packageName, records)
+                // 读取期间换了档案的话，这批记录不属于新的键。
+                GamePlaytimeDatabase.get(context).importRuntimeModuleSnapshots(key, snapshots) {
+                    isCurrentBinding() && GameDataKeys.of(context, gameUri).playtime == key
+                }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

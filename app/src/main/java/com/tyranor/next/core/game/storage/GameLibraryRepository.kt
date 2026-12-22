@@ -185,7 +185,12 @@ object GameLibraryRepository {
             }
             DossierLedger.onAdded(dossiers, games, System.currentTimeMillis())
         }
+        publishDataKeys(context)
     }
+
+    /** 档案增减或换绑提交之后，把路径对应的数据键同步给读写方与引擎子进程。 */
+    private suspend fun publishDataKeys(context: Context) =
+        GameDataKeys.publish(context, GameLibraryDatabase.get(context).gameDossierDao().all())
 
     // ============ games ============
 
@@ -198,9 +203,14 @@ object GameLibraryRepository {
     internal fun hasDossierMirror(context: Context): Boolean =
         context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE).contains(KEY_DOSSIERS)
 
-    /** 离线档案的最新状态，晚于已排队的库写入；用于条目重新进库时接回资料，以及保留其导读缓存。 */
-    internal suspend fun loadDetachedDossiersAfterWrites(context: Context): List<GameDossierEntity> =
-        withContext(writeDispatcher) { writeMutex.withLock { loadDetachedDossiers(context) } }
+    /** 全部档案的最新状态，晚于已排队的库写入；用于条目进库时接回资料或分配数据键。 */
+    internal suspend fun loadDossiersAfterWrites(context: Context): List<GameDossierEntity> =
+        withContext(writeDispatcher) {
+            writeMutex.withLock {
+                ensureMigrated(context)
+                GameLibraryDatabase.get(context).gameDossierDao().all()
+            }
+        }
 
     /** 已在写队列内的调用方使用；不得再等待写队列。 */
     internal suspend fun loadDetachedDossiers(context: Context): List<GameDossierEntity> {
@@ -225,6 +235,7 @@ object GameLibraryRepository {
             if (changed.isEmpty() && removed.isEmpty()) return@withContext
 
             val now = System.currentTimeMillis()
+            var added = false
             db.withTransaction {
                 val dao = dao(context)
                 val dossiers = db.gameDossierDao()
@@ -245,9 +256,12 @@ object GameLibraryRepository {
                             )
                         },
                     )
-                    DossierLedger.onAdded(dossiers, changed.filter { it.uri !in existing }, now)
+                    val fresh = changed.filter { it.uri !in existing }
+                    added = fresh.isNotEmpty()
+                    DossierLedger.onAdded(dossiers, fresh, now)
                 }
             }
+            if (added || removed.isNotEmpty()) publishDataKeys(context)
         }
 
     /** 封面/绑定元数据单行更新（方案阶段 2）：封面刮削不再触碰整库。返回是否有行被更新。 */
@@ -371,6 +385,7 @@ object GameLibraryRepository {
             )
             gameUris.chunked(SQL_CHUNK_SIZE).forEach { dao.deleteGamesByUris(it) }
         }
+        publishDataKeys(context)
     }
 
     // ============ quick_launch ============

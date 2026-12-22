@@ -155,18 +155,18 @@ internal class GameDossierExporter(context: Context) {
     suspend fun export(row: GameDossierEntity, game: ScanGame, destination: Uri) {
         val data = DossierData(app)
         GamePlaytimeRepository.refresh(app)
-        val guide = LocalGuideStore.current(app, row.dataKey)
+        val guide = LocalGuideStore.current(app, row.guideKey)
         val content = DossierExport(
             dossierId = row.dossierId,
             createdAt = row.createdAt,
             detachedAt = row.detachedAt,
             linked = row.boundUri != null,
             game = game,
-            playtime = GamePlaytimeRepository.snapshots(app, row.dataKey),
-            settings = data.settings(row.dataKey),
-            notes = data.notes(row.dataKey),
+            playtime = GamePlaytimeRepository.snapshots(app, row.playtimeKey),
+            settings = data.settings(row.settingsKey),
+            notes = data.notes(row.notesKey),
             guide = guide,
-            guideText = guide?.let { LocalGuideStore.text(app, row.dataKey, it) },
+            guideText = guide?.let { LocalGuideStore.text(app, row.guideKey, it) },
             work = game.nextmoeId?.let { WorkGuideService.cachedWork(app, it) },
             cover = managedCoverFile(app, game.coverUri),
             saves = data.saveFiles(row),

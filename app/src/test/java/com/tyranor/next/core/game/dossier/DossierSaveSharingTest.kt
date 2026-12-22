@@ -3,7 +3,6 @@ package com.tyranor.next.core.game.dossier
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.storage.GameDossierEntity
-import com.tyranor.next.core.game.storage.dossierDataKey
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -15,7 +14,7 @@ class DossierSaveSharingTest {
     private fun game(uri: String, engine: EngineType = EngineType.ONS) = ScanGame("t", uri, engine, "arc.nsa")
 
     private fun detached(id: String, uri: String, engine: EngineType = EngineType.ONS) =
-        GameDossierEntity.create(id, game(uri, engine), now = 1L, boundUri = null, detachedAt = 2L)
+        GameDossierEntity.create(id, game(uri, engine), now = 1L, boundUri = null, reattachUri = uri, detachedAt = 2L)
 
     private fun directoryOf(game: ScanGame): File? =
         if (game.engine == EngineType.UNKNOWN) null else File("/save", File(game.uri).name)
@@ -35,13 +34,13 @@ class DossierSaveSharingTest {
     @Test
     fun parkedAndLinkedDossiersDoNotClaimTheOldDirectory() {
         val row = detached("a", "/first/Game")
-        val parked = row.copy(dataKey = dossierDataKey("a"))
+        val parked = row.copy(reattachUri = null)
         val linked = row.copy(boundUri = "/first/Game", detachedAt = null)
         assertTrue(detachedClaimants(listOf(parked, linked)).isEmpty())
     }
 
     @Test
-    fun claimFollowsTheDataKeyRatherThanTheLastPath() {
+    fun claimFollowsTheReattachPathRatherThanTheLastPath() {
         val row = detached("a", "/first/Game").copy(lastUri = "/moved/Other")
         assertEquals("/first/Game", detachedClaimants(listOf(row)).single().uri)
     }

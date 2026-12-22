@@ -106,7 +106,7 @@ PowerShell 构建时先设 `$env:TYRANOR_APPLICATION_ID = 'com.tyranor.next.perf
 
 ## 游戏档案回归
 
-`GameDossierDeviceTest` 用真实 Room、SharedPreferences 与文件系统覆盖升级建档、备份恢复、移除后重新关联、同路径自动接回、冲突选择、解除关联、失效路径、导出与删除，以及内部私有目录存档（Kirikiri、CMVS）经符号链接路径的收取与放回。测试会清空应用数据，只在隔离包 `com.tyranor.next.dossiertest` 中运行，并需要「所有文件访问」；条件不足时跳过，不计入通过数量。游戏文件是占位夹具，不证明引擎兼容性。需要检查界面时，单独运行 `#seedUiFixture` 并加 `-e dossier_ui_fixture true`，数据会保留在隔离包里。
+`GameDossierDeviceTest` 用真实 Room、SharedPreferences 与文件系统覆盖升级建档、旧版本数据原样读取、同路径换引擎与删除隔离、备份恢复、移除后重新关联、同路径自动接回、冲突选择、解除关联、失效路径、导出与删除，以及内部私有目录存档（Kirikiri、CMVS）经符号链接路径的收取与放回。测试会清空应用数据，只在隔离包 `com.tyranor.next.dossiertest` 中运行，并需要「所有文件访问」；条件不足时跳过，不计入通过数量。游戏文件是占位夹具，不证明引擎兼容性。需要检查界面时，单独运行 `#seedUiFixture` 并加 `-e dossier_ui_fixture true`，数据会保留在隔离包里。
 
 ```bash
 TYRANOR_APPLICATION_ID=com.tyranor.next.dossiertest ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon

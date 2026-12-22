@@ -204,16 +204,25 @@ object GameLibraryFacade {
             gameWrites.update {
                 coroutine.ensureActive()
                 // 移除操作同样持有 gameWrites；在进入 cacheLock 之前等待写队列。
-                val detached = if (skipPersistForTest) emptyList() else {
-                    GameLibraryRepository.readBlocking(context, GameLibraryRepository::loadDetachedDossiersAfterWrites)
-                }.associateBy { it.dataKey }
+                val dossiers = if (skipPersistForTest) emptyList() else {
+                    GameLibraryRepository.readBlocking(context, GameLibraryRepository::loadDossiersAfterWrites)
+                }
+                val detached = dossiers.filter { it.reattachUri != null }.associateBy { it.reattachUri }
+                val taken = DossierLedger.takenKeys(dossiers)
                 updateGames(context) { current ->
                     val known = current.mapTo(HashSet(), ScanGame::uri)
+                    val assignments = HashMap<String, DossierAssignment>()
                     val registered = transform(current).map { game ->
-                        val dossier = detached[game.uri]?.takeIf { game.uri !in known } ?: return@map game
-                        if (!DossierLedger.canReattach(dossier, game)) return@map game
-                        DossierLedger.restoreProfile(game, dossier) { managedCoverFile(context, it) != null }
+                        if (game.uri in known) return@map game
+                        val dossier = detached[game.uri]?.takeIf { DossierLedger.canReattach(it, game) }
+                        assignments.getOrPut(game.uri) {
+                            dossier?.let { DossierAssignment(it.dossierId, it.keys) } ?: DossierLedger.assign(game.uri, taken)
+                        }
+                        if (dossier == null) game
+                        else DossierLedger.restoreProfile(game, dossier) { managedCoverFile(context, it) != null }
                     }
+                    // 条目出现在界面上之前就定好数据键，不会先读写到同一路径上一份档案的数据。
+                    if (!skipPersistForTest) GameDataKeys.assign(context, assignments)
                     val sources = registered.asSequence().filter { it.uri !in known }
                         .mapNotNull { SystemNnnGameDirectory.sourceIdentity(it.uri) }.distinct()
                         .filter { SystemNnnCopyStore.activeRoot(context, it) != null }.toSet()
@@ -399,23 +408,27 @@ object GameLibraryFacade {
     }
 
     /**
-     * 永久删除档案时清理它的攻略副本与导读缓存。[game] 的 uri 是档案的数据键。
+     * 永久删除档案时清理它的攻略副本与导读缓存。[game] 的 uri 是档案的攻略键。
      * 游戏移出库只会让档案离线，不清理这些数据；其他离线档案引用的条目同样保留。
      */
     internal suspend fun cleanupDossierBook(context: Context, dossierId: String, game: ScanGame) {
         cleanupRemovedBooks(context, listOf(game), withPendingReferences = { use ->
-            bookCleanupWrites.update { use(gamesCache.orEmpty()) }
+            bookCleanupWrites.update { use(gamesCache.orEmpty().withGuideKeys(context)) }
         }) {
-            GameLibraryRepository.loadGames(context) + GameLibraryRepository.loadDetachedDossiers(context)
-                .filter { it.dossierId != dossierId }.map { it.toModel(uri = it.dataKey) }
+            GameLibraryRepository.loadGames(context).withGuideKeys(context) +
+                GameLibraryRepository.loadDetachedDossiers(context)
+                    .filter { it.dossierId != dossierId }.map { it.toModel(uri = it.guideKey) }
         }
     }
+
+    private fun List<ScanGame>.withGuideKeys(context: Context) =
+        map { it.copy(uri = GameDataKeys.of(context, it.uri).guide) }
 
     internal fun retryBookCatalogCleanup(context: Context) {
         GameLibraryRepository.post(context) { app ->
             attemptBookCleanup({ android.util.Log.w("BookGuideCleanup", "Could not retry catalog cleanup", it) }) {
                 val durable = GameLibraryRepository.loadGames(app) +
-                    GameLibraryRepository.loadDetachedDossiers(app).map { it.toModel(uri = it.dataKey) }
+                    GameLibraryRepository.loadDetachedDossiers(app).map { it.toModel() }
                 bookCleanupWrites.update {
                     retryCatalogImageCleanup(app.filesDir, app.cacheDir, durable + gamesCache.orEmpty())
                 }

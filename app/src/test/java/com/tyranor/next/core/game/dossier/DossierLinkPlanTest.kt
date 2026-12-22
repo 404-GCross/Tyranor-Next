@@ -3,6 +3,7 @@ package com.tyranor.next.core.game.dossier
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.storage.GameDossierEntity
+import com.tyranor.next.core.game.storage.GameKeys
 import com.tyranor.next.core.game.storage.dossierDataKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,15 +20,19 @@ class DossierLinkPlanTest {
         title = "game", uri = "/new/game", engine = EngineType.ONS, launchTarget = "arc.nsa",
         coverUri = "file:///covers/live.jpg", vndbId = "v2", launchFile = "new.exe", openTime = 80L,
     )
-    private val dossier = GameDossierEntity.create("saved", saved, now = 1L, boundUri = null, detachedAt = 2L)
+    private val dossier =
+        GameDossierEntity.create("saved", saved, now = 1L, boundUri = null, reattachUri = saved.uri, detachedAt = 2L)
 
     private fun plan(presence: DossierPresence, side: DossierSide? = null) = DossierLinkPlan(
         DossierField.entries.associateWith { presence },
         if (side == null) emptyMap() else DossierField.entries.associateWith { side },
     )
 
-    private fun DossierLinkPlan.steps(key: String = saved.uri) =
-        moves("saved", key, "current", live.uri, saved, live)
+    private val current = GameDossierEntity.create("current", live, now = 3L)
+
+    private fun DossierLinkPlan.steps() = moves(dossier, current, live)
+
+    private fun keys(key: String) = GameKeys.of(key)
 
     /** 与真实执行方同样的约束：目标有内容就拒绝，源为空视为已完成。 */
     private class FakeStores(initial: Map<Pair<DossierStore, String>, String>) {
@@ -49,12 +54,12 @@ class DossierLinkPlanTest {
     }
 
     private fun bothSides() = FakeStores(
-        buildMap {
-            for (store in listOf(DossierStore.PLAYTIME, DossierStore.SETTINGS, DossierStore.NOTES, DossierStore.GUIDE, DossierStore.SAVES)) {
-                put(store to saved.uri, "dossier")
-                put(store to live.uri, "game")
-            }
-        },
+        mapOf(
+            (DossierStore.PLAYTIME to saved.uri) to "dossier",
+            (DossierStore.PLAYTIME to live.uri) to "game",
+            (DossierStore.SAVES to saved.uri) to "dossier",
+            (DossierStore.SAVES to live.uri) to "game",
+        ),
     )
 
     @Test
@@ -67,27 +72,45 @@ class DossierLinkPlanTest {
     }
 
     @Test
-    fun choosingTheDossierKeepsTheReplacedDataAndMergesPlaytimeOnce() {
-        val stores = bothSides()
-        stores.run(plan(DossierPresence.CONFLICT, DossierSide.DOSSIER).steps())
-        val replaced = dossierDataKey("current")
-        for (store in listOf(DossierStore.SETTINGS, DossierStore.NOTES, DossierStore.GUIDE, DossierStore.SAVES)) {
-            assertEquals("dossier", stores.at(live.uri, store))
-            assertEquals("game", stores.at(replaced, store))
-            assertNull(stores.at(saved.uri, store))
-        }
-        assertEquals("game+dossier", stores.at(live.uri, DossierStore.PLAYTIME))
-        assertNull(stores.at(replaced, DossierStore.PLAYTIME))
+    fun choosingWhichSideToKeepOnlyRepointsKeys() {
+        val take = plan(DossierPresence.CONFLICT, DossierSide.DOSSIER)
+        assertEquals(dossier.keys, take.linkedKeys(dossier.keys, current.keys))
+        assertEquals(current.keys, take.replacedKeys(dossier.keys, current.keys))
+
+        val keep = plan(DossierPresence.CONFLICT, DossierSide.GAME)
+        assertEquals(keys(live.uri).copy(playtime = saved.uri), keep.linkedKeys(dossier.keys, current.keys))
+        assertEquals(keys(saved.uri).copy(playtime = live.uri), keep.replacedKeys(dossier.keys, current.keys))
     }
 
     @Test
-    fun keepingTheGameLeavesItsDataUntouchedAndPreservesTheDossierSide() {
+    fun everyKeyEndsUpWithExactlyOneDossier() {
+        for (presence in DossierPresence.entries) {
+            for (side in DossierSide.entries) {
+                val plan = plan(presence, side)
+                val linked = plan.linkedKeys(dossier.keys, current.keys)
+                val replaced = plan.replacedKeys(dossier.keys, current.keys)
+                for (pick in listOf<(GameKeys) -> String>({ it.playtime }, { it.settings }, { it.notes }, { it.guide })) {
+                    assertEquals("$presence $side", setOf(saved.uri, live.uri), setOf(pick(linked), pick(replaced)))
+                }
+            }
+        }
+    }
+
+    @Test
+    fun choosingTheDossierKeepsTheReplacedSavesAndMergesPlaytimeOnce() {
+        val stores = bothSides()
+        stores.run(plan(DossierPresence.CONFLICT, DossierSide.DOSSIER).steps())
+        assertEquals("dossier", stores.at(live.uri, DossierStore.SAVES))
+        assertEquals("game", stores.at(dossierDataKey("current"), DossierStore.SAVES))
+        assertNull(stores.at(saved.uri, DossierStore.SAVES))
+        assertEquals("dossier+game", stores.at(saved.uri, DossierStore.PLAYTIME))
+        assertNull(stores.at(live.uri, DossierStore.PLAYTIME))
+    }
+
+    @Test
+    fun keepingTheGameLeavesItsSavesUntouched() {
         val stores = bothSides()
         stores.run(plan(DossierPresence.CONFLICT, DossierSide.GAME).steps())
-        for (store in listOf(DossierStore.SETTINGS, DossierStore.NOTES, DossierStore.GUIDE)) {
-            assertEquals("game", stores.at(live.uri, store))
-            assertEquals("dossier", stores.at(dossierDataKey("current"), store))
-        }
         assertEquals("game", stores.at(live.uri, DossierStore.SAVES))
         assertEquals("dossier", stores.at(dossierDataKey("saved"), DossierStore.SAVES))
     }
@@ -119,8 +142,7 @@ class DossierLinkPlanTest {
     @Test
     fun sameFolderNameDoesNotMoveSharedSaves() {
         val presence = DossierField.entries.associateWith { DossierPresence.NEITHER }
-        val moves = DossierLinkPlan(presence, emptyMap())
-            .moves("saved", saved.uri, "current", live.uri, saved, live, sameSaveDirectory = true)
+        val moves = DossierLinkPlan(presence, emptyMap()).moves(dossier, current, live, sameSaveDirectory = true)
         assertTrue(moves.none { it.store == DossierStore.SAVES })
     }
 
@@ -140,7 +162,7 @@ class DossierLinkPlanTest {
         assertEquals("game", replaced.title)
         assertEquals("v2", replaced.vndbId)
         assertEquals("old.exe", replaced.launchFile)
-        assertTrue(plan.keepsReplacedProfile)
+        assertTrue(plan.keepsReplaced)
     }
 
     @Test
@@ -150,7 +172,7 @@ class DossierLinkPlanTest {
         val linked = plan.mergedProfile(dossier, fresh) { true }
         assertEquals("old.exe", linked.launchFile)
         assertEquals(50L, linked.openTime)
-        assertFalse(plan.keepsReplacedProfile)
+        assertFalse(plan.keepsReplaced)
         assertTrue(plan.steps().none { it.to == dossierDataKey("current") })
     }
 
@@ -183,7 +205,7 @@ class DossierLinkPlanTest {
         val take = DossierLinkPlan(presence, mapOf(DossierField.PROFILE to DossierSide.DOSSIER))
         assertEquals("旧标题", take.mergedProfile(dossier, renamed) { true }.title)
         assertEquals("我起的名字", take.replacedProfile(dossier, renamed).title)
-        assertTrue(take.keepsReplacedProfile)
+        assertTrue(take.keepsReplaced)
     }
 
     @Test

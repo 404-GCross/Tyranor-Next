@@ -82,6 +82,38 @@ class GameLibraryDatabaseMigrationTest {
     }
 
     @Test
+    fun dossierKeySplitRebuildsTheExportedTable() {
+        val sqls = mutableListOf<String>()
+        val empty = Proxy.newProxyInstance(
+            android.database.Cursor::class.java.classLoader, arrayOf(android.database.Cursor::class.java),
+        ) { _, method, _ -> if (method.name == "moveToNext") false else null } as android.database.Cursor
+        val db = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader, arrayOf(SupportSQLiteDatabase::class.java),
+        ) { _, method, args ->
+            if (method.name == "execSQL") sqls.add(args[0] as String)
+            if (method.name == "query") empty else null
+        } as SupportSQLiteDatabase
+        val migration = GameLibraryDatabase.MIGRATION_7_8
+        assertEquals(7 to 8, migration.startVersion to migration.endVersion)
+        migration.migrate(db)
+
+        val schema = readSchemaJson("8.json")
+        val entities = schema.getJSONObject("database").getJSONArray("entities")
+        val table = (0 until entities.length()).map { entities.getJSONObject(it) }
+            .single { it.getString("tableName") == "game_dossiers" }
+        val indices = table.getJSONArray("indices")
+        val create = table.getString("createSql").replace("IF NOT EXISTS ", "")
+        assertEquals(create.replace("\${TABLE_NAME}", "game_dossiers_v8"), sqls.first())
+        val expected = (0 until indices.length()).map {
+            indices.getJSONObject(it).getString("createSql")
+                .replace("IF NOT EXISTS ", "").replace("\${TABLE_NAME}", "game_dossiers")
+        }
+        assertEquals(expected, sqls.takeLast(expected.size))
+        assertEquals(8, schema.getJSONObject("database").getInt("version"))
+        assertEquals(gamesColumnNames(readSchemaJson("6.json")), gamesColumnNames(schema))
+    }
+
+    @Test
     fun exportedSchemasMatchMigrationColumnsAndEntityRoundTripsBindings() {
         val schema2 = readSchemaJson("2.json")
         val schema3 = readSchemaJson("3.json")

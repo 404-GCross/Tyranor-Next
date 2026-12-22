@@ -9,10 +9,8 @@ import com.tyranor.next.core.game.model.GamePathUtils
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.notes.GameNotes
 import com.tyranor.next.core.game.notes.GameNotesStore
-import com.tyranor.next.core.game.playtime.GamePlaytimeRepository
 import com.tyranor.next.core.game.storage.GameDossierEntity
 import com.tyranor.next.core.game.storage.GameOverridesRepository
-import com.tyranor.next.core.game.storage.dossierDataKey
 import com.tyranor.next.core.settings.PerGameSettingsStore
 import java.io.File
 import org.json.JSONObject
@@ -26,28 +24,23 @@ internal class DossierData(context: Context) {
 
     /** 单游戏覆盖；只剩内部迁移标记时视为没有设置。 */
     fun settings(key: String): JSONObject? =
-        GameOverridesRepository.effectiveSettings(PerGameSettingsStore.load(app, key))
+        GameOverridesRepository.effectiveSettings(PerGameSettingsStore.loadByKey(app, key))
 
     suspend fun notes(key: String): GameNotes? = GameNotesStore.current(app, key).takeIf { !it.isEmpty() }
 
     /** 应用保管的存档，按来源目录分组：档案保管处的各份，以及仍在原位置的一份。 */
     fun saveFiles(row: GameDossierEntity): List<Pair<File, List<File>>> {
-        val inPlace = if (row.isParked) null else saves.directory(row.toModel(uri = row.dataKey))
+        val inPlace = row.savesUri?.let { saves.directory(row.toModel(uri = it)) }
         return (saves.vault.saves(row.dossierId).map { it.slot } + listOfNotNull(inPlace))
             .map { it to DossierSaveVault.files(it) }
             .filter { it.second.isNotEmpty() }
     }
 
     fun versionFiles(row: GameDossierEntity): List<File> {
-        val local = saves.versionsDirectory(row.dataKey)
-            .listFiles { file -> file.isFile && file.extension == "zip" }.orEmpty()
+        val local = row.savesUri?.let(saves::versionsDirectory)
+            ?.listFiles { file -> file.isFile && file.extension == "zip" }.orEmpty()
         return (saves.vault.versions(row.dossierId) + local).distinctBy(File::getName)
     }
-
-    suspend fun isEmpty(row: GameDossierEntity): Boolean =
-        settings(row.dataKey) == null && notes(row.dataKey) == null &&
-            LocalGuideStore.current(app, row.dataKey) == null && saveFiles(row).isEmpty() &&
-            versionFiles(row).isEmpty() && GamePlaytimeRepository.snapshots(app, row.dataKey).isEmpty()
 
     class Comparison(
         val presence: Map<DossierField, DossierPresence>,
@@ -56,11 +49,10 @@ internal class DossierData(context: Context) {
         val sameSaveDirectory: Boolean,
     )
 
-    /** 逐项对比档案 [dossier] 与库条目 [game] 的现有数据。 */
-    suspend fun compare(dossier: GameDossierEntity, game: ScanGame): Comparison {
-        val key = dossier.dataKey
+    /** 逐项对比档案 [dossier] 与库条目 [game] 的现有数据；[current] 是该条目自己的档案。 */
+    suspend fun compare(dossier: GameDossierEntity, current: GameDossierEntity, game: ScanGame): Comparison {
         val directory = saves.directory(game)
-        val inPlace = if (dossier.isParked) null else saves.directory(dossier.toModel(uri = key))
+        val inPlace = dossier.savesUri?.let { saves.directory(dossier.toModel(uri = it)) }
         val engineMatches = dossier.engine == game.engine.name
         // 引擎相同时只看能放回的那种存档；引擎不同时任何一份都要提示用户仍留在档案里。
         val held = saves.vault.saves(dossier.dossierId).any { !engineMatches || it.engine == dossier.engine } ||
@@ -68,19 +60,19 @@ internal class DossierData(context: Context) {
         // 目录里没有存档时，离线档案没有可被影响的数据，不妨碍恢复。
         val occupied = directory != null && DossierSaveVault.holdsFiles(directory)
         val shared = directory != null &&
-            saves.sharedWithOthers(directory, saves.claimants(includeDetached = occupied), setOf(game.uri, key))
+            saves.sharedWithOthers(directory, saves.claimants(includeDetached = occupied), setOfNotNull(game.uri, dossier.savesUri))
         val savesHeld = held && (!engineMatches || directory == null || shared)
         val presence = mapOf(
             DossierField.PROFILE to compareProfiles(dossier.toModel(), game, ::isManagedCover, ::dossierFolderName),
             DossierField.SETTINGS to compareDossierData(
-                launchSettings(key, dossier.launchFile), launchSettings(game.uri, game.launchFile),
+                launchSettings(dossier.settingsKey, dossier.launchFile), launchSettings(current.settingsKey, game.launchFile),
             ) { saved, live ->
                 saved.launchFile.orEmpty() == live.launchFile.orEmpty() &&
                     GameOverridesRepository.sameContent(saved.overrides, live.overrides)
             },
-            DossierField.NOTES to compareDossierData(notes(key), notes(game.uri)) { saved, live -> saved == live },
+            DossierField.NOTES to compareDossierData(notes(dossier.notesKey), notes(current.notesKey)) { saved, live -> saved == live },
             DossierField.GUIDE to compareDossierData(
-                LocalGuideStore.current(app, key), LocalGuideStore.current(app, game.uri),
+                LocalGuideStore.current(app, dossier.guideKey), LocalGuideStore.current(app, current.guideKey),
             ) { saved, live -> saved.fileName == live.fileName && saved.importedAt == live.importedAt && saved.page == live.page },
             DossierField.SAVES to when {
                 !held || savesHeld -> DossierPresence.NEITHER
@@ -118,9 +110,6 @@ internal class DossierData(context: Context) {
         }
     }
 }
-
-/** 数据已收进档案自己的键下，不再占用任何游戏路径。 */
-internal val GameDossierEntity.isParked: Boolean get() = dataKey == dossierDataKey(dossierId)
 
 /** 路径最后一段，作为历史档案的名称和同名线索。 */
 internal fun dossierFolderName(uri: String): String {
