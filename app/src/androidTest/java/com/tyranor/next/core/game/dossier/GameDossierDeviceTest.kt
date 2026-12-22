@@ -14,6 +14,7 @@ import com.tyranor.next.core.game.cleanupDeletedGame
 import com.tyranor.next.core.game.guide.LocalGuideCandidate
 import com.tyranor.next.core.game.guide.LocalGuideImport
 import com.tyranor.next.core.game.guide.LocalGuideStore
+import com.tyranor.next.core.game.guide.localGuideFile
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.notes.GameNotesStore
 import com.tyranor.next.core.game.playtime.GamePlaytimeDatabase
@@ -89,6 +90,7 @@ class GameDossierDeviceTest {
             File(base, "krkr_saves").deleteRecursively()
             File(base, "cmvs/users").deleteRecursively()
         }
+        File(context.filesDir, "game_guides").deleteRecursively()
         root.deleteRecursively()
         Unit
     }
@@ -535,6 +537,26 @@ class GameDossierDeviceTest {
         assertNull(managedCoverFile(context, game.coverUri))
         assertEquals("mine", inGameSave.readText())
         assertEquals("game-data", File(game.uri, "arc.nsa").readText())
+    }
+
+    /** 攻略副本删不掉时保留档案，排除故障后可以再删。 */
+    @Test
+    fun deletionKeepsTheDossierWhileTheGuideCannotBeRemoved() = runBlocking {
+        val game = playedGame("stuck/Guide")
+        importGuide(game, "guide.txt")
+        val id = linkedTo(game.uri).id
+        remove(game)
+        // 元数据换成非空目录：攻略读不出来，删除也会失败。
+        val meta = localGuideFile(context.filesDir, game.uri, "json")
+        assertTrue(meta.delete())
+        File(meta, "block").apply { parentFile!!.mkdirs(); writeText("x") }
+
+        assertEquals(DossierError.STORAGE, GameDossiers.delete(context, id).error())
+        assertEquals(listOf(id), GameDossiers.list(context).map { it.id })
+
+        assertTrue(meta.deleteRecursively())
+        GameDossiers.delete(context, id).value()
+        assertTrue(GameDossiers.list(context).isEmpty())
     }
 
     @Test
