@@ -13,7 +13,7 @@ internal object GameRecordCodec {
     fun serialize(games: List<ScanGame>): String = games.joinToString("\n") { serializeGame(it) }
 
     fun parse(text: String, titleBackup: Map<String, ScanGame> = emptyMap()): List<ScanGame> =
-        text.lineSequence().mapNotNull { line ->
+        text.splitToSequence("\r\n", "\n").mapNotNull { line ->
             val game = parseGame(line) ?: return@mapNotNull null
             // Only a pre-v7 row can have lost the extra column during rollback.
             val saved = titleBackup[game.uri]

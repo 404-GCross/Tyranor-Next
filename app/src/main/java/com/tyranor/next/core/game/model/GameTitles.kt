@@ -73,10 +73,10 @@ data class GameTitles(
     }
 
     /** A scan can disprove an earlier automatic classification. Never remove a player's own edit. */
-    fun afterScan(original: String): GameTitles {
-        if (legacy != original) return this
+    fun afterScan(original: String, verifiedTitle: String? = null): GameTitles {
+        if (legacy == null || (legacy != original && legacy != verifiedTitle)) return this
         return copy(legacy = null, localized = localized.mapValues { (_, row) ->
-            if (row.migrated && row.manual == original) row.copy(manual = null, migrated = false) else row
+            if (row.migrated && row.manual == legacy) row.copy(manual = null, migrated = false) else row
         })
     }
 
