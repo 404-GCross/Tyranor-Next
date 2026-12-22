@@ -404,13 +404,15 @@ class GameLibraryDatabaseDeviceMigrationTest {
             override fun getApplicationContext(): Context = this
             override fun getSharedPreferences(name: String, mode: Int) = prefs
         }
-        val old = ScanGame("Folder", "/games/Folder", EngineType.ONS, "0.txt", titles = GameTitles(custom = "Player"))
+        val old = ScanGame("Folder", "/games/Folder", EngineType.ONS, "0.txt", nextmoeId = "53", titles = GameTitles(custom = "Player"))
         val backup = GameRecordCodec.serializeGame(old)
         try {
-            prefs.edit().putString("game_titles_v7", backup)
-                .putString("scan_games", backup.substringBeforeLast('\u0001')).commit()
-            for (discovered in listOf(10, 20)) {
-                val name = registerDb("test_rollback_identity_$discovered.db")
+            val cases = listOf(Triple(10, "53", "53"), Triple(20, "53", "53"),
+                Triple(10, "86", "53"), Triple(10, "86", null))
+            for ((discovered, boundId, mirrorId) in cases) {
+                val mirror = GameRecordCodec.serializeGame(old.copy(nextmoeId = mirrorId)).substringBeforeLast('\u0001')
+                prefs.edit().putString("game_titles_v7", backup).putString("scan_games", mirror).commit()
+                val name = registerDb("test_rollback_identity_${discovered}_${boundId}_$mirrorId.db")
                 seedRawDatabase(ctx, name, 6, "897c37ef83c1cf83c989f4c0dd5f70d5",
                     ", runtime_module_package TEXT, bangumi_id TEXT, hikarinagi_id TEXT, nextmoe_id TEXT",
                     "CREATE INDEX index_games_runtime_module_package ON games(runtime_module_package)",
@@ -419,10 +421,12 @@ class GameLibraryDatabaseDeviceMigrationTest {
                     old.uri)
                 SQLiteDatabase.openDatabase(ctx.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use {
                     it.execSQL("INSERT INTO scan_roots(uri,added_at,last_scanned_at) VALUES ('/games',10,0)")
+                    it.execSQL("UPDATE games SET nextmoe_id=? WHERE uri=?", arrayOf(boundId, old.uri))
                 }
                 openConfiguredDbAsSingleton(ctx, name) { db ->
                     val restored = runBlocking { db.gameLibraryDao().libraryWithTitles().single().toModel() }
-                    assertEquals(if (discovered == 10) "Player" else null, restored.titles.custom)
+                    assertEquals(boundId, restored.nextmoeId)
+                    assertEquals(if (discovered == 10 && boundId == "53") "Player" else null, restored.titles.custom)
                 }
             }
         } finally {

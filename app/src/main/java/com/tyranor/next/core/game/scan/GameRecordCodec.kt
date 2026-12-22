@@ -19,14 +19,16 @@ internal object GameRecordCodec {
             val saved = titleBackup[game.uri]
             if (saved != null && line.count { it == '\u0001' } < 16 && saved.title == game.title &&
                 saved.engine == game.engine && saved.launchTarget == game.launchTarget &&
-                !saved.hasConflictingBinding(game)
+                !hasConflictingBinding(saved, game.vndbId, game.bangumiId, game.hikarinagiId, game.nextmoeId)
             ) game.copy(titles = saved.titles) else game
         }.toList()
 
-    private fun ScanGame.hasConflictingBinding(other: ScanGame): Boolean {
+    fun hasConflictingBinding(
+        saved: ScanGame, vndbId: String?, bangumiId: String?, hikarinagiId: String?, nextmoeId: String?,
+    ): Boolean {
         fun differs(a: String?, b: String?) = !a.isNullOrBlank() && !b.isNullOrBlank() && a != b
-        return differs(vndbId, other.vndbId) || differs(nextmoeId, other.nextmoeId) ||
-            differs(bangumiId, other.bangumiId) || differs(hikarinagiId, other.hikarinagiId)
+        return differs(vndbId, saved.vndbId) || differs(nextmoeId, saved.nextmoeId) ||
+            differs(bangumiId, saved.bangumiId) || differs(hikarinagiId, saved.hikarinagiId)
     }
 
     fun serializeGame(g: ScanGame): String {

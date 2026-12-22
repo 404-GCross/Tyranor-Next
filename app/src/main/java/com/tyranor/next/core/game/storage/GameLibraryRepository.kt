@@ -434,12 +434,17 @@ object GameLibraryRepository {
         val backup = GameRecordCodec.parse(text).associateBy { it.uri }
         val saved = GameRecordCodec.parse(mirror, backup).filter { it.uri in backup }.associateBy { it.uri }
         if (saved.isEmpty()) return
-        db.query("SELECT g.uri, g.title, g.engine, g.launch_target FROM games g " +
+        db.query("SELECT g.uri, g.title, g.engine, g.launch_target, g.vndb_id, g.bangumi_id, g.hikarinagi_id, g.nextmoe_id FROM games g " +
             "LEFT JOIN scan_roots r ON r.uri = g.root_uri " +
             "WHERE r.added_at IS NULL OR r.added_at <= 0 OR g.discovered_at <= r.added_at").use { rows ->
             while (rows.moveToNext()) {
                 val game = saved[rows.getString(0)] ?: continue
                 if (game.title != rows.getString(1) || game.engine.name != rows.getString(2) || game.launchTarget != rows.getString(3)) continue
+                // v6 的主库可能比两份防抖镜像更新；即使中间镜像没有绑定也要核对原备份。
+                fun conflicts(row: ScanGame) = GameRecordCodec.hasConflictingBinding(
+                    row, rows.getString(4), rows.getString(5), rows.getString(6), rows.getString(7),
+                )
+                if (conflicts(game) || conflicts(backup.getValue(game.uri))) continue
                 val titles = game.titles
                 db.execSQL(
                     "UPDATE games SET custom_title=?, title_language=?, legacy_title=?, title_alias_keys=? WHERE uri=?",
