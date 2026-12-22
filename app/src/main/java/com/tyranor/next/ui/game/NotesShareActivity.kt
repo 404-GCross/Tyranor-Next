@@ -393,6 +393,7 @@ private fun NotesShareScreen(game: ScanGame, original: String?, openTime: Long) 
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var page by remember { mutableIntStateOf(0) }
     var previewWidthPx by remember { mutableFloatStateOf(0f) }
+    val latestContent by rememberUpdatedState(content)
     val latestNotesContent by rememberUpdatedState(notesContentState)
     val latestStrings by rememberUpdatedState(strings)
     val latestPlayStrings by rememberUpdatedState(playStrings)
@@ -403,11 +404,11 @@ private fun NotesShareScreen(game: ScanGame, original: String?, openTime: Long) 
         val width = previewWidthPx.takeIf { it > 0f } ?: return null
         return if (shown == 0) {
             val input = latestNotesContent.value ?: return null
-            PreviewRequest.Notes(coverAssets, input, latestStrings, options, latestLocale, page, width, content.text.isBlank())
+            PreviewRequest.Notes(coverAssets, input, latestStrings, options, latestLocale, page, width, latestContent.text.isBlank())
         } else {
             val data = effectiveSummary ?: return null
             PreviewRequest.Play(
-                coverAssets, content, latestStrings, options, latestLocale, width,
+                coverAssets, latestContent, latestStrings, options, latestLocale, width,
                 latestPlayStrings, play, data, month, summary?.isEmpty == true,
             )
         }
