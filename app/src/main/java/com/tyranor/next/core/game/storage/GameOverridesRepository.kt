@@ -15,6 +15,7 @@ import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.engine.runtime.RuntimeModuleSettingsSpec
 import com.tyranor.next.core.engine.runtime.RuntimeModuleRegistry
 import com.tyranor.next.core.settings.AppSettingsStore
+import com.tyranor.next.core.settings.PerGameSettingsStore
 
 /**
  * 单游戏覆盖设置的 DB 仓库（迁移方案阶段 4）：game_overrides 表为 App 侧事实源，
@@ -120,6 +121,25 @@ object GameOverridesRepository {
             if (av != bv) return false
         }
         return true
+    }
+
+    /** 实际的单游戏设置；恢复默认后留下的空对象和内部迁移标记都不算设置，此时返回 null。 */
+    internal fun effectiveSettings(record: JSONObject): JSONObject? = JSONObject(record.toString())
+        .apply { remove(PerGameSettingsStore.F_LEGACY_MIGRATED) }
+        .takeIf { it.length() > 0 }
+
+    /**
+     * [source] 搬到 [target] 所在的键之后应写入的内容。是否有设置、是否相同都按 [effectiveSettings] 判断，
+     * 与关联前的对比一致；目标已有不同设置时抛出 [IOException]。目标的迁移标记保留，避免旧触屏布局重复迁移。
+     */
+    internal fun mergeForTransfer(source: JSONObject, target: JSONObject?): JSONObject {
+        val moving = effectiveSettings(source)
+        val held = target?.let(::effectiveSettings)
+        if (moving == null) return target ?: source
+        if (held != null && !sameContent(held, moving)) throw IOException("Target game settings are not empty")
+        val merged = JSONObject(source.toString())
+        target?.opt(PerGameSettingsStore.F_LEGACY_MIGRATED)?.let { merged.put(PerGameSettingsStore.F_LEGACY_MIGRATED, it) }
+        return merged
     }
 
     /** 阻塞读单行（App 设置页/启动器路径）：先等启动同步完成，再走缓存 → 单行索引读。 */
@@ -234,13 +254,15 @@ object GameOverridesRepository {
                 // 解析失败说明镜像已损坏：在改动任何一侧之前就中止。
                 val parsed = JSONObject(source)
                 val target = prefs.all[to] as? String
-                if (target != null && !sameContent(JSONObject(target), parsed)) throw IOException("Target game settings are not empty")
-                if (!prefs.edit().putString(to, source).remove(from).commit()) {
+                // 目标损坏时各处都读不出设置，按没有处理。
+                val merged = mergeForTransfer(parsed, target?.let { runCatching { JSONObject(it) }.getOrNull() })
+                if (!prefs.edit().putString(to, merged.toString()).remove(from).commit()) {
                     // SharedPreferences 先改内存再写盘；写盘失败时把内存恢复原样。
-                    prefs.edit().putString(from, source).apply { if (target == null) remove(to) }.apply()
+                    prefs.edit().putString(from, source)
+                        .apply { if (target == null) remove(to) else putString(to, target) }.apply()
                     throw IOException("Game settings mirror commit failed")
                 }
-                parsed
+                merged
             }
             val dao = GameLibraryDatabase.get(app).gameLibraryDao()
             val row = record?.let { GameOverridePartitions.split(to, it, System.currentTimeMillis()) }

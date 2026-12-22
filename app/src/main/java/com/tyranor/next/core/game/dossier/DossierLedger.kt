@@ -50,6 +50,9 @@ internal data class DossierMove(
             }
         }
 
+        /** 从最新日志 [journal] 里划掉刚完成的一步；执行期间追加的步骤保留。 */
+        fun complete(journal: String?, done: DossierMove): String? = encode(decode(journal) - done)
+
         fun all(from: String, to: String, game: ScanGame): List<DossierMove> =
             DossierStore.entries.map { of(it, from, to, game) }
 

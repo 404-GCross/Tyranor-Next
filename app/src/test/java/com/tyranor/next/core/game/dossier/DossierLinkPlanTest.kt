@@ -164,4 +164,44 @@ class DossierLinkPlanTest {
         // 两边都没有绑定时不能因为空值相等而算作同一部作品。
         assertEquals(DossierMatch.NONE, matchDossier(unrelated, unrelated.copy(title = "z", uri = "/z"), folder))
     }
+
+    private fun profiles(dossier: ScanGame, game: ScanGame) =
+        compareProfiles(dossier, game, { it.startsWith("file:///covers/") }) { it.substringAfterLast('/') }
+
+    @Test
+    fun aRenamedGameIsNotSilentlyOverwrittenByTheDossier() {
+        val renamed = live.copy(title = "我起的名字", coverUri = null, vndbId = null)
+        assertEquals(DossierPresence.CONFLICT, profiles(saved, renamed))
+        // 绑定和封面都相同，只有名称不同，也要由用户选择。
+        assertEquals(DossierPresence.CONFLICT, profiles(saved, saved.copy(uri = live.uri, title = "我起的名字")))
+
+        val presence = DossierField.entries.associateWith { DossierPresence.NEITHER } +
+            (DossierField.PROFILE to DossierPresence.CONFLICT)
+        val keep = DossierLinkPlan(presence, mapOf(DossierField.PROFILE to DossierSide.GAME))
+        assertEquals("我起的名字", keep.mergedProfile(dossier, renamed) { true }.title)
+        assertEquals("旧标题", keep.replacedProfile(dossier, renamed).title)
+        val take = DossierLinkPlan(presence, mapOf(DossierField.PROFILE to DossierSide.DOSSIER))
+        assertEquals("旧标题", take.mergedProfile(dossier, renamed) { true }.title)
+        assertEquals("我起的名字", take.replacedProfile(dossier, renamed).title)
+        assertTrue(take.keepsReplacedProfile)
+    }
+
+    @Test
+    fun defaultFolderNamesNeverAskForAChoice() {
+        val fresh = live.copy(coverUri = null, vndbId = null)
+        assertEquals(DossierPresence.DOSSIER_ONLY, profiles(saved, fresh))
+        assertEquals(DossierPresence.SAME, profiles(saved, saved.copy(uri = live.uri, title = "game")))
+        // 档案只有默认名称、没有绑定时，当前改过的名称直接保留。
+        val plain = saved.copy(coverUri = null, vndbId = null, title = "game")
+        assertEquals(DossierPresence.GAME_ONLY, profiles(plain, fresh.copy(title = "我起的名字")))
+        assertEquals(DossierPresence.DOSSIER_ONLY, profiles(plain, fresh))
+        assertEquals(DossierPresence.NEITHER, profiles(plain.copy(engine = EngineType.UNKNOWN), fresh))
+    }
+
+    @Test
+    fun theSameCustomNameIsNotAConflict() {
+        val named = saved.copy(coverUri = null, vndbId = null)
+        assertEquals(DossierPresence.GAME_ONLY, profiles(named, live.copy(title = named.title)))
+        assertEquals(DossierPresence.SAME, profiles(saved, saved.copy(uri = live.uri)))
+    }
 }

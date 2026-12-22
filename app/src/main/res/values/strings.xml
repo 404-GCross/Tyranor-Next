@@ -2173,6 +2173,7 @@
     <string name="dossier_link_keep_game">保留当前的</string>
     <string name="dossier_link_engine_differs">档案来自 %1$s，当前游戏是 %2$s，请确认是同一款游戏。</string>
     <string name="dossier_link_saves_held">独立存档不能直接套用到当前游戏，会留在档案里，可以导出。</string>
+    <string name="dossier_link_removes_old_entry">档案原来的游戏路径已失效，关联后旧条目会移出游戏库。</string>
     <string name="dossier_link_action">关联</string>
     <string name="dossier_linking">正在关联…</string>
     <string name="dossier_linked">档案已关联</string>

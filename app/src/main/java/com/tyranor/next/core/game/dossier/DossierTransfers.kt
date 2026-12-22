@@ -2,6 +2,7 @@ package com.tyranor.next.core.game.dossier
 
 import android.content.Context
 import android.util.Log
+import androidx.room.withTransaction
 import com.tyranor.next.core.cover.persistentCoverDir
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.game.guide.LocalGuideStore
@@ -14,6 +15,7 @@ import com.tyranor.next.core.game.save.RpgSaveSyncState
 import com.tyranor.next.core.game.save.sync.SaveContentHash
 import com.tyranor.next.core.game.save.sync.SaveRetention
 import com.tyranor.next.core.game.save.sync.SaveSyncLocks
+import com.tyranor.next.core.game.storage.GameDossierEntity
 import com.tyranor.next.core.game.storage.GameLibraryDatabase
 import com.tyranor.next.core.game.storage.GameLibraryFacade
 import com.tyranor.next.core.game.storage.GameLibraryRepository
@@ -42,17 +44,31 @@ internal class DossierSaves(context: Context) {
         file.absoluteFile
     }
 
-    /** 部分引擎按文件夹名存放独立存档，同名文件夹的另一款游戏会用到同一个目录。 */
-    fun sharedWithOthers(directory: File, uri: String): Boolean =
-        GameLibraryFacade.loadGames(app).any {
-            it.uri != uri && it.engine !in URI_KEYED_ENGINES && directory(it) == directory
-        }
+    /** 可能占用独立存档目录的全部条目：库里的游戏，以及存档还可能留在原位置的离线档案。 */
+    suspend fun claimants(includeDetached: Boolean = true): List<ScanGame> {
+        val library = GameLibraryFacade.loadGames(app)
+        if (!includeDetached) return library
+        // 先取库再等写入落库：期间离库的游戏至少会出现在其中一边。
+        GameLibraryRepository.awaitPendingWrites()
+        return library + detachedClaimants(GameLibraryDatabase.get(app).gameDossierDao().detached())
+    }
+
+    /** 部分引擎按文件夹名存放独立存档，同名文件夹的其他条目会用到同一个目录。[ownKeys] 是自己的键。 */
+    fun sharedWithOthers(directory: File, claimants: List<ScanGame>, ownKeys: Set<String>): Boolean =
+        sharesSaveDirectory(directory, claimants, ownKeys, ::directory)
 
     fun versionsDirectory(uri: String): File =
         File(app.noBackupFilesDir, "save_sync/versions/${SaveContentHash.text(uri)}")
 
-    fun park(dossierId: String, engine: String, directory: File, siblings: List<File>, uri: String) {
-        if (sharedWithOthers(directory, uri)) {
+    private fun park(
+        dossierId: String,
+        engine: String,
+        directory: File,
+        siblings: List<File>,
+        uri: String,
+        claimants: List<ScanGame>,
+    ) {
+        if (sharedWithOthers(directory, claimants, setOf(uri))) {
             vault.copyIn(dossierId, engine, directory)
         } else {
             vault.park(dossierId, engine, directory, siblings)
@@ -60,28 +76,36 @@ internal class DossierSaves(context: Context) {
     }
 
     /** 移除库条目时交给存档门禁使用：在同一把锁内把存档收进档案。 */
-    fun retention(dossierId: String, game: ScanGame): SaveRetention = object : SaveRetention {
-        override fun saves(directory: File, siblings: List<File>) =
-            park(dossierId, game.engine.name, directory, siblings, game.uri)
+    suspend fun retention(dossierId: String, game: ScanGame): SaveRetention {
+        val claimants = claimants()
+        return object : SaveRetention {
+            override fun saves(directory: File, siblings: List<File>) =
+                park(dossierId, game.engine.name, directory, siblings, game.uri, claimants)
 
-        override fun versions(directory: File) = vault.parkVersions(dossierId, directory)
+            override fun versions(directory: File) = vault.parkVersions(dossierId, directory)
+        }
     }
 
     /** 独占存档操作：启动、同步和手动导入期间不搬动目录。 */
-    suspend fun move(move: DossierMove) = SaveSyncLocks.mutation(SAVE_LOCK_WAIT_MS) {
-        synchronized(RpgSaveSyncState.INTEROP_LOCK) {
-            val engine = EngineType.valueOf(move.engine)
-            if (move.to.startsWith(DOSSIER_KEY_PREFIX)) {
-                val directory = directory(game(move.from, engine)) ?: return@synchronized
-                park(
-                    move.to.removePrefix(DOSSIER_KEY_PREFIX), move.engine, directory,
-                    GameSaveManager.transactionSiblings(directory), move.from,
-                )
-                forgetInterop(move.from)
-            } else {
-                val directory = directory(game(move.to, engine)) ?: return@synchronized
-                if (vault.restore(move.from.removePrefix(DOSSIER_KEY_PREFIX), move.engine, directory)) {
-                    forgetInterop(move.to)
+    suspend fun move(move: DossierMove) {
+        val parking = move.to.startsWith(DOSSIER_KEY_PREFIX)
+        // 要等库写入落库，必须在拿存档锁之前取。
+        val claimants = if (parking) claimants() else emptyList()
+        SaveSyncLocks.mutation(SAVE_LOCK_WAIT_MS) {
+            synchronized(RpgSaveSyncState.INTEROP_LOCK) {
+                val engine = EngineType.valueOf(move.engine)
+                if (parking) {
+                    val directory = directory(game(move.from, engine)) ?: return@synchronized
+                    park(
+                        move.to.removePrefix(DOSSIER_KEY_PREFIX), move.engine, directory,
+                        GameSaveManager.transactionSiblings(directory), move.from, claimants,
+                    )
+                    forgetInterop(move.from)
+                } else {
+                    val directory = directory(game(move.to, engine)) ?: return@synchronized
+                    if (vault.restore(move.from.removePrefix(DOSSIER_KEY_PREFIX), move.engine, directory)) {
+                        forgetInterop(move.to)
+                    }
                 }
             }
         }
@@ -95,11 +119,22 @@ internal class DossierSaves(context: Context) {
 
     private fun game(uri: String, engine: EngineType) =
         ScanGame(title = "", uri = uri, engine = engine, launchTarget = "")
+}
 
-    private companion object {
-        /** 存档目录按游戏 URI 区分，不可能与其他条目共用，不必逐个解析。 */
-        val URI_KEYED_ENGINES = setOf(EngineType.KIRIKIRI, EngineType.CMVS)
-    }
+/** 存档目录按游戏 URI 区分，不可能与其他条目共用，不必逐个解析。 */
+private val URI_KEYED_ENGINES = setOf(EngineType.KIRIKIRI, EngineType.CMVS)
+
+/** 数据仍按旧路径存放的离线档案；重扫离库的游戏不搬存档，它们的存档还在原位置。 */
+internal fun detachedClaimants(dossiers: List<GameDossierEntity>): List<ScanGame> =
+    dossiers.filter { it.boundUri == null && !it.isParked }.map { it.toModel(uri = it.dataKey) }
+
+internal fun sharesSaveDirectory(
+    directory: File,
+    claimants: List<ScanGame>,
+    ownKeys: Set<String>,
+    directoryOf: (ScanGame) -> File?,
+): Boolean = claimants.any {
+    it.uri !in ownKeys && it.engine !in URI_KEYED_ENGINES && directoryOf(it) == directory
 }
 
 /** 逐步执行档案的数据搬动，每完成一步就更新日志，失败的步骤留待下次启动重试。 */
@@ -112,8 +147,8 @@ internal class DossierTransfers(context: Context) {
         val dao = GameLibraryDatabase.get(app).gameDossierDao()
         var remaining = DossierMove.decode(dao.find(dossierId)?.pendingMoves)
         val blocked = HashSet<DossierStore>()
-        for (move in remaining) {
-            if (move.store in blocked) continue
+        while (true) {
+            val move = remaining.firstOrNull { it.store !in blocked } ?: break
             try {
                 execute(move)
             } catch (cancelled: CancellationException) {
@@ -123,16 +158,23 @@ internal class DossierTransfers(context: Context) {
                 blocked += move.store
                 continue
             }
-            remaining = remaining - move
-            val journal = DossierMove.encode(remaining)
-            GameLibraryRepository.writeAwaited(app) { context, control ->
-                control.beginCommit()
-                GameLibraryDatabase.get(context).gameDossierDao()
-                    .setPending(dossierId, journal, System.currentTimeMillis())
-            }
+            remaining = complete(dossierId, move)
         }
         return remaining.isEmpty()
     }
+
+    /** 执行期间重扫可能追加新步骤，所以在写事务里重读日志，只划掉完成的这一步。返回最新的剩余步骤。 */
+    private suspend fun complete(dossierId: String, move: DossierMove): List<DossierMove> =
+        GameLibraryRepository.writeAwaited(app) { context, control ->
+            control.beginCommit()
+            val database = GameLibraryDatabase.get(context)
+            database.withTransaction {
+                val rows = database.gameDossierDao()
+                val journal = DossierMove.complete(rows.find(dossierId)?.pendingMoves, move)
+                rows.setPending(dossierId, journal, System.currentTimeMillis())
+                DossierMove.decode(journal)
+            }
+        }
 
     private suspend fun execute(move: DossierMove) {
         if (move.from == move.to) return

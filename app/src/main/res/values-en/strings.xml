@@ -2173,6 +2173,7 @@
     <string name="dossier_link_keep_game">Keep current</string>
     <string name="dossier_link_engine_differs">Dossier is from %1$s, current game is %2$s. Please confirm it\'s the same game.</string>
     <string name="dossier_link_saves_held">Isolated saves can\'t be applied directly to the current game. They stay in the dossier and can be exported.</string>
+    <string name="dossier_link_removes_old_entry">The dossier\'s old game path no longer exists. Linking removes the old entry from the library.</string>
     <string name="dossier_link_action">Link</string>
     <string name="dossier_linking">Linking…</string>
     <string name="dossier_linked">Dossier linked</string>

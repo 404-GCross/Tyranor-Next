@@ -2173,6 +2173,7 @@
     <string name="dossier_link_keep_game">現在の内容を保持</string>
     <string name="dossier_link_engine_differs">記録簿の元の環境は %1$s、現在のゲームは %2$s です。同じゲームか確認してください。</string>
     <string name="dossier_link_saves_held">個別セーブは現在のゲームに直接適用できません。記録簿に残り、エクスポートできます。</string>
+    <string name="dossier_link_removes_old_entry">記録簿の元のゲームパスは無効です。関連付けると、古い項目はライブラリから削除されます。</string>
     <string name="dossier_link_action">関連付け</string>
     <string name="dossier_linking">関連付け中…</string>
     <string name="dossier_linked">記録簿を関連付けました</string>

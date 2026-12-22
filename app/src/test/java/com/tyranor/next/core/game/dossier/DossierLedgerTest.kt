@@ -134,4 +134,21 @@ class DossierLedgerTest {
         // 同一数据键只能属于一份档案，否则写回时会违反唯一约束。
         assertEquals(listOf(row), DossierBackupCodec.decode(text))
     }
+
+    @Test
+    fun finishingAMoveKeepsStepsAppendedWhileItRan() {
+        // 搬动途中同一路径又扫到了另一种引擎的游戏：登记流程在日志末尾追加让出数据键的步骤。
+        val running = DossierMove(DossierStore.SAVES, dossierDataKey("id-1"), "/games/a", "KIRIKIRI")
+        val row = register(game("/games/a")).single().copy(pendingMoves = DossierMove.encode(listOf(running)))
+        val detached = DossierLedger.detach(row, game("/games/a"), now = 20L)
+        val released = register(game("/games/a", EngineType.ONS), detached).first()
+
+        val left = DossierMove.decode(DossierMove.complete(released.pendingMoves, running))
+        assertEquals(DossierMove.all("/games/a", released.dataKey, detached.toModel()), left)
+        assertNull(DossierMove.complete(DossierMove.encode(listOf(running)), running))
+        assertNull(DossierMove.complete(null, running))
+        // 同一步排了两次时只划掉一次。
+        val twice = DossierMove.encode(listOf(running, running))
+        assertEquals(listOf(running), DossierMove.decode(DossierMove.complete(twice, running)))
+    }
 }

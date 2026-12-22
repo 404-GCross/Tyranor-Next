@@ -26,6 +26,8 @@ data class DossierLinkPreview(
     val conflicts: Set<DossierField>,
     /** 引擎不同或存档目录与其他游戏共用，独立存档只留在档案里供导出。 */
     val savesHeld: Boolean,
+    /** 档案还挂在路径失效的旧条目上，关联后旧条目移出游戏库。 */
+    val removesOldEntry: Boolean = false,
 ) {
     val engineDiffers: Boolean get() = dossierEngine != EngineType.UNKNOWN && dossierEngine != game.engine
 }
@@ -142,15 +144,38 @@ internal class DossierLinkPlan(
     }
 }
 
-/** 会随关联变化的资料：条目绑定与应用保管的封面。 */
-internal data class DossierProfile(val bindings: List<String?>, val metadataTitle: String?, val cover: String?) {
-    companion object {
-        fun of(game: ScanGame, managedCover: (String) -> Boolean): DossierProfile? {
-            val bindings = listOf(game.vndbId, game.bangumiId, game.hikarinagiId, game.nextmoeId)
-            val cover = game.coverUri?.takeIf(managedCover)
-            if (cover == null && bindings.all { it.isNullOrBlank() }) return null
-            return DossierProfile(bindings, game.metadataTitle, cover)
-        }
+/** 会随关联变化的资料：条目绑定、应用保管的封面，以及与另一边不同的自定义名称。 */
+private data class DossierProfile(
+    val bindings: List<String?>,
+    val metadataTitle: String?,
+    val cover: String?,
+    val customTitle: String?,
+)
+
+/**
+ * 对比两边的资料。名称不是文件夹名就视为用户或扫描给出的有效名称，与另一边不同时不能直接覆盖。
+ * 两边都只有默认名称时恢复档案的名称；引擎未知的历史档案只有文件夹名，没有可恢复的资料。
+ */
+internal fun compareProfiles(
+    dossier: ScanGame,
+    game: ScanGame,
+    managedCover: (String) -> Boolean,
+    folderOf: (String) -> String,
+): DossierPresence {
+    fun profile(target: ScanGame): DossierProfile? {
+        val bindings = listOf(target.vndbId, target.bangumiId, target.hikarinagiId, target.nextmoeId)
+        val cover = target.coverUri?.takeIf(managedCover)
+        val title = target.title.takeIf { it.isNotBlank() && dossier.title != game.title && it != folderOf(target.uri) }
+        if (cover == null && title == null && bindings.all { it.isNullOrBlank() }) return null
+        return DossierProfile(bindings, target.metadataTitle, cover, title)
+    }
+    val saved = profile(dossier)
+    val live = profile(game)
+    return when {
+        saved == null && live == null ->
+            if (dossier.engine == EngineType.UNKNOWN) DossierPresence.NEITHER else DossierPresence.DOSSIER_ONLY
+        // 当前只有默认名称时，名称不同不算冲突，随档案一起恢复。
+        else -> compareDossierData(saved, live) { a, b -> b.customTitle == null && a.copy(customTitle = null) == b }
     }
 }
 

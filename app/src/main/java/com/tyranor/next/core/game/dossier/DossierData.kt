@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
-import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.game.guide.LocalGuideStore
 import com.tyranor.next.core.game.model.GamePathUtils
 import com.tyranor.next.core.game.model.ScanGame
@@ -26,11 +25,8 @@ internal class DossierData(context: Context) {
     private data class LaunchSettings(val overrides: JSONObject, val launchFile: String?)
 
     /** 单游戏覆盖；只剩内部迁移标记时视为没有设置。 */
-    fun settings(key: String): JSONObject? {
-        val settings = PerGameSettingsStore.load(app, key)
-        settings.remove(PerGameSettingsStore.F_LEGACY_MIGRATED)
-        return settings.takeIf { it.length() > 0 }
-    }
+    fun settings(key: String): JSONObject? =
+        GameOverridesRepository.effectiveSettings(PerGameSettingsStore.load(app, key))
 
     suspend fun notes(key: String): GameNotes? = GameNotesStore.current(app, key).takeIf { !it.isEmpty() }
 
@@ -69,10 +65,13 @@ internal class DossierData(context: Context) {
         // 引擎相同时只看能放回的那种存档；引擎不同时任何一份都要提示用户仍留在档案里。
         val held = saves.vault.saves(dossier.dossierId).any { !engineMatches || it.engine == dossier.engine } ||
             (inPlace != null && inPlace != directory && DossierSaveVault.holdsFiles(inPlace))
-        val shared = directory != null && saves.sharedWithOthers(directory, game.uri)
+        // 目录里没有存档时，离线档案没有可被影响的数据，不妨碍恢复。
+        val occupied = directory != null && DossierSaveVault.holdsFiles(directory)
+        val shared = directory != null &&
+            saves.sharedWithOthers(directory, saves.claimants(includeDetached = occupied), setOf(game.uri, key))
         val savesHeld = held && (!engineMatches || directory == null || shared)
         val presence = mapOf(
-            DossierField.PROFILE to profilePresence(dossier, game),
+            DossierField.PROFILE to compareProfiles(dossier.toModel(), game, ::isManagedCover, ::dossierFolderName),
             DossierField.SETTINGS to compareDossierData(
                 launchSettings(key, dossier.launchFile), launchSettings(game.uri, game.launchFile),
             ) { saved, live ->
@@ -90,18 +89,6 @@ internal class DossierData(context: Context) {
             },
         )
         return Comparison(presence, savesHeld, sameSaveDirectory = inPlace != null && inPlace == directory)
-    }
-
-    /** 除绑定和封面外还有游戏名，所以有名称的档案总有资料可以恢复；当前游戏只在有绑定或封面时才算有资料。 */
-    private fun profilePresence(dossier: GameDossierEntity, game: ScanGame): DossierPresence {
-        val saved = DossierProfile.of(dossier.toModel(), ::isManagedCover)
-        val live = DossierProfile.of(game, ::isManagedCover)
-        return when {
-            saved != null -> compareDossierData(saved, live) { a, b -> a == b }
-            live != null -> DossierPresence.GAME_ONLY
-            dossier.engine == EngineType.UNKNOWN.name -> DossierPresence.NEITHER
-            else -> DossierPresence.DOSSIER_ONLY
-        }
     }
 
     private fun launchSettings(key: String, launchFile: String?): LaunchSettings? {

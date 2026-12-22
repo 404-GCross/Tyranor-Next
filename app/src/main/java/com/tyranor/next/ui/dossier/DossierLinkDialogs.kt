@@ -228,6 +228,9 @@ private fun LinkSummary(
                 MaterialTheme.colorScheme.error,
             )
         }
+        if (preview.removesOldEntry) {
+            DossierText(stringResource(R.string.dossier_link_removes_old_entry), SecondaryTextColor)
+        }
         val separator = stringResource(R.string.dossier_field_separator)
         val restores = DossierField.entries.filter { it in preview.restores }.map { stringResource(it.label) }
         if (preview.dossierPlaytimeMillis > 0L) {

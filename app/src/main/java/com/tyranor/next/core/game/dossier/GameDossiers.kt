@@ -182,7 +182,7 @@ object GameDossiers {
         withContext(Dispatchers.IO) {
             attempt {
                 GamePlaytimeRepository.refresh(context)
-                requireAvailable(context, id, gameUri)
+                val stale = requireAvailable(context, id, gameUri)
                 val target = target(context, id, gameUri)
                 val comparison = DossierData(context).compare(target.dossier, target.game)
                 val totals = GamePlaytimeRepository.totals(context)
@@ -196,6 +196,7 @@ object GameDossiers {
                     restores = comparison.presence.filterValues { it == DossierPresence.DOSSIER_ONLY }.keys,
                     conflicts = comparison.presence.filterValues { it == DossierPresence.CONFLICT }.keys,
                     savesHeld = comparison.savesHeld,
+                    removesOldEntry = stale != null,
                 )
             }
         }
@@ -406,10 +407,15 @@ object GameDossiers {
     /** 数据先删、档案行最后删：中途失败时档案仍在列表里，可以再次删除。 */
     private suspend fun discard(context: Context, data: DossierData, row: GameDossierEntity) {
         val key = row.dataKey
+        // 重扫可能刚把同一路径的游戏接回这份档案；排在已有写入之后复查，接回了就不删。
+        val detached = GameLibraryRepository.writeAwaited(context) { app, _ ->
+            dao(app).find(row.dossierId)?.let { it.boundUri == null && it.dataKey == key } == true
+        }
+        if (!detached) fail(DossierError.CHANGED)
         val game = row.toModel(uri = key)
         val directory = if (row.isParked) null else data.saves.directory(game)
-        // 仍在旧位置的存档先收进保管处再一起删；别的游戏还在用同一个目录时不动它。
-        if (directory != null && !data.saves.sharedWithOthers(directory, key)) {
+        // 仍在旧位置的存档先收进保管处再一起删；别的游戏或离线档案还在用同一个目录时不动它。
+        if (directory != null && !data.saves.sharedWithOthers(directory, data.saves.claimants(), setOf(key))) {
             data.saves.move(DossierMove.of(DossierStore.SAVES, key, dossierDataKey(row.dossierId), game))
         }
         SavePathSafety.deleteTreeNoFollow(data.saves.versionsDirectory(key))
