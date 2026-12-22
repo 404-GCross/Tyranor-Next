@@ -138,6 +138,7 @@ class MainLibraryViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             CoverScrapeTaskManager.gameUpdates.collect { update ->
                 val live = GameLibraryFacade.bindingRevision(update.game.uri)
+                if (live.entryGeneration != update.entryGeneration) return@collect
                 val bindingUnchanged = ScrapedBindingUnchanged(
                     vndb = live.vndb == update.vndbRevision,
                     bangumi = live.bangumi == update.bangumiRevision,
@@ -421,7 +422,10 @@ class MainLibraryViewModel(application: Application) : AndroidViewModel(applicat
             _uiState.update { it.copy(scanning = true) }
             enqueuePersistence(revision = revision, finishesScan = true) {
                 if (GameLibraryFacade.loadRoots(appContext).isNotEmpty()) {
-                    EngineScanner.rescanLibrary(appContext)
+                    val rescanned = EngineScanner.rescanLibrary(appContext)
+                    // 全量重扫会重建目录标题；在发布快照前重新核对宿主已确认的本地名称。
+                    if (rescanned.any { it.engine == EngineType.SIGLUS }) SiglusTitleFeedback.import(appContext)
+                    if (rescanned.any { it.engine == EngineType.XSYS35 }) Xs35TitleFeedback.import(appContext)
                 }
             }
         }

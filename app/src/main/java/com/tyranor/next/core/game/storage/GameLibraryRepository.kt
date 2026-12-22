@@ -16,6 +16,8 @@ import com.tyranor.next.core.process.AppProcess
 import com.tyranor.next.core.settings.AppStorageNames
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -482,11 +484,17 @@ object GameLibraryRepository {
      * 成功后追加防抖 prefs 镜像。
      */
     fun post(context: Context, block: suspend (Context) -> Unit) {
+        postWithReceipt(context, block)
+    }
+
+    /** 在缓存锁内排队、锁外等候；失败时先使乐观缓存失效，再交付失败回执。 */
+    internal fun postWithReceipt(context: Context, block: suspend (Context) -> Unit): Deferred<Boolean> {
         val app = context.applicationContext
-        writeScope.launch {
+        return writeScope.async {
             try {
                 writeMutex.withLock { block(app) }
                 schedulePrefsMirror(app)
+                true
             } catch (ce: kotlinx.coroutines.CancellationException) {
                 throw ce
             } catch (t: Throwable) {
@@ -494,6 +502,7 @@ object GameLibraryRepository {
                 Log.e(TAG, "Game library persistence failed", t)
                 // 缓存已指向未落库的新状态：丢弃之，下次读取回源 DB，避免分叉永不自愈
                 runCatching { onPersistFailure?.invoke() }
+                false
             }
         }
     }

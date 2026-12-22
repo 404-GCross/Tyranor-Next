@@ -47,8 +47,7 @@ class CoverScraperBindAndHikarinagiTest {
         val rootDir = tempFolder.newFolder("cover-bind-test")
         context = InMemoryPreferencesContext(filesDirProvider = { rootDir })
         CoverImageCache.testDownloadResult = { "file:///cached/bound_cover.jpg" }
-        // bindCoverCandidate 现经 GameLibraryFacade 单行落库：种子空库（非 null）避免桩 context
-        // 触发真实 Room 回源；空库使 bindCoverCandidate 走「游戏不在库」的纯内存合并分支
+        // 使用内存游戏库，各手选用例显式注册目标条目。
         GameLibraryFacade.skipPersistForTest = true
         GameLibraryFacade.seedGamesForTest(emptyList())
     }
@@ -77,6 +76,8 @@ class CoverScraperBindAndHikarinagiTest {
             metadataTitle = "樱之诗",
         )
 
+        assertEquals(null, CoverScraperService.bindCoverCandidate(context, baseGame, nextMoeCandidate))
+        GameLibraryFacade.seedGamesForTest(listOf(baseGame))
         val boundNextMoe = CoverScraperService.bindCoverCandidate(context, baseGame, nextMoeCandidate)
         assertNotNull(boundNextMoe)
         assertEquals("v17", boundNextMoe!!.vndbId)
@@ -84,6 +85,7 @@ class CoverScraperBindAndHikarinagiTest {
 
         // 若本地 vndbId 为空，跨来源关联 ref 可补缺
         val unboundVndbGame = baseGame.copy(vndbId = null)
+        GameLibraryFacade.seedGamesForTest(listOf(unboundVndbGame))
         val backfilled = CoverScraperService.bindCoverCandidate(context, unboundVndbGame, nextMoeCandidate)
         assertEquals("v999", backfilled!!.vndbId)
         assertEquals("207379", backfilled.nextmoeId)
@@ -98,6 +100,7 @@ class CoverScraperBindAndHikarinagiTest {
             coverUrl = "https://t.vndb.org/cv/562.jpg",
             vndbId = "v562",
         )
+        GameLibraryFacade.seedGamesForTest(listOf(boundNextMoe))
         val boundVndb = CoverScraperService.bindCoverCandidate(context, boundNextMoe, vndbCandidate)
         assertEquals("v562", boundVndb!!.vndbId)
         assertEquals("207379", boundVndb.nextmoeId)
@@ -122,6 +125,7 @@ class CoverScraperBindAndHikarinagiTest {
         assertTrue(drillDown is CoverSearchResult.Success)
         val coverCandidate = (drillDown as CoverSearchResult.Success).candidates.single()
         assertEquals("207379", coverCandidate.nextmoeId)
+        GameLibraryFacade.seedGamesForTest(listOf(unboundVndbGame))
         val boundDrillDown = CoverScraperService.bindCoverCandidate(context, unboundVndbGame, coverCandidate)
         assertEquals("207379", boundDrillDown!!.nextmoeId)
     }
@@ -206,6 +210,7 @@ class CoverScraperBindAndHikarinagiTest {
         val candidate = CoverSearchCandidate(source, "99", "A", "", "", coverUrl = "https://example.org/alt.jpg",
             nextmoeId = "17", names = mapOf(zh to "甲 | 乙", hant to "丙 / 丁"))
         val chosen = mapOf(zh to "乙", hant to "丁")
+        GameLibraryFacade.seedGamesForTest(listOf(game))
         assertTrue(CoverScraperService.titleChoices(context, game, candidate.copy(names = mapOf(zh to "甲 | 甲"))).isEmpty())
         assertTrue(CoverScraperService.titleChoices(context, game, candidate.copy(source = AppSettingsStore.COVER_SOURCE_VNDB)).isEmpty())
         AppSettingsStore.setScrapeTitles(context, false)
@@ -224,6 +229,22 @@ class CoverScraperBindAndHikarinagiTest {
         val updated = requireNotNull(CoverScraperService.bindCoverCandidate(context, protected, candidate, chosen))
         assertEquals("我的名称", updated.displayTitle(zh))
         assertEquals("丁", updated.displayTitle(hant))
+    }
+
+    @Test
+    fun lateManualSelectionCannotBindToAReaddedGameAtTheSameUri() {
+        val game = ScanGame("Folder", "/games/Folder", EngineType.ONS, "0.txt")
+        GameLibraryFacade.updateGames(context) { listOf(game) }
+        val candidate = CoverSearchCandidate(AppSettingsStore.COVER_SOURCE_NEXTMOE, "88", "Witch", "", "",
+            coverUrl = "https://example.org/88.jpg", nextmoeId = "53",
+            names = mapOf(GameTitleLanguage.SIMPLIFIED to "魔女的夜宴"))
+        CoverImageCache.testDownloadResult = {
+            GameLibraryFacade.removeGame(context, game.uri)
+            GameLibraryFacade.updateGames(context) { listOf(game.copy()) }
+            "file:///cached/88.jpg"
+        }
+        assertEquals(null, CoverScraperService.bindCoverCandidate(context, game, candidate))
+        assertEquals(game, GameLibraryFacade.loadGames(context).single())
     }
 
     @Test

@@ -134,6 +134,7 @@ import com.tyranor.next.core.cover.CoverErrorCode
 import com.tyranor.next.core.cover.CoverImageCache
 import com.tyranor.next.core.cover.CoverScrapeTaskManager
 import com.tyranor.next.core.cover.CoverSearchCandidate
+import com.tyranor.next.core.cover.CoverSearchException
 import com.tyranor.next.core.cover.CoverSearchResult
 import com.tyranor.next.core.cover.CoverScraperService
 import com.tyranor.next.core.cover.TitleNames
@@ -221,6 +222,7 @@ import com.tyranor.next.ui.common.LaunchErrorDialog
 import com.tyranor.next.ui.common.LaunchErrorState
 import com.tyranor.next.ui.common.toErrorState
 import com.tyranor.next.ui.cover.coverErrorMessage
+import com.tyranor.next.ui.cover.coverErrorResource
 import com.tyranor.next.ui.cover.coverSourceTitle
 import com.tyranor.next.ui.main.MainLibraryUiState
 import kotlinx.coroutines.CancellationException
@@ -1722,7 +1724,9 @@ internal fun GameActions(
             game = game,
             source = source,
             binding = coverBinds.isBinding(game.uri),
-            bindError = if (coverBinds.failedSession == coverSearchSessionId) stringResource(R.string.game_cover_download_failed) else null,
+            bindError = if (coverBinds.failedSession == coverSearchSessionId) {
+                stringResource(coverBinds.failure?.coverErrorResource() ?: R.string.game_cover_download_failed)
+            } else null,
             onDismiss = {
                 coverSearchSessionId = 0L
                 coverSearchSource = null
@@ -1734,14 +1738,7 @@ internal fun GameActions(
                     // Resume on the UI thread even when the composition uses a test dispatcher.
                     scope.launch(Dispatchers.Main.immediate) {
                         val updated = coverBinds.run(game.uri, bindSessionId) {
-                            try {
-                                CoverScraperService.bindCoverCandidate(context, game, candidate, chosenTitles)
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (e: Throwable) {
-                                Log.w(TAG, "bind cover candidate failed", e)
-                                null
-                            }
+                            CoverScraperService.bindCoverCandidate(context, game, candidate, chosenTitles)
                         }
                         if (updated != null) {
                             onGameCoverUpdated(source, updated)
@@ -1875,6 +1872,8 @@ internal class ManualCoverBinds : ViewModel() {
     private val active = mutableStateMapOf<String, Boolean>()
     var failedSession by mutableStateOf<Long?>(null)
         private set
+    var failure by mutableStateOf<CoverErrorCode?>(null)
+        private set
 
     fun isBinding(uri: String) = uri in active
 
@@ -1882,12 +1881,31 @@ internal class ManualCoverBinds : ViewModel() {
         if (isBinding(uri)) return null
         active[uri] = true
         failedSession = null
+        var error: CoverErrorCode? = null
         var failed = false
         return try {
-            withContext(Dispatchers.IO) { bind().also { failed = it == null } }
+            withContext(Dispatchers.IO) {
+                val result = try {
+                    bind()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (e: CoverSearchException) {
+                    error = e.error
+                    null
+                } catch (e: Exception) {
+                    Log.w(TAG, "bind cover candidate failed", e)
+                    error = CoverErrorCode.UNKNOWN
+                    null
+                }
+                failed = result == null
+                result
+            }
         } finally {
             // 页面重建取消旧协程时，阻塞下载的结果仍属于恢复后的同一搜索会话。
-            if (failed) failedSession = session
+            if (failed) {
+                failure = error
+                failedSession = session
+            }
             active.remove(uri)
         }
     }

@@ -220,15 +220,61 @@ class LocalizedTitleResolverTest {
         val urls = mutableListOf<String>()
         testHttpRoundTrip = { url, _, _, _ ->
             urls += url
-            HttpJsonResult(200, if ("storesearch" in url) {
-                JSONObject().put("items", JSONArray().put(JSONObject().put("id", 111).put("name", game.title)))
-            } else JSONObject("""{"111":{"data":{"name":"魔女的夜宴"}}}"""))
+            HttpJsonResult(200, when {
+                "storesearch" in url && "l=schinese" in url -> JSONObject("""{"items":[{"id":222,"name":"另一款游戏"}]}""")
+                "storesearch" in url -> JSONObject().put("items", JSONArray().put(JSONObject().put("id", 111).put("name", game.title)))
+                "l=japanese" in url -> JSONObject("""{"111":{"data":{"name":"サノバウィッチ"}}}""")
+                else -> JSONObject("""{"111":{"data":{"name":"魔女的夜宴"}}}""")
+            })
         }
         val updated = CoverScraperService.scrapeLibraryCovers(ctx, listOf(game), ScrapeMode.MISSING_TITLES).games.single()
         assertEquals("魔女的夜宴", updated.titles.localized[SIMPLIFIED]?.value)
-        assertEquals(2, urls.size)
+        assertEquals(4, urls.size)
+        assertTrue(urls[2].contains("appids=111&l=japanese"))
         assertTrue(urls.last().contains("appids=111&l=schinese"))
         assertNull(updated.coverUri)
+    }
+
+    @Test fun steamMatchesChineseLocalNamesWithAndWithoutCoverDownload() = runBlocking {
+        val ctx = context(AppSettingsStore.COVER_SOURCE_STEAM)
+        AppSettingsStore.setGameTitleLanguage(ctx, ENGLISH)
+        val local = game.copy(title = "魔女的夜宴")
+        val urls = mutableListOf<String>()
+        testHttpRoundTrip = { url, _, _, _ ->
+            urls += url
+            HttpJsonResult(200, JSONObject(when {
+                "storesearch" in url && "l=schinese" in url -> """{"items":[{"id":1,"name":"魔女的夜宴2"},{"id":2,"name":"魔女的夜宴"}]}"""
+                "appids=2&l=japanese" in url -> """{"2":{"data":{"name":"サノバウィッチ"}}}"""
+                "appids=2&l=english" in url -> """{"2":{"data":{"name":"Sabbat of the Witch"}}}"""
+                else -> "{}"
+            }))
+        }
+        CoverImageCache.testDownloadResult = { if ("/apps/2/" in it) "file:///witch.jpg" else null }
+        for (mode in listOf(ScrapeMode.LIBRARY, ScrapeMode.MISSING_TITLES, ScrapeMode.REFRESH_TITLES)) {
+            urls.clear()
+            val result = CoverScraperService.scrapeLibraryCovers(ctx, listOf(local), mode).games.single()
+            assertEquals(local.title, result.titles.localized[SIMPLIFIED]?.value)
+            assertEquals(game.title, result.titles.localized[JAPANESE]?.value)
+            assertEquals("Sabbat of the Witch", result.titles.localized[ENGLISH]?.value)
+            assertEquals(if (mode == ScrapeMode.LIBRARY) "file:///witch.jpg" else null, result.coverUri)
+            assertEquals(3, urls.size)
+        }
+        val wrong = local.copy(title = "名称无匹配")
+        assertEquals(wrong, CoverScraperService.scrapeLibraryCovers(ctx, listOf(wrong), ScrapeMode.MISSING_TITLES).games.single())
+    }
+
+    @Test fun steamCanStillMatchJapaneseWhenTheChineseStoreSearchFails() = runBlocking {
+        val ctx = context(AppSettingsStore.COVER_SOURCE_STEAM)
+        testHttpRoundTrip = { url, _, _, _ ->
+            when {
+                "storesearch" in url && "l=schinese" in url -> HttpJsonResult(503, null)
+                "storesearch" in url -> HttpJsonResult(200, JSONObject("""{"items":[{"id":11,"name":"サノバウィッチ"}]}"""))
+                "l=japanese" in url -> HttpJsonResult(200, JSONObject("""{"11":{"data":{"name":"サノバウィッチ"}}}"""))
+                else -> HttpJsonResult(200, JSONObject("""{"11":{"data":{"name":"魔女的夜宴"}}}"""))
+            }
+        }
+        val result = CoverScraperService.scrapeLibraryCovers(ctx, listOf(game), ScrapeMode.MISSING_TITLES)
+        assertEquals("魔女的夜宴", result.games.single().titles.localized[SIMPLIFIED]?.value)
     }
 
     @Test fun hikariTranslationNeedsMoreThanHanCharacters() {

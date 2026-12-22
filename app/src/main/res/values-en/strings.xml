@@ -903,6 +903,7 @@
     <string name="cover_error_invalid_source">Invalid cover source</string>
     <string name="cover_error_source_disabled">This cover source is disabled in settings</string>
     <string name="cover_error_unknown">Failed to fetch game data</string>
+    <string name="cover_error_save_failed">Could not save game data. Please try again.</string>
     <string name="cover_error_hikarinagi_auth_missing">Hikarinagi is not authorized. Authorize in Scraping settings</string>
     <string name="cover_error_hikarinagi_network">Hikarinagi search failed. Check your network connection</string>
     <string name="cover_error_hikarinagi_retry">Hikarinagi search failed. Please try again later</string>

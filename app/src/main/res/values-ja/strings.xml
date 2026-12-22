@@ -903,6 +903,7 @@
     <string name="cover_error_invalid_source">カバー画像ソースが無効です</string>
     <string name="cover_error_source_disabled">このカバー画像ソースは設定で無効になっています</string>
     <string name="cover_error_unknown">データの取得に失敗しました</string>
+    <string name="cover_error_save_failed">ゲームデータの保存に失敗しました。もう一度お試しください。</string>
     <string name="cover_error_hikarinagi_auth_missing">Hikarinagi が未認証です。「データ取得設定」で認証してください</string>
     <string name="cover_error_hikarinagi_network">Hikarinagi 検索に失敗しました。ネットワークを確認してください</string>
     <string name="cover_error_hikarinagi_retry">Hikarinagi 検索に失敗しました。しばらくしてから再試行してください</string>

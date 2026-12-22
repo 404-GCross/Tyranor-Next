@@ -30,7 +30,7 @@ data class CoverScrapeTaskState(
 )
 
 /**
- * 批量刮削单条封面持久化通知：[game] 为落库后的行快照，四个修订号为「落库完成时刻」该行
+ * 批量刮削单条封面持久化通知：[game] 为已提交的行快照，四个修订号为写入排队时该行
  * 逐源绑定修订。收集方在应用回填前与实时修订号比对：任一来源推进（期间发生了绑定/解绑）
  * 即跳过该来源的缺失回填，防止迟到的批量刮削事件把用户刚解绑的条目 ID 重新写回 UI 状态
  * （DB 侧护栏见 [mergeScrapedCover]，UI 侧护栏见 `MainLibraryStateReducer.applyScrapedGame`）。
@@ -41,6 +41,7 @@ data class ScrapedCoverUpdate(
     val bangumiRevision: Long,
     val hikarinagiRevision: Long,
     val nextmoeRevision: Long,
+    val entryGeneration: Long,
 )
 
 object CoverScrapeTaskManager {
@@ -73,6 +74,8 @@ object CoverScrapeTaskManager {
                         GameLibraryFacade.loadGamesWithBindingRevisions(appContext, games)
                     }
                     var titlesAccepted = 0
+                    var coversAccepted = 0
+                    var rejected = 0
                     val result = CoverScraperService.scrapeLibraryCovers(appContext, input, mode) { original, scraped ->
                         val (persisted, revisions) = withContext(NonCancellable + Dispatchers.IO) {
                             val expectedRev = initialRevisions[original.uri]
@@ -80,6 +83,7 @@ object CoverScrapeTaskManager {
                             persistScrapedCover(appContext, original, scraped, expectedRev)
                         }
                         if (persisted != null && isCurrentGeneration(generation)) {
+                            if (scraped.coverUri != original.coverUri && persisted.coverUri == scraped.coverUri) coversAccepted++
                             if (scraped.titles != original.titles && persisted.titles == scraped.titles) titlesAccepted++
                             _gameUpdates.emit(
                                 ScrapedCoverUpdate(
@@ -88,19 +92,27 @@ object CoverScrapeTaskManager {
                                     bangumiRevision = revisions.bangumi,
                                     hikarinagiRevision = revisions.hikarinagi,
                                     nextmoeRevision = revisions.nextmoe,
+                                    entryGeneration = revisions.entryGeneration,
                                 ),
                             )
+                        } else if (persisted == null) {
+                            rejected++
                         }
                     }
-                    // 每张封面已通过 updateGameCoverMetadata 单行落库（迁移方案阶段 2），
+                    // 每张封面已通过 commitCoverUpdate 单行落库（迁移方案阶段 2），
                     // 这里只读最新库作为结果快照，不再触发整库重写。
                     val mergedGames = withContext(NonCancellable + Dispatchers.IO) {
                         GameLibraryFacade.loadGames(appContext)
                     }
-                    postFinished(generation = generation, result = result.copy(games = mergedGames, titleCount = titlesAccepted), error = null)
+                    postFinished(generation, result.copy(
+                        games = mergedGames, updatedCount = coversAccepted, titleCount = titlesAccepted,
+                        skippedCount = result.skippedCount + rejected,
+                    ), error = null)
                 } catch (e: CancellationException) {
                     postFinished(generation = generation, result = null, error = CoverErrorCode.CANCELLED)
                     throw e
+                } catch (e: CoverSearchException) {
+                    postFinished(generation = generation, result = null, error = e.error)
                 } catch (e: Exception) {
                     // 底层 message 只作日志线索，不外泄给 UI（AGENTS.md 错误处理协议）
                     Log.w(TAG, "cover scrape task failed", e)
@@ -128,8 +140,8 @@ object CoverScrapeTaskManager {
     }
 
     /**
-     * 单行落库刮削封面并回收被替换的旧图；返回「落库后的行（null = 未采纳）」与「落库完成
-     * 时刻的逐源绑定修订快照」（见 [GameLibraryFacade.updateGameCoverMetadataWithRevisions]）。
+     * 单行落库刮削封面并回收被替换的旧图；返回已提交的行（null = 未采纳）与入队前采集的
+     * 逐源绑定修订快照（见 [GameLibraryFacade.commitCoverUpdate]）。
      */
     internal fun persistScrapedCover(
         context: Context,
@@ -137,7 +149,9 @@ object CoverScrapeTaskManager {
         scraped: ScanGame,
         expectedRevision: GameLibraryFacade.BindingRevisionSnapshot = GameLibraryFacade.BindingRevisionSnapshot(),
     ): Pair<ScanGame?, GameLibraryFacade.BindingRevisionSnapshot> {
-        val (persisted, revisionsAfter) = GameLibraryFacade.updateGameCoverMetadataWithRevisions(context, original.uri) { current ->
+        val (persisted, revisionsAfter, failed) = GameLibraryFacade.commitCoverUpdate(
+            context, original.uri, expectedGeneration = expectedRevision.entryGeneration,
+        ) { current ->
             val currentRevision = GameLibraryFacade.bindingRevision(current.uri)
             mergeScrapedCover(
                 current = current,
@@ -149,6 +163,10 @@ object CoverScrapeTaskManager {
                 nextmoeRevisionUnchanged = currentRevision.nextmoe == expectedRevision.nextmoe,
             )
         }
+        if (failed) {
+            discardUncommittedCover(context, scraped.coverUri, original.coverUri)
+            throw CoverSearchException(CoverErrorCode.SAVE_FAILED)
+        }
         if (scraped.coverUri == original.coverUri) return persisted to revisionsAfter
         if (persisted != null && persisted.coverUri == scraped.coverUri) {
             // 换封面成功后清理被替换的旧图。mergeScrapedCover 仅在 current 与任务快照一致时生效，
@@ -156,14 +174,8 @@ object CoverScrapeTaskManager {
             // 目录内删除，并自动跳过与新封面相同的文件（重复刮削同一 URL 时新旧为同一文件）。
             CoverImageCache.deleteCachedCover(context, original.coverUri, exceptUri = persisted.coverUri)
             return persisted to revisionsAfter
-        } else if (!scraped.coverUri.isNullOrBlank() && scraped.coverUri != original.coverUri) {
-            // 并发手动换封面或删游导致本次刮削封面未被采纳：回收新下载的 covers_remote 孤儿文件（跳过仍被库内引用的 URI）
-            val currentGames = GameLibraryFacade.loadGames(context)
-            if (currentGames.none { it.coverUri == scraped.coverUri }) {
-                val currentCover = currentGames.firstOrNull { it.uri == original.uri }?.coverUri
-                CoverImageCache.deleteCachedCover(context, scraped.coverUri, exceptUri = currentCover)
-            }
         }
+        discardUncommittedCover(context, scraped.coverUri, original.coverUri)
         return persisted to revisionsAfter
     }
 

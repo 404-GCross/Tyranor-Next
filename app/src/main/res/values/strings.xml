@@ -903,6 +903,7 @@
     <string name="cover_error_invalid_source">封面来源无效</string>
     <string name="cover_error_source_disabled">此封面来源已在设置中关闭</string>
     <string name="cover_error_unknown">数据获取失败</string>
+    <string name="cover_error_save_failed">游戏数据保存失败，请重试</string>
     <string name="cover_error_hikarinagi_auth_missing">Hikarinagi 未授权，请先在「刮削设置」中授权</string>
     <string name="cover_error_hikarinagi_network">Hikarinagi 搜索失败，请检查网络</string>
     <string name="cover_error_hikarinagi_retry">Hikarinagi 搜索失败，请稍后重试</string>

@@ -268,11 +268,10 @@ object CoverScraperService {
         AppSettingsStore.scrapeTitles(context) && AppSettingsStore.isCoverScraperSourceEnabled(context, source)
 
     /**
-     * 手动绑定封面候选：下载新图后经 [GameLibraryFacade.updateGameCoverMetadata] 单行原子落库，
+     * 手动绑定封面候选：下载新图后经 [GameLibraryFacade.commitCoverUpdate] 单行原子落库，
      * 旧封面文件只在落库成功后回收——「下载 → 落库 → 删旧图」收敛在同一同步段内，UI 协程
      * 在下载完成与回调之间被取消（旋转/关闭抽屉）不会再出现「旧封面已删 + DB 未更新 +
-     * 新封面孤儿」的半持久化状态。返回落库后的行；游戏不在库（已删除/测试桩）时退回纯
-     * 内存合并结果（既有返回语义）。
+     * 新封面孤儿」的半持久化状态。只返回已提交的行；未入库、已删除或已重建均不采纳。
      */
     fun bindCoverCandidate(
         context: Context,
@@ -282,7 +281,9 @@ object CoverScraperService {
     ): ScanGame? {
         val prefix = "${candidate.source}_${stableKey(game.uri)}"
         val downloadUrl = candidate.downloadUrl?.takeIf { it.isNotBlank() } ?: candidate.coverUrl
-        val existing = GameLibraryFacade.loadGames(context).firstOrNull { it.uri == game.uri }
+        val (snapshot, revisions) = GameLibraryFacade.loadGamesWithBindingRevisions(context, listOf(game))
+        val existing = snapshot.singleOrNull() ?: return null
+        val generation = revisions.getValue(game.uri).entryGeneration
         val cover = if (candidate.source == AppSettingsStore.COVER_SOURCE_STEAM) {
             val appId = candidate.id.toIntOrNull()
             CoverImageCache.download(context, downloadUrl, prefix, source = candidate.source)
@@ -297,7 +298,7 @@ object CoverScraperService {
         } ?: return null
         // 只查询玩家选中的作品。补查发生在库锁外，失败不能阻止已经下载好的封面落库。
         val refresh = !AppSettingsStore.onlyMissingTitles(context)
-        val names = selectedTitles(context, existing ?: game, candidate, refresh)
+        val names = selectedTitles(context, existing, candidate, refresh)
         fun bind(current: ScanGame): ScanGame {
             val bound = current.mergeCoverBind(candidate).copy(coverUri = cover, coverSource = candidate.source)
             if (names.isEmpty()) return bound
@@ -314,33 +315,19 @@ object CoverScraperService {
             return bound.copy(titles = collection.result(preferLegacyAlias = valid.isEmpty()), metadataTitle = metadata)
         }
         var replacedCoverUri: String? = game.coverUri
-        val persisted = GameLibraryFacade.updateGameCoverMetadata(context, game.uri) { current ->
+        val commit = GameLibraryFacade.commitCoverUpdate(context, game.uri, generation, confirmUnchanged = true) { current ->
             replacedCoverUri = current.coverUri
             bind(current)
         }
-        if (persisted != null) {
-            // 通知游戏库变更：即使用户旋转屏幕取消了 UI 协程，MainLibraryViewModel 也会从 Room 同步最新封面字段
-            GameLibraryFacade.notifyGamesChanged()
-            CoverImageCache.deleteCachedCover(context, replacedCoverUri, exceptUri = persisted.coverUri)
-            return persisted
+        val persisted = commit.game
+        if (persisted == null) {
+            discardUncommittedCover(context, cover, replacedCoverUri)
+            if (commit.failed) throw CoverSearchException(CoverErrorCode.SAVE_FAILED)
+            return null
         }
-        val currentGames = GameLibraryFacade.loadGames(context)
-        val current = currentGames.firstOrNull { it.uri == game.uri }
-        if (current == null) {
-            if (existing != null) {
-                // 下载期间游戏已被并发删除：回收本次新建封面，避免遗留磁盘孤儿
-                if (currentGames.none { it.coverUri == cover }) {
-                    CoverImageCache.deleteCachedCover(context, cover)
-                }
-                return null
-            }
-            val merged = bind(game)
-            CoverImageCache.deleteCachedCover(context, game.coverUri, exceptUri = cover)
-            return merged
-        }
-        // 幂等：并发写已把行更新为同一目标态（重复绑定同一候选）；照常回收被替换的旧图
-        CoverImageCache.deleteCachedCover(context, replacedCoverUri, exceptUri = current.coverUri)
-        return current
+        GameLibraryFacade.notifyGamesChanged()
+        CoverImageCache.deleteCachedCover(context, replacedCoverUri, exceptUri = persisted.coverUri)
+        return persisted
     }
 
     private fun selectedTitles(
@@ -613,8 +600,14 @@ private object SteamCoverSource {
     private fun details(appId: Int, language: String): JSONObject? =
         httpJson("$DETAILS_URL?appids=$appId&l=$language&cc=CN")?.optJSONObject(appId.toString())?.optJSONObject("data")
 
-    /** 手选候选来自简中商店；按同一 appId 补日文原文作对照，避免把商店回退的英文存成中文。 */
-    fun selectedTitles(candidate: CoverSearchCandidate, target: GameTitleLanguage?, needed: List<GameTitleLanguage>): TitleNames {
+    /** 手选和自动匹配均按同一 appId 查日文原文，商店搜索结果可能已本地化。 */
+    fun selectedTitles(
+        candidate: CoverSearchCandidate,
+        target: GameTitleLanguage?,
+        needed: List<GameTitleLanguage>,
+        simplifiedSearch: Boolean = true,
+        simplifiedDetails: () -> JSONObject? = { details(candidate.id.toInt(), "schinese") },
+    ): TitleNames {
         val appId = candidate.id.toIntOrNull()?.takeIf { it > 0 } ?: return emptyMap()
         if (needed.none { it == GameTitleLanguage.JAPANESE || it == GameTitleLanguage.SIMPLIFIED || it == target && storeLanguage(it) != null }) {
             return emptyMap()
@@ -622,10 +615,13 @@ private object SteamCoverSource {
         val original = details(appId, "japanese")?.optNonBlankString("name") ?: return emptyMap()
         return buildMap {
             putAll(LocalizedTitleResolver.steam(original, GameTitleLanguage.JAPANESE, null))
-            putAll(LocalizedTitleResolver.steam(candidate.title, GameTitleLanguage.SIMPLIFIED, original))
+            if (simplifiedSearch) putAll(LocalizedTitleResolver.steam(candidate.title, GameTitleLanguage.SIMPLIFIED, original))
             val language = storeLanguage(target)
-            if (target != null && target in needed && language != null && language != "schinese") {
-                val name = runCatchingCancellable { details(appId, language)?.optNonBlankString("name") }.getOrNull()
+            if (target != null && target in needed && language != null && target !in this) {
+                val name = runCatchingCancellable {
+                    val data = if (language == "schinese") simplifiedDetails() else details(appId, language)
+                    data?.optNonBlankString("name")
+                }.getOrNull()
                 if (name != null) putAll(LocalizedTitleResolver.steam(name, target, original))
             }
         }
@@ -636,29 +632,28 @@ private object SteamCoverSource {
     ): ScanGame? {
         val query = cleanTitle(game.title)
         if (query.isBlank()) return null
-        val candidates = searchCandidates(query, 3, if (names != null && !download) "japanese" else "schinese")
-        val match = LocalizedTitleResolver.match(game, candidates)
-        var details: JSONObject? = null
-        var requestedDetails = false
+        val primary = runCatchingCancellable { searchCandidates(query, 3) }
+        val candidates = primary.getOrDefault(emptyList())
+        val simplifiedMatch = LocalizedTitleResolver.match(game, candidates)
+        val match = simplifiedMatch ?: if (names != null) runCatchingCancellable {
+            LocalizedTitleResolver.match(game, searchCandidates(query, 3, "japanese"))
+        }.getOrNull() else null
+        if (match == null) primary.exceptionOrNull()?.let { throw it }
+        val simplifiedDetails by lazy {
+            match?.id?.toIntOrNull()?.let { details(it, "schinese") }
+        }
         if (names != null && match != null) {
-            val source = AppSettingsStore.COVER_SOURCE_STEAM
-            names.add(source, LocalizedTitleResolver.steam(match.title, GameTitleLanguage.JAPANESE, null))
-            val language = storeLanguage(target)
-            if (target != null && language != null && names.needs(target)) {
-                requestedDetails = language == "schinese"
-                val data = runCatchingCancellable {
-                    details(match.id.toInt(), language)
-                }.getOrNull()
-                if (requestedDetails) details = data
-                val text = data?.optNonBlankString("name")
-                if (text != null) names.add(source, LocalizedTitleResolver.steam(text, target, match.title))
-            }
+            val titles = runCatchingCancellable {
+                selectedTitles(match, target, GameTitleLanguage.translations.filter(names::needs),
+                    simplifiedSearch = simplifiedMatch != null) { simplifiedDetails }
+            }.getOrDefault(emptyMap())
+            names.add(AppSettingsStore.COVER_SOURCE_STEAM, titles)
         }
         if (!download) return null
         for (candidate in match?.let(::listOf) ?: candidates) {
             val appId = candidate.id.toIntOrNull() ?: continue
             val cover = CoverImageCache.download(context, candidate.coverUrl, "steam_${stableKey(game.uri)}", source = AppSettingsStore.COVER_SOURCE_STEAM)
-                ?: if (requestedDetails) downloadHeader(context, game, details) else downloadSteamHeader(context, game, appId)
+                ?: if (match != null) downloadHeader(context, game, simplifiedDetails) else downloadSteamHeader(context, game, appId)
             if (cover != null) {
                 return game.copy(
                     coverUri = cover,
@@ -698,6 +693,16 @@ private object SteamCoverSource {
         val header = data?.optNonBlankString("header_image").orEmpty()
         if (header.isBlank()) return null
         return CoverImageCache.download(context, header, "steam_${stableKey(game.uri)}", source = AppSettingsStore.COVER_SOURCE_STEAM)
+    }
+}
+
+/** 库无法重新读取时宁可保留文件，也不误删可能已在用的封面。 */
+internal fun discardUncommittedCover(context: Context, cover: String?, previous: String?) {
+    if (cover.isNullOrBlank() || cover == previous) return
+    runCatchingCancellable {
+        if (GameLibraryFacade.loadGames(context).none { it.coverUri == cover }) {
+            CoverImageCache.deleteCachedCover(context, cover, exceptUri = previous)
+        }
     }
 }
 

@@ -7,6 +7,9 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tyranor.next.core.engine.EngineType
+import com.tyranor.next.core.game.model.GameLocalizedTitle
+import com.tyranor.next.core.game.model.GameTitleLanguage
+import com.tyranor.next.core.game.model.GameTitles
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.scan.GameRecordCodec
 import com.tyranor.next.core.game.scan.GameRootMatcher
@@ -329,6 +332,42 @@ class GameLibraryDatabaseDeviceMigrationTest {
                 putBoolean("storage_migration_v1_done", prevFlag)
             }.commit()
             GameLibraryRepository.resetMigrationForTest(prevMigrationDone)
+            GameLibraryFacade.resetCachesForTest()
+        }
+    }
+
+    @Test
+    fun coverAndTitleCommitReportsRollbackAndCanRetryWithoutLosingTheOldCover() {
+        val context = targetContext()
+        val original = ScanGame("Folder", "/games/receipt", EngineType.ONS, "0.txt", coverUri = "file:///old.jpg")
+        val changed = original.copy(coverUri = "file:///new.jpg", titles = GameTitles(localized = mapOf(
+            GameTitleLanguage.SIMPLIFIED to GameLocalizedTitle("译名", source = "nextmoe", alternatives = listOf("别名")),
+        )))
+        val migrated = GameLibraryRepository.isMigrationDoneForTest()
+        val skip = GameLibraryFacade.skipPersistForTest
+        try {
+            openConfiguredDbAsSingleton(context, registerDb("test_title_commit_rollback.db")) { db ->
+                GameLibraryFacade.skipPersistForTest = false
+                GameLibraryRepository.resetMigrationForTest(true)
+                GameLibraryFacade.resetCachesForTest()
+                runBlocking { db.gameLibraryDao().upsertGames(listOf(GameEntity.from(original, 1, 1))) }
+                val sql = db.openHelper.writableDatabase
+                sql.execSQL("CREATE TRIGGER reject_title BEFORE INSERT ON game_localized_titles " +
+                    "BEGIN SELECT RAISE(ABORT, 'test rollback'); END")
+                val rejected = GameLibraryFacade.commitCoverUpdate(context, original.uri) { changed }
+                assertTrue(rejected.failed)
+                assertNull(rejected.game)
+                assertEquals(original, GameLibraryFacade.loadGames(context).single())
+                sql.execSQL("DROP TRIGGER reject_title")
+                val committed = GameLibraryFacade.commitCoverUpdate(context, original.uri) { changed }
+                assertEquals(changed, committed.game)
+                assertEquals(changed, runBlocking { db.gameLibraryDao().libraryWithTitles().single().toModel() })
+                val unchanged = GameLibraryFacade.commitCoverUpdate(context, original.uri) { it }
+                assertTrue(!unchanged.failed && unchanged.game == null)
+            }
+        } finally {
+            GameLibraryFacade.skipPersistForTest = skip
+            GameLibraryRepository.resetMigrationForTest(migrated)
             GameLibraryFacade.resetCachesForTest()
         }
     }
