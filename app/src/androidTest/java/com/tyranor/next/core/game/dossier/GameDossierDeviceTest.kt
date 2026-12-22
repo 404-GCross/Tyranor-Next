@@ -33,6 +33,7 @@ import com.tyranor.next.core.game.storage.GameLibraryRepository
 import com.tyranor.next.core.settings.AppStorageNames
 import com.tyranor.next.core.settings.PerGameSettingsStore
 import java.io.File
+import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipFile
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -592,12 +593,26 @@ class GameDossierDeviceTest {
         GameLibraryRepository.awaitPendingWrites()
 
         lateinit var deletion: Deferred<DossierResult<Unit>>
-        GameLibraryFacade.registerGames(context) { current ->
-            deletion = async(Dispatchers.IO) { GameDossiers.delete(context, id) }
-            // 留出时间让删除走到换绑那一步。
-            Thread.sleep(3_000)
-            assertFalse(deletion.isCompleted)
-            current + game
+        val rebinding = AtomicReference<Thread>()
+        fun waitingAtGate() = rebinding.get()?.let {
+            it.state == Thread.State.BLOCKED &&
+                it.stackTrace.firstOrNull()?.className?.endsWith(".GameLibraryWriteGate") == true
+        } == true
+        GameLibraryFacade.beforeRegistrationGateForTest = { rebinding.set(Thread.currentThread()) }
+        try {
+            GameLibraryFacade.registerGames(context) { current ->
+                deletion = async(Dispatchers.IO) { GameDossiers.delete(context, id) }
+                // 等到删除确实停在登记锁上；没有锁时它会直接做完。
+                val deadline = System.nanoTime() + 30_000_000_000L
+                while (!deletion.isCompleted && !waitingAtGate()) {
+                    assertTrue("deletion never reached the gate", System.nanoTime() < deadline)
+                    Thread.sleep(10)
+                }
+                assertFalse(deletion.isCompleted)
+                current + game
+            }
+        } finally {
+            GameLibraryFacade.beforeRegistrationGateForTest = null
         }
 
         assertEquals(DossierError.CHANGED, deletion.await().error())
