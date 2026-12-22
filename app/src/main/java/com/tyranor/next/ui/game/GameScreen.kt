@@ -41,6 +41,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -112,6 +113,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -134,6 +136,7 @@ import com.tyranor.next.core.cover.CoverScrapeTaskManager
 import com.tyranor.next.core.cover.CoverSearchCandidate
 import com.tyranor.next.core.cover.CoverSearchResult
 import com.tyranor.next.core.cover.CoverScraperService
+import com.tyranor.next.core.cover.TitleNames
 import com.tyranor.next.core.cover.decodeCoverSearchCandidate
 import com.tyranor.next.core.cover.encodeCoverSearchCandidate
 import com.tyranor.next.core.game.launch.EngineLauncher
@@ -143,6 +146,8 @@ import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.engine.runtime.RuntimeModuleBindings
 import com.tyranor.next.core.engine.runtime.RuntimeModuleRegistry
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.ViewModel
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.saveable.Saver
 import com.tyranor.next.core.engine.external.EmulatorLaunchStyle
@@ -156,6 +161,8 @@ import com.tyranor.next.core.game.save.sync.SaveSyncService
 import com.tyranor.next.core.game.save.sync.SaveSyncRuntime
 import com.tyranor.next.core.patch.GamePatchService
 import com.tyranor.next.core.game.model.GameTitleEdit
+import com.tyranor.next.core.game.model.GameTitleLanguage
+import com.tyranor.next.ui.settings.label
 import com.tyranor.next.ui.common.LocalTitleLanguage
 import com.tyranor.next.ui.common.libraryTitle
 import com.tyranor.next.core.game.model.ScanGame
@@ -194,6 +201,7 @@ import com.tyranor.next.theme.gameCardShape
 import com.tyranor.next.theme.CoverBadgeText
 import com.tyranor.next.theme.CoverBadgeBackground
 import com.tyranor.next.ui.common.AppAlertDialog
+import com.tyranor.next.ui.common.AppRadioRow
 import com.tyranor.next.ui.common.AppBottomSheet
 import com.tyranor.next.ui.common.isTabletScreen
 import com.tyranor.next.ui.common.AppNavItem
@@ -1210,9 +1218,8 @@ internal fun GameActions(
     var launchError by remember(game.uri) { mutableStateOf<LaunchErrorState?>(null) }
     var showCoverSourcePicker by rememberSaveable(game.uri) { mutableStateOf(false) }
     var coverSearchSource by rememberSaveable(game.uri) { mutableStateOf<String?>(null) }
-    var coverSearchSessionId by remember(game.uri) { mutableLongStateOf(0L) }
-    var coverBinding by remember { mutableStateOf(false) }
-    var coverBindError by rememberSaveable(game.uri) { mutableStateOf<String?>(null) }
+    var coverSearchSessionId by rememberSaveable(game.uri) { mutableLongStateOf(0L) }
+    val coverBinds: ManualCoverBinds = viewModel()
     var showLaunchFilePicker by rememberSaveable(game.uri) { mutableStateOf(false) }
     var showPatchConfirm by rememberSaveable(game.uri) { mutableStateOf(false) }
     var showPlayStatusDialog by rememberSaveable(game.uri) { mutableStateOf(false) }
@@ -1364,7 +1371,6 @@ internal fun GameActions(
     var pendingPatchChoice by remember(game.uri) { mutableStateOf<EngineLauncher.ArtemisPatchChoice?>(null) }
     val launchPreparation = remember(game.uri) { GameLaunchPreparation() }
     val batchScrapeRunningMessage = stringResource(R.string.game_batch_scraping_running)
-    val coverDownloadFailedMessage = stringResource(R.string.game_cover_download_failed)
     // 抽屉动作条目的文案/颜色：buildList 的 lambda 内不允许 @Composable 调用，先在组合体取值
     val drawerSearchCoverTitle = stringResource(R.string.game_search_cover)
     val drawerPlayStatusTitle = stringResource(R.string.game_play_status)
@@ -1703,8 +1709,7 @@ internal fun GameActions(
             onSelect = { source ->
                 if (!isBatchScrapingActive()) {
                     showCoverSourcePicker = false
-                    coverBindError = null
-                    coverSearchSessionId += 1L
+                    coverSearchSessionId = System.nanoTime()
                     coverSearchSource = source
                 }
             },
@@ -1712,45 +1717,48 @@ internal fun GameActions(
     }
 
     coverSearchSource?.let { source ->
+        val resources by rememberUpdatedState(LocalResources.current)
         CoverSearchDialog(
             game = game,
             source = source,
-            binding = coverBinding,
-            bindError = coverBindError,
+            binding = coverBinds.isBinding(game.uri),
+            bindError = if (coverBinds.failedSession == coverSearchSessionId) stringResource(R.string.game_cover_download_failed) else null,
             onDismiss = {
-                coverSearchSessionId += 1L
-                coverBindError = null
+                coverSearchSessionId = 0L
                 coverSearchSource = null
             },
-            onBind = { candidate, beforeClose ->
-                if (!coverBinding && !isBatchScrapingActive()) {
+            onBind = { candidate, chosenTitles, beforeClose ->
+                if (!coverBinds.isBinding(game.uri) && !isBatchScrapingActive()) {
                     val bindSessionId = coverSearchSessionId
-                    coverBinding = true
-                    coverBindError = null
                     // The completion releases an Android Window before publishing the cover.
                     // Resume on the UI thread even when the composition uses a test dispatcher.
                     scope.launch(Dispatchers.Main.immediate) {
-                        val updated = withContext(Dispatchers.IO) {
+                        val updated = coverBinds.run(game.uri, bindSessionId) {
                             try {
-                                CoverScraperService.bindCoverCandidate(context, game, candidate)
+                                CoverScraperService.bindCoverCandidate(context, game, candidate, chosenTitles)
                             } catch (cancelled: CancellationException) {
                                 throw cancelled
                             } catch (e: Throwable) {
-                                // 与 HttpJson 同口径：脱敏 Log.w 留排障线索，UI 仅展示失败文案
                                 Log.w(TAG, "bind cover candidate failed", e)
                                 null
                             }
                         }
-                        coverBinding = false
                         if (updated != null) {
                             onGameCoverUpdated(source, updated)
                             if (coverSearchSource == source && coverSearchSessionId == bindSessionId) {
                                 beforeClose()
                                 coverSearchSource = null
                                 navigation.close()
+                                val savedTitles = updated.titles.localized.count { (lang, name) ->
+                                    name.source == source && name.scraped != game.titles.localized[lang]?.scraped
+                                }
+                                if (savedTitles > 0) {
+                                    AppNotice.makeText(
+                                        context, resources.getString(R.string.game_cover_titles_saved, savedTitles),
+                                        Toast.LENGTH_SHORT, AppNotice.Kind.Success,
+                                    ).show()
+                                }
                             }
-                        } else if (coverSearchSource == source && coverSearchSessionId == bindSessionId) {
-                            coverBindError = coverDownloadFailedMessage
                         }
                     }
                 }
@@ -1862,6 +1870,29 @@ private fun CoverSourcePickerDialog(
     )
 }
 
+/** 重建页面后，上一轮同步下载仍可能正在落库；同一游戏等它退出后才可重新绑定。 */
+internal class ManualCoverBinds : ViewModel() {
+    private val active = mutableStateMapOf<String, Boolean>()
+    var failedSession by mutableStateOf<Long?>(null)
+        private set
+
+    fun isBinding(uri: String) = uri in active
+
+    suspend fun run(uri: String, session: Long, bind: () -> ScanGame?): ScanGame? {
+        if (isBinding(uri)) return null
+        active[uri] = true
+        failedSession = null
+        var failed = false
+        return try {
+            withContext(Dispatchers.IO) { bind().also { failed = it == null } }
+        } finally {
+            // 页面重建取消旧协程时，阻塞下载的结果仍属于恢复后的同一搜索会话。
+            if (failed) failedSession = session
+            active.remove(uri)
+        }
+    }
+}
+
 /**
  * Searches one cover source and, where supported, drills into a work's alternate covers.
  * Releases the dialog's touch interception before dismissing or via `beforeClose` once a selected cover is persisted.
@@ -1875,7 +1906,7 @@ internal fun CoverSearchDialog(
     binding: Boolean,
     bindError: String?,
     onDismiss: () -> Unit,
-    onBind: (candidate: CoverSearchCandidate, beforeClose: () -> Unit) -> Unit,
+    onBind: (candidate: CoverSearchCandidate, chosenTitles: TitleNames, beforeClose: () -> Unit) -> Unit,
 ) {
     val context = LocalContext.current
     val bookHost = LocalAppDialogHost.current
@@ -1893,6 +1924,13 @@ internal fun CoverSearchDialog(
     }
     var workCovers by rememberSaveable(source, game.uri, stateSaver = CoverSearchCandidatesSaver) {
         mutableStateOf(emptyList<CoverSearchCandidate>())
+    }
+    var pendingCover by rememberSaveable(source, game.uri, stateSaver = CoverSearchCandidateNullableSaver) {
+        mutableStateOf<CoverSearchCandidate?>(null)
+    }
+    // 草稿跟随作品而非某一张图，重建或下载失败后重试仍沿用此前的选择。
+    var titleDraft by rememberSaveable(source, game.uri, drillDownWork?.id) {
+        mutableStateOf<TitleNames>(emptyMap())
     }
     var coversLoaded by rememberSaveable(source, game.uri) { mutableStateOf(false) }
     var loadingCovers by remember(source, game.uri) { mutableStateOf(false) }
@@ -2009,11 +2047,13 @@ internal fun CoverSearchDialog(
     }
 
     val onCandidateClick: (CoverSearchCandidate) -> Unit = { candidate ->
-        if (!binding && !isClosing()) {
+        if (!binding && !isClosing() && pendingCover == null) {
             if (drillDownWork == null && CoverScraperService.supportsCoverDrillDown(candidate.source)) {
                 openWork(candidate)
+            } else if (CoverScraperService.titleChoices(context, game, candidate).isNotEmpty()) {
+                pendingCover = candidate
             } else {
-                onBind(candidate) { overlay?.releaseWindow() }
+                onBind(candidate, emptyMap()) { overlay?.releaseWindow() }
             }
         }
     }
@@ -2159,6 +2199,28 @@ internal fun CoverSearchDialog(
             }
             }
         }
+        // 叠在选图页上：返回保留封面列表和滚动位置，确认后才开始下载和绑定。
+        pendingCover?.let { cover ->
+            val choices = remember(cover, game.titles, game.nextmoeId) {
+                CoverScraperService.titleChoices(context, game, cover)
+            }
+            if (choices.isEmpty()) {
+                LaunchedEffect(cover) { pendingCover = null }
+            } else {
+                NextMoeTitleChoiceDialog(
+                    choices = choices,
+                    selected = titleDraft,
+                    onSelect = { lang, name -> titleDraft = titleDraft + (lang to name) },
+                    onDismiss = { pendingCover = null },
+                    onConfirm = { selected ->
+                        if (pendingCover == cover && !bindingActive && !isClosing()) {
+                            pendingCover = null
+                            onBind(cover, selected) { overlay?.releaseWindow() }
+                        }
+                    },
+                )
+            }
+        }
     }
     val actionButtons: @Composable (Boolean) -> List<DialogActionButton> = { inDrillDown ->
         listOf(
@@ -2194,7 +2256,7 @@ internal fun CoverSearchDialog(
                 title = { CompositionLocalProvider(LocalContentColor provides TextColor) { title(false) } },
                 text = {
                     // 书页在书的窗口里：二级（作品多封面）的返回键「先回一级」注册在那个窗口上
-                    BackHandler(enabled = drillDown != null && !binding) { leaveDrillDown() }
+                    BackHandler(enabled = drillDown != null && pendingCover == null && !binding) { leaveDrillDown() }
                     CompositionLocalProvider(LocalIndication provides NoIndication) {
                         Column(Modifier.fillMaxSize()) {
                             inputs(Modifier.fillMaxWidth())
@@ -2222,7 +2284,7 @@ internal fun CoverSearchDialog(
         // 不能把封面搜索结果留在门上方继续可点
         DismissOnAppLockEffect { overlay.dismissImmediately(onDismiss) }
         // Dialog 是独立窗口：返回键必须在窗口内注册，才能「二级先回一级」而不是直接关掉弹窗
-        BackHandler(enabled = drillDownWork != null && !binding && !isClosing()) { leaveDrillDown() }
+        BackHandler(enabled = drillDownWork != null && pendingCover == null && !binding && !isClosing()) { leaveDrillDown() }
         val tablet = isTabletScreen()
         val imeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         Box(
@@ -2322,6 +2384,55 @@ internal fun CoverSearchDialog(
             NoticeHost(Modifier.matchParentSize())
         }
     }
+}
+
+@Composable
+internal fun NextMoeTitleChoiceDialog(
+    choices: Map<GameTitleLanguage, List<String>>,
+    selected: TitleNames,
+    onSelect: (GameTitleLanguage, String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: (TitleNames) -> Unit,
+) {
+    val names = choices.mapValues { (lang, options) ->
+        selected[lang]?.takeIf { it in options } ?: options.first()
+    }
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.game_cover_choose_titles), style = MaterialTheme.typography.titleMedium) },
+        textScrollEnabled = true,
+        text = {
+            CompositionLocalProvider(LocalIndication provides NoIndication) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for ((lang, options) in choices) {
+                        Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(lang.label(), style = MaterialTheme.typography.titleMedium)
+                            for (name in options) {
+                                AppRadioRow(
+                                    selected = names[lang] == name,
+                                    label = name,
+                                    onClick = { onSelect(lang, name) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        actions = listOf(
+            DialogActionButton(
+                text = stringResource(R.string.common_confirm),
+                role = DialogActionRole.Primary,
+                closeBeforeClick = true,
+                onClick = { onConfirm(names) },
+            ),
+            DialogActionButton(
+                text = stringResource(R.string.common_back),
+                role = DialogActionRole.Cancel,
+                onClick = onDismiss,
+            ),
+        ),
+    )
 }
 
 private val CoverSearchDialogMaxWidth: Dp = 720.dp

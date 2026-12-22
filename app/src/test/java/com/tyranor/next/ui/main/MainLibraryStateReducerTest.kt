@@ -3,6 +3,10 @@ package com.tyranor.next.ui.main
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.model.GameTitleEdit
+import com.tyranor.next.core.game.model.GameLocalizedTitle
+import com.tyranor.next.core.game.model.GameTitleLanguage
+import com.tyranor.next.core.game.model.GameTitles
+import com.tyranor.next.core.game.model.displayTitle
 import com.tyranor.next.core.settings.AppSettingsStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -353,6 +357,32 @@ class MainLibraryStateReducerTest {
         assertEquals("boot.xp3", afterLaunchFile.games.single().launchFile)
         assertEquals("最终标题", afterLaunchFile.games.single().titles.custom)
         assertEquals("207379", afterLaunchFile.games.single().nextmoeId)
+    }
+
+    @Test
+    fun manualCoverBindRefreshesTitlesInAllListsWithoutOverwritingPlayerEdits() {
+        val source = AppSettingsStore.COVER_SOURCE_BANGUMI
+        val zh = GameTitleLanguage.SIMPLIFIED
+        val ja = GameTitleLanguage.JAPANESE
+        val current = first.copy(titles = GameTitles(language = zh,
+            localized = mapOf(ja to GameLocalizedTitle(manual = "手工名称"))))
+        val state = MainLibraryUiState(
+            games = listOf(current), recentGames = listOf(current.copy(openTime = 30L)), quickLaunch = listOf(current),
+            searchQuery = "新译名", searchHitUris = emptySet(),
+        )
+        val result = first.copy(coverUri = "cover", coverSource = source, titles = GameTitles(localized = mapOf(
+            zh to GameLocalizedTitle(scraped = "新译名", source = source),
+            ja to GameLocalizedTitle(scraped = "タイトル", source = source),
+        )))
+        val updated = MainLibraryStateReducer.applyCoverUpdate(state, source, result)
+        for (game in updated.games + updated.recentGames + updated.quickLaunch) {
+            assertEquals("新译名", game.displayTitle(null))
+            assertEquals("手工名称", game.titles.localized[ja]?.value)
+            assertEquals("タイトル", game.titles.localized[ja]?.scraped)
+            assertEquals(first.title, game.title)
+        }
+        assertEquals(30L, updated.recentGames.single().openTime)
+        assertNull(updated.searchHitUris)
     }
 
     @Test

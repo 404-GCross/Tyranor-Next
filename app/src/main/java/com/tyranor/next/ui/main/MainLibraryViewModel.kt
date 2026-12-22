@@ -704,7 +704,7 @@ internal object MainLibraryStateReducer {
         )
     }
 
-    /** 仅局部合并封面及绑定结果（`source == null` 表示自定义封面，不触碰绑定 ID）。 */
+    /** 手选来源回填封面、绑定和在线名称。自定义图片不触碰名称或条目绑定。 */
     fun applyCoverUpdate(state: MainLibraryUiState, source: String?, updated: ScanGame): MainLibraryUiState {
         fun mergeCover(current: ScanGame): ScanGame {
             if (current.uri != updated.uri) return current
@@ -720,6 +720,7 @@ internal object MainLibraryStateReducer {
             return current.copy(
                 coverUri = updated.coverUri,
                 coverSource = updated.coverSource,
+                titles = current.titles.withScraped(updated.titles.localized.filterValues { it.source == source }),
                 vndbId = resolvedId(AppSettingsStore.COVER_SOURCE_VNDB, current.vndbId, updated.vndbId),
                 bangumiId = resolvedId(AppSettingsStore.COVER_SOURCE_BANGUMI, current.bangumiId, updated.bangumiId),
                 hikarinagiId = resolvedId(AppSettingsStore.COVER_SOURCE_HIKARINAGI, current.hikarinagiId, updated.hikarinagiId),
@@ -737,6 +738,7 @@ internal object MainLibraryStateReducer {
             games = games,
             recentGames = recentGames,
             quickLaunch = quickLaunch,
+            searchHitUris = state.searchHitUris?.takeIf { sameSearchTitles(state.games, games) },
         )
     }
 

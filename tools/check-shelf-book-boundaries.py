@@ -34,6 +34,7 @@ BOOK_SHARED_FUNCTIONS = {
         "LaunchFileDialog",
         "CoverSourcePickerDialog",
         "CoverSearchDialog",
+        "NextMoeTitleChoiceDialog",
         "CoverCandidateCard",
     ),
     "ui/save/SaveManagementActivity.kt": (
