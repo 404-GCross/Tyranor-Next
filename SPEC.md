@@ -356,6 +356,9 @@ MAGES. 引擎（经开源重新实现项目 impacto）由外置 Impacto 宿主 A
 
 - 在线来源为 VNDB、未萌 NextMoe、Hikarinagi、Bangumi、Steam，另支持本地封面与自定义选择；来源可排序和启停。
 - 批量抓取按启用来源顺序处理，支持仅补充缺失封面；任务跨 Tab 持续运行，逐游戏发布结果与失败/跳过统计。
+- 游戏名称语言：应用设置「语言」下方可选原始名称、跟随应用语言、简体中文、繁体中文、日文、英文或罗马音。名称修改可对单游戏覆盖显示语言或跟随全局；编辑语言与显示语言独立。自定义名称优先，其次是该语言的手动名称、刮削名称，缺失时回退旧名或原名。卡片只显示主标题，操作抽屉与翻开的书可附不同的原名；搜索匹配所有名称，标题排序跟随主标题，括号标签仍取自原始标题。
+- 升级不联网，不强设自定义名称或单游戏语言。保留旧版显示，明确切换原始名称时使用扫描标题。能恢复目录名的游戏按本地目录核对，特殊引擎按重扫或标题回写结果核对；旧名与可信译名唯一匹配时按语言保护，存在歧义时可在名称修改中手动归类。
+- 名称和封面分别判断缺失，按用户启用的来源顺序逐语言采纳。封面检索可同时保存可用名称；首选语言缺失时继续查找。单独补全或刷新名称不下载封面或更改条目绑定，刷新只更新自动值。首次切换到缺少名称的语言时可选择暂不补全；后续可在封面刮削设置中手动触发。
 - 手动搜索候选后绑定封面；NextMoe 的作品可进一步选择多张封面。适用候选携带 VNDB/Bangumi/Hikarinagi/未萌NextMoe 关联 ID 与元数据标题（条目绑定）；批量刮削以已有绑定优先，仅在缺失时以刮削命中填充。其中关键词搜索命中的 NextMoe 候选同样携带自身作品 ID 与标题并参与缺失回填——该命中未经人工验证（与本节「手动搜索候选后绑定」的显式确认不同源），回填结果以条目绑定行展示，写游玩状态前仍以弹窗显式确认为准。
 - 抓取不得覆盖无关游戏字段；System4 在本地与在线均缺封面时可用图标兜底。
 - Hikarinagi 需要配置 OAuth Client ID 并完成授权；Bangumi OAuth 需注册应用（Client ID/Secret 经 BuildConfig 注入，不入库、不提交），授权为一次性网页流程：打开系统浏览器复用已有登录态，授权后经自定义 scheme `tyranornext://oauth/bangumi` 回到应用——scheme 由 AppAuth 的 RedirectUriReceiverActivity（exported）统一接收，转发至应用内 BangumiOAuthCallbackActivity（exported=false）完成令牌交换与 state 校验；注册应用时回调地址登记该 scheme 值；授权失败以类型化错误码返回，文案由 UI 映射；Bangumi 也支持粘贴个人访问令牌（next.bgm.tv/demo/access-token 生成，经 /v0/me 校验，无需注册应用，与网页授权二选一）；VNDB 可选粘贴 token（经 /authinfo 校验，VNDB 无 OAuth）；未萌NextMoe 支持可选 OAuth 2.0 授权（Public Client + 强制 PKCE S256，`NEXTMOE_CLIENT_ID` 经 BuildConfig 注入，无需 client_secret；NextMoe 禁止自定义 scheme，经系统浏览器与本地 `127.0.0.1:0/callback` 环回端口完成授权回调、nonce 校验与轮换 refresh_token 刷新，目录封面搜索仍支持匿名回退）。凭据均由 Keystore 加密存储并排除出备份。离线、来源故障与未授权应显示对应结果，不把空搜索结果等同成功绑定。

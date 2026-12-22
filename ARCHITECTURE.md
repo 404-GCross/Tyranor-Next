@@ -50,12 +50,13 @@ flowchart TD
 
 ## 3. 游戏库与持久化
 
-[GameLibraryDatabase.kt](app/src/main/java/com/tyranor/next/core/game/storage/GameLibraryDatabase.kt) 定义主进程专用 Room 数据库 `game_library.db`，当前 schema v6：
+[GameLibraryDatabase.kt](app/src/main/java/com/tyranor/next/core/game/storage/GameLibraryDatabase.kt) 定义主进程专用 Room 数据库 `game_library.db`，当前 schema v7：
 
 | 表 | 内容 |
 | --- | --- |
 | `games` | 游戏身份、引擎、启动目标、第三方运行时模块包名、封面/标题与游玩状态条目绑定元数据（`vndb_id` / `bangumi_id` / `hikarinagi_id` / `nextmoe_id`）及最近打开时间 |
 | `scan_roots` | 扫描根目录 |
+| `game_localized_titles` | 按游戏 URI 和语言存储的刮削名称、手动覆盖及来源，随游戏行级联删除 |
 | `quick_launch` | 有序快捷启动关系 |
 | `game_overrides` | 单游戏设置覆盖 |
 | `engine_detection_cache` | 可重建的引擎识别缓存 |
@@ -63,6 +64,8 @@ flowchart TD
 数据写入链为 UI 命令队列 → [GameLibraryFacade](app/src/main/java/com/tyranor/next/core/game/storage/GameLibraryFacade.kt) 缓存与修订号 → [GameLibraryRepository](app/src/main/java/com/tyranor/next/core/game/storage/GameLibraryRepository.kt) 单线程 FIFO + mutex → Room。封面更新只修改对应字段；一致性搜索先等待已排队写入，避免旧结果覆盖新状态。
 
 游戏页的排序与筛选由 `core/game/model` 在内存完成。Room 与等待查询时的内存回退使用相同的标题键做字面匹配。Room 只返回命中的 URI，页面再对当前游戏库快照应用排序与筛选，更改条件不重查 Room。发布库快照前等待已排队写入，失效引擎条件仅在确认引擎已不存在后清除。
+
+v6→v7 通过显式 `Migration(6,7)` 保存原有游戏名称，新增单游戏语言偏好、自定义名称、别名搜索键和多语言名称子表（`7.json`）。游戏库、快捷启动、最近游玩和恢复镜像事务内批量读子表。名称刮削与封面走同一任务；仅在显示和排序时解析首选名称，不把显示字符串当作启动或同步身份。
 
 旧 `game_scanner` prefs 仍作为幂等迁移来源和恢复镜像，不能删除为“无用缓存”。应用/引擎偏好及引擎进程读取的单游戏 blob 仍保留 prefs；Room 不是所有状态的唯一介质，也不能把普通 SharedPreferences 当成实时跨进程消息总线。
 
