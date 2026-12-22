@@ -131,6 +131,7 @@ val bangumiClientSecret = configValue("BANGUMI_CLIENT_SECRET")
 val nextmoeClientId = configValue("NEXTMOE_CLIENT_ID")
 // 隔离构建可同时覆盖应用和桌面名称。未注入时仅桌面别名使用圣诞名称。
 val launcherLabel = configValue("TYRANOR_APP_LABEL")
+val christmasEventEnabled = providers.gradleProperty("CHRISTMAS_EVENT_ENABLED").get().toBooleanStrict()
 val tyranorApplicationId = configValue("TYRANOR_APPLICATION_ID").ifBlank { "com.tyranor.next" }
 val webdavDeviceProbe = providers.gradleProperty("webdavDeviceProbe").orNull.let { value ->
     require(value == null || value == "true" || value == "false") { "webdavDeviceProbe must be true or false" }
@@ -431,7 +432,14 @@ android {
         buildConfigField("String", "BANGUMI_CLIENT_SECRET", bangumiClientSecret.asBuildConfigString())
         buildConfigField("String", "NEXTMOE_CLIENT_ID", nextmoeClientId.asBuildConfigString())
         manifestPlaceholders["launcherLabel"] = launcherLabel.ifBlank { "@string/app_name" }
-        manifestPlaceholders["desktopLabel"] = launcherLabel.ifBlank { "@string/desktop_name_xmas" }
+        buildConfigField("boolean", "CHRISTMAS_EVENT_ENABLED", christmasEventEnabled.toString())
+        manifestPlaceholders["desktopLabel"] = launcherLabel.ifBlank {
+            if (christmasEventEnabled) "@string/desktop_name_xmas" else "@string/app_name"
+        }
+        manifestPlaceholders["desktopIcon"] =
+            if (christmasEventEnabled) "@mipmap/ic_launcher_xmas" else "@mipmap/ic_launcher"
+        manifestPlaceholders["desktopRoundIcon"] =
+            if (christmasEventEnabled) "@mipmap/ic_launcher_xmas" else "@mipmap/ic_launcher_round"
     }
 
     signingConfigs {

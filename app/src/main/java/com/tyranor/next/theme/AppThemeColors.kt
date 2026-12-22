@@ -109,8 +109,8 @@ object AppThemeColors {
     /** 从存储重读主题色与外观风格并广播变更（system 模式按系统当前深/浅解析）。
      *  复古玻璃与流光玻璃固定深色内容；白雾玻璃与游戏画框固定浅色内容（条目为纸白/白纱 + 深色正文），四档固定配色外观都禁用深浅色切换。 */
     fun refresh(context: Context) {
-        appearanceStyle = AppSettingsStore.getAppearanceStyle(context)
-        primary = parseColorHex(AppSettingsStore.getThemeColorHex(context))
+        appearanceStyle = AppSettingsStore.getEffectiveAppearanceStyle(context)
+        primary = parseColorHex(AppSettingsStore.getEffectiveThemeColorHex(context))
         isDark = when {
             appearanceStyle.isGlass -> true
             appearanceStyle.isFlowGlass -> true

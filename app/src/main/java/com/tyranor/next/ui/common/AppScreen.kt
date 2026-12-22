@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import com.tyranor.next.BuildConfig
 import com.tyranor.next.core.privacy.AppLockController
 import com.tyranor.next.ui.common.collectSettingAsState
 import com.tyranor.next.ui.common.motion.skipDrawWhenHidden
@@ -206,6 +207,10 @@ abstract class AppScreenActivity : FragmentActivity() {
     /** 在正文创建前同步动效档位与系统栏外观，使无效入参导致的提前返回也使用正确转场。 */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 经二级页直达时也先应用升级展示 / 全新安装默认主题覆盖（正常从主界面进入时已初始化）。
+        AppSettingsStore.initUpdateShowcase(this, BuildConfig.VERSION_CODE)
+        AppSettingsStore.initNavStyle(this)
+        AppThemeColors.refresh(this)
         systemThemeSync = SystemThemeSync(this)
         screenRotationSync = ScreenRotationSync(this)
         // 子类可能因参数无效而在 setContent 前 finish；返回动画同样必须使用持久化档位。
@@ -219,7 +224,7 @@ abstract class AppScreenActivity : FragmentActivity() {
         pageEnter = PageEnter(initial = if (savedInstanceState != null || !MotionMode.enhanced || transitionAnimationScale(this) == 0f) 1f else 0f)
         observeSaveSyncFeedback()
         // 深色状态栏背景（深色外观 / 玻璃系底图 / 游戏画框顶部画框带）与导航栏背景分别决定图标明暗
-        val appearance = AppSettingsStore.getAppearanceStyle(this)
+        val appearance = AppSettingsStore.getEffectiveAppearanceStyle(this)
         val darkContent = AppSettingsStore.isDarkEffective(this)
         syncSystemBarStyle(
             lightStatusIcons = darkContent || appearance.usesLightStatusBarIcons,

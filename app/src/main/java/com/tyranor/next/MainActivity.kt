@@ -128,6 +128,10 @@ class MainActivity : FragmentActivity() {
     systemThemeSync = SystemThemeSync(this)
     screenRotationSync = ScreenRotationSync(this)
 
+    // 升级后首次启动的一次性主题展示 / 全新安装默认主题：必须在 initNavStyle 与首次组合前确定。
+    AppSettingsStore.initUpdateShowcase(this, BuildConfig.VERSION_CODE)
+    // 若本进程此前已在其它入口加载过主题，这里显式刷新以确保临时覆盖立即生效。
+    AppThemeColors.refresh(this)
     // 首页样式同样在首帧前加载：应用锁的「跳过绘制」判定要知道当前是否 Web 首页
     // （WebView 靠原生绘制回调输出，不能被 skipDrawWhenHidden 罩住）
     AppSettingsStore.initHomeStyle(this)

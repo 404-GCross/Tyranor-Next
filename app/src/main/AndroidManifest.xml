@@ -218,9 +218,9 @@
             android:name="${applicationId}.LauncherDefault"
             android:enabled="true"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_xmas"
+            android:icon="${desktopIcon}"
             android:label="${desktopLabel}"
-            android:roundIcon="@mipmap/ic_launcher_xmas"
+            android:roundIcon="${desktopRoundIcon}"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
