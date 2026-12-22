@@ -40,7 +40,9 @@ Debug 和 Release 共用锁定版本。原生宿主要求 Android 10（API 29）
 
 测试安装采用隔离包名 `TYRANOR_APPLICATION_ID=com.tyranor.next.ethornelltest`，避免覆盖正式安装；PowerShell 用 `$env:TYRANOR_APPLICATION_ID = 'com.tyranor.next.ethornelltest'`，操作后恢复。
 
-`TYRANOR_APP_LABEL` 可按同一来源（环境/local.properties/Gradle 属性）注入 launcher 应用名占位符，默认回落 `@string/app_name`（见 `app/build.gradle.kts` 的 `launcherLabel`）。
+`TYRANOR_APP_LABEL` 可按同一来源（环境/local.properties/Gradle 属性）注入 launcher 应用名占位符，应用默认回落 `@string/app_name`，两个桌面别名在圣诞活动开启时默认使用 `@string/desktop_name_xmas`。
+
+根目录 `gradle.properties` 中的 `CHRISTMAS_EVENT_ENABLED=true` 统一控制桌面名称、默认入口的普通和圆形图标，以及启动主题。节后改为 `false` 并重新构建。单次构建可用 `-PCHRISTMAS_EVENT_ENABLED=false` 覆盖。经典图标和显式指定的名称始终保留。
 
 ## 行尾属性与旧检出恢复
 

@@ -6,6 +6,8 @@
   一款安卓原生的多内核模拟器 - 具体功能与兼容边界见 <a href="SPEC.md">SPEC.md</a>。
 </p>
 
+圣诞版桌面名称为 Tyranor Xmas，默认使用圣诞图标，保留经典图标选项。升级后首次启动会临时展示「游戏画框」主题，下次冷启动恢复原配置。
+
 <p align="center">
   <img src="https://img.shields.io/badge/QQ%E7%BE%A4-364439133-1EBAFC" alt="QQ群">
   <a href="https://t.me/tyranornext"><img src="https://img.shields.io/badge/%E9%A3%9E%E6%9C%BA%E9%A2%91%E9%81%93-@tyranornext-26A5E4?logo=telegram&logoColor=white" alt="飞机频道"></a>

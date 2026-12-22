@@ -218,9 +218,9 @@
             android:name="${applicationId}.LauncherDefault"
             android:enabled="true"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher"
-            android:label="${launcherLabel}"
-            android:roundIcon="@mipmap/ic_launcher_round"
+            android:icon="${desktopIcon}"
+            android:label="${desktopLabel}"
+            android:roundIcon="${desktopRoundIcon}"
             android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -232,7 +232,7 @@
             android:enabled="false"
             android:exported="true"
             android:icon="@mipmap/ic_launcher_classic"
-            android:label="${launcherLabel}"
+            android:label="${desktopLabel}"
             android:roundIcon="@mipmap/ic_launcher_classic_round"
             android:targetActivity=".MainActivity">
             <intent-filter>

@@ -110,6 +110,11 @@
   系统关闭动画时静止）；深蓝灰画框带、颗粒与暗角固定不动，弹窗/抽屉面板（`GameFramePanelBackground`）不参与晃动；
   状态栏使用浅色图标（顶部画框带承接状态栏，`AppThemeColors.usesLightStatusBarIcons`）；底部仍是浅色场景/纸白底栏，导航栏保持深色图标（`usesLightNavigationBarIcons` 不含游戏画框）；侧栏布局下侧栏面板让出状态栏高度，避免浅色状态栏图标落在纸白面板上。
 
+- **默认主题与升级展示**：仅在 `CHRISTMAS_EVENT_ENABLED=true` 时启用。关闭后不写入节日默认值或展示版本，已有偏好继续生效。开启时，全新安装（引导未完成）时在启动首帧前把持久化默认值写为游戏画框 + 经典 MD + 主题色调 `#B38327`（`SHOWCASE_THEME_COLOR_HEX`），用户可随时在设置中切换并保存。
+  存量用户升级后首次启动（未记录版本或当前版本号高于 `last_started_version_code`）仅在进程内临时覆盖为游戏画框 + 经典 MD + 主题色调 `#B38327`，
+  不改写磁盘上的 `appearance_style` / `nav_style` / `theme_color` 原值；下次冷启动自动恢复原配置，用户主动切换外观、导航或调色时立即保存其选择并解除对应覆盖。
+  该判定在 `MainActivity` / `AppScreenActivity` 首帧前经 `AppSettingsStore.initUpdateShowcase` 完成，纯函数 `launchThemePolicy` 有 JVM 单测。
+
 - **底部抽屉和面板**沿用共享 `AppBottomSheet` 的取色。默认外观的 `containerColor` 用随深浅变化的 `PageGrey`，复古玻璃用 `GlassPanelSolid`。这两种外观的条目（`AppNavItem` 等）必须传 `NavWhite`，保持页面灰底与白卡的层级。条目用 `PageGrey` 会与默认抽屉背景融为一体（如游戏操作抽屉 `GameActionsSheet`）。
   白雾玻璃使用透明的 `containerColor`，由面板内的 `MilkGlassPanelBackground` 绘制页面底图和白纱，条目用
   `DialogItemSurface`（`MilkItemOnPanel` 45% 白纱；叠加在 50% 面板后与页面条目同亮度），
