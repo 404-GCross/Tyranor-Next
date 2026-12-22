@@ -207,6 +207,7 @@ internal object GameOverridePartitions {
     const val KEY_SIGLUS_GRAPHICS = "siglus_graphics_v1"
     const val KEY_SOFTPAL_GRAPHICS = "softpal_graphics_v1"
     const val KEY_ETHORNELL_GRAPHICS = "ethornell_graphics_v1"
+    const val KEY_FVP_GRAPHICS = "fvp_graphics_v1"
     const val KEY_ONS_GRAPHICS = "ons_graphics_v1"
 
     val ONS_KEYS: Set<String> = setOf(ONS_OBJECT_KEY, KEY_ONS_GRAPHICS)
@@ -246,6 +247,7 @@ internal object GameOverridePartitions {
         KEY_RPG_SPEED_UP, KEY_RPG_FONT_SCALE,
         KEY_SOFTPAL_GRAPHICS,
         KEY_ETHORNELL_GRAPHICS,
+        KEY_FVP_GRAPHICS,
         KEY_SIGLUS_LANGUAGE, KEY_SIGLUS_GRAPHICS,
         KEY_FB_NLS,
         KEY_ETHORNELL_NLS, KEY_ETHORNELL_TEXT_HIDPI, KEY_ETHORNELL_FONT, KEY_CMVS_FONT, KEY_CMVS_PROFILE,

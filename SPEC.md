@@ -322,6 +322,7 @@ MAGES. 引擎（经开源重新实现项目 impacto）由外置 Impacto 宿主 A
 - Tyrano Web 宿主在 `ScreenRatio=fix` 时于运行时把游戏的 `ScreenCentering` 设为 `true`，复用引擎的居中路径（4.x `fitBaseSize` / 5.x `_fitBaseSize`），让黑边对称分布。`vchat` 与 `useCamera` 模式默认沿用引擎布局。《消失的世界与月与少女》（`projectID=kietasekai_mw`、运行时 `version=450` 且使用旧版布局入口）在 `useCamera=true` 时也走原版 `fitBaseSize` 居中，相机继续启用。
 - SoftPAL 使用独立滤镜族，默认关闭。按游戏原始帧处理，保留整数倍缩放及黑边触摸规则。滤镜模式以当前 TextureView 收到游戏帧为揭层依据，回退后使用原首帧判据。
 - BGI 使用独立滤镜族，默认关闭。窗口超过 1920×1080 的像素总量且启用原生 2× 节点时，向引擎请求半宽半高的输出，指针按相同比例映射。滤镜模式以当前 TextureView 收到游戏帧为揭层依据，回退后使用原首帧判据。
+- FVP 使用独立滤镜族，默认关闭。大于 1920×1080 像素总量时，原生 2× 滤镜使用半宽半高的引擎输出，触摸按缓冲尺寸映射，窗口重建保留游戏实例。滤镜模式以当前 TextureView 收到游戏帧为揭层依据，回退后使用原首帧判据。
 - 共用画质滤镜链最多 **8** 节点，支持添加、移除、排序与参数配置；单游戏切换跟随全局后保留自定义链。滤镜预设含纯重采样的 Bilinear / Bicubic 与带抗振铃强度（缺省 0.5）的 Lanczos，按性能开销排序；参数细节见 [共用画质滤镜链](docs/graphics-filters.md)。
 - Android 17 起，应用清单按包声明 ANGLE 驱动偏好，适用于所有 GLES 宿主。是否生效取决于系统。
 - Debug 和 Release 均在 krkrwgpu3 全局及单游戏设置提供 wgpu（默认）与软件渲染。内核宿主契约只接受 wgpu 与 software（含 sw 别名），旧值 opengl/vulkan 与未知值记警告后落到默认；wgpu 启动失败、无可用 Vulkan 设备/输出时请求 `SoftwareOutput` 软件输出，运行中不重启脚本。切换 Kirikiroid2 时 wgpu 偏好不下发给内核（按引擎默认处理）。

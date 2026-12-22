@@ -624,6 +624,8 @@ class GameOverridePartitionsTest {
         assertEquals(GraphicsFamily.SOFTPAL.overrideKey, GameOverridePartitions.KEY_SOFTPAL_GRAPHICS)
         assertTrue(JSONObject(row.tyranoJson!!).has(GraphicsFamily.ETHORNELL.overrideKey))
         assertEquals(GraphicsFamily.ETHORNELL.overrideKey, GameOverridePartitions.KEY_ETHORNELL_GRAPHICS)
+        assertTrue(JSONObject(row.tyranoJson!!).has(GraphicsFamily.FVP.overrideKey))
+        assertEquals(GraphicsFamily.FVP.overrideKey, GameOverridePartitions.KEY_FVP_GRAPHICS)
         assertTrue(JSONObject(row.tyranoJson!!).has(GraphicsFamily.SIGLUS.overrideKey))
         assertTrue(JSONObject(row.onsJson!!).has(GraphicsFamily.ONS.overrideKey))
         val restored = GameOverridePartitions.assemble(row)
