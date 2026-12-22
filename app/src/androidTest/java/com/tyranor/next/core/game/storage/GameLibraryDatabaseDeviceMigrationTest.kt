@@ -1,21 +1,29 @@
 package com.tyranor.next.core.game.storage
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.tyranor.next.core.cover.CoverScrapeTaskManager
+import com.tyranor.next.core.cover.NextMoeCoverService
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.game.model.GameLocalizedTitle
+import com.tyranor.next.core.game.model.GameTitleEdit
 import com.tyranor.next.core.game.model.GameTitleLanguage
 import com.tyranor.next.core.game.model.GameTitles
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.scan.GameRecordCodec
 import com.tyranor.next.core.game.scan.GameRootMatcher
+import com.tyranor.next.core.net.HttpJsonResult
 import com.tyranor.next.core.settings.AppSettingsStore
 import com.tyranor.next.core.settings.AppStorageNames
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -333,6 +341,134 @@ class GameLibraryDatabaseDeviceMigrationTest {
             }.commit()
             GameLibraryRepository.resetMigrationForTest(prevMigrationDone)
             GameLibraryFacade.resetCachesForTest()
+        }
+    }
+
+    @Test
+    fun batchContinuesAfterOneFailedTitleTransactionAndCountsOnlyCommittedRows() {
+        val app = targetContext()
+        val testPrefs = mutableSetOf<String>()
+        val ctx = object : ContextWrapper(app) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int) =
+                app.getSharedPreferences("batch_titles_test_$name".also { testPrefs.add(it) }, mode)
+        }
+        val migrated = GameLibraryRepository.isMigrationDoneForTest()
+        val skip = GameLibraryFacade.skipPersistForTest
+        val games = (1..3).map { ScanGame("Game$it", "/test/$it", EngineType.ONS, "0.txt",
+            coverUri = "file:///cover$it.jpg", nextmoeId = it.toString()) }
+        try {
+            openConfiguredDbAsSingleton(ctx, registerDb("test_batch_title_rollback.db")) { db ->
+                GameLibraryFacade.skipPersistForTest = false
+                GameLibraryRepository.resetMigrationForTest(true)
+                GameLibraryFacade.resetCachesForTest()
+                runBlocking { db.gameLibraryDao().upsertGames(games.map { GameEntity.from(it, 1, 1) }) }
+                db.openHelper.writableDatabase.execSQL("CREATE TRIGGER reject_second BEFORE INSERT ON game_localized_titles " +
+                    "WHEN NEW.game_uri = '/test/2' BEGIN SELECT RAISE(ABORT, 'test rollback'); END")
+                AppSettingsStore.DEFAULT_COVER_SCRAPER_SOURCES.forEach { source ->
+                    AppSettingsStore.setCoverScraperSourceEnabled(ctx, source, source == AppSettingsStore.COVER_SOURCE_NEXTMOE)
+                }
+                NextMoeCoverService.testHttpRoundTrip = { url, _ ->
+                    val id = url.substringAfter("ids=").substringBefore('&')
+                    HttpJsonResult(200, JSONObject("""{"items":[{"id":"$id","localized":{"en":{"value":"Translated $id"}}}]}"""))
+                }
+                assertTrue(CoverScrapeTaskManager.start(ctx, games))
+                val finished = runBlocking { withTimeout(10_000L) { CoverScrapeTaskManager.state.first { !it.running } } }
+                assertNull(finished.error)
+                val result = requireNotNull(finished.result)
+                assertEquals(2, result.titleCount)
+                assertEquals(1, result.failedCount)
+                assertEquals(0, result.updatedCount)
+                assertEquals(0, result.skippedCount)
+                val entries = runBlocking { db.gameLibraryDao().libraryWithTitles() }.associateBy { it.game.uri }
+                assertEquals("Translated 1", entries.getValue("/test/1").names.single().scraped)
+                assertTrue(entries.getValue("/test/2").names.isEmpty())
+                assertEquals("Translated 3", entries.getValue("/test/3").names.single().scraped)
+            }
+        } finally {
+            CoverScrapeTaskManager.resetForTest()
+            NextMoeCoverService.testHttpRoundTrip = null
+            GameLibraryFacade.skipPersistForTest = skip
+            GameLibraryRepository.resetMigrationForTest(migrated)
+            GameLibraryFacade.resetCachesForTest()
+            testPrefs.forEach { app.deleteSharedPreferences(it) }
+        }
+    }
+
+    @Test
+    fun rollbackRestoresImportedEntryButRejectsLaterRegistrationAtTheSamePath() {
+        val app = targetContext()
+        val prefsName = "test_rollback_titles"
+        val prefs = app.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        val ctx = object : ContextWrapper(app) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int) = prefs
+        }
+        val old = ScanGame("Folder", "/games/Folder", EngineType.ONS, "0.txt", titles = GameTitles(custom = "Player"))
+        val backup = GameRecordCodec.serializeGame(old)
+        try {
+            prefs.edit().putString("game_titles_v7", backup)
+                .putString("scan_games", backup.substringBeforeLast('\u0001')).commit()
+            for (discovered in listOf(10, 20)) {
+                val name = registerDb("test_rollback_identity_$discovered.db")
+                seedRawDatabase(ctx, name, 6, "897c37ef83c1cf83c989f4c0dd5f70d5",
+                    ", runtime_module_package TEXT, bangumi_id TEXT, hikarinagi_id TEXT, nextmoe_id TEXT",
+                    "CREATE INDEX index_games_runtime_module_package ON games(runtime_module_package)",
+                    "INSERT INTO games(uri,root_uri,title,engine,launch_target,last_opened_at,discovered_at,updated_at,sort_title,sort_tag) " +
+                        "VALUES ('/games/Folder','/games','Folder','ONS','0.txt',0,$discovered,21,'folder','')",
+                    old.uri)
+                SQLiteDatabase.openDatabase(ctx.getDatabasePath(name).path, null, SQLiteDatabase.OPEN_READWRITE).use {
+                    it.execSQL("INSERT INTO scan_roots(uri,added_at,last_scanned_at) VALUES ('/games',10,0)")
+                }
+                openConfiguredDbAsSingleton(ctx, name) { db ->
+                    val restored = runBlocking { db.gameLibraryDao().libraryWithTitles().single().toModel() }
+                    assertEquals(if (discovered == 10) "Player" else null, restored.titles.custom)
+                }
+            }
+        } finally {
+            app.deleteSharedPreferences(prefsName)
+        }
+    }
+
+    @Test
+    fun manualEditWritesMirrorImmediatelyAndReplacementClearsOrphanTitles() {
+        val app = targetContext()
+        val prefsName = "test_game_titles_mirror"
+        val prefs = app.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        val ctx = object : ContextWrapper(app) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int) = prefs
+        }
+        val migrated = GameLibraryRepository.isMigrationDoneForTest()
+        val skip = GameLibraryFacade.skipPersistForTest
+        val base = ScanGame("Folder", "/games/demo", EngineType.ONS, "0.txt")
+        val edited = base.copy(titles = GameTitles(localized = mapOf(
+            GameTitleLanguage.ENGLISH to GameLocalizedTitle(manual = "Personal title"),
+        )))
+        try {
+            openConfiguredDbAsSingleton(ctx, registerDb("test_orphan_titles.db")) { db ->
+                GameLibraryFacade.skipPersistForTest = false
+                GameLibraryFacade.resetCachesForTest()
+                GameLibraryRepository.resetMigrationForTest(true)
+                val dao = db.gameLibraryDao()
+                runBlocking {
+                    dao.upsertGames(listOf(GameEntity.from(base, 3, 3)))
+                    val edit = GameTitleEdit(null, null, mapOf(GameTitleLanguage.ENGLISH to "Personal title"))
+                    GameLibraryFacade.editGameTitles(ctx, base.uri, edit)
+                    GameLibraryRepository.cancelPendingMirrorAndAwaitWritesForTest()
+                    val saved = prefs.getString("game_titles_v7", null).orEmpty()
+                    assertEquals(edited.titles, GameRecordCodec.parse(saved).single().titles)
+                    // 旧行尚在磁盘，但缓存已删；同 URI 重加不能继承旧子表或搜索键。
+                    GameLibraryRepository.applyDiff(ctx, emptyList(), listOf(base))
+                    assertTrue(dao.libraryWithTitles().single().names.isEmpty())
+                    assertTrue(dao.searchGameUris("Personal", "personal").isEmpty())
+                }
+            }
+        } finally {
+            GameLibraryFacade.skipPersistForTest = skip
+            GameLibraryFacade.resetCachesForTest()
+            GameLibraryRepository.resetMigrationForTest(migrated)
+            app.deleteSharedPreferences(prefsName)
         }
     }
 

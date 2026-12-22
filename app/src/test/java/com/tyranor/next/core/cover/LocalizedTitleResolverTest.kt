@@ -27,6 +27,10 @@ class LocalizedTitleResolverTest {
 
     private fun context(vararg sources: String) = InMemoryPreferencesContext(filesDirProvider = { folder.root }).also { ctx ->
         AppSettingsStore.setGameTitleLanguage(ctx, SIMPLIFIED)
+        enableOnly(ctx, *sources)
+    }
+
+    private fun enableOnly(ctx: InMemoryPreferencesContext, vararg sources: String) {
         AppSettingsStore.setCoverScraperSourceOrder(ctx, sources.toList())
         AppSettingsStore.DEFAULT_COVER_SCRAPER_SOURCES.forEach {
             AppSettingsStore.setCoverScraperSourceEnabled(ctx, it, it in sources)
@@ -43,6 +47,36 @@ class LocalizedTitleResolverTest {
     private fun work() = JSONObject("""{"id":"53","display_name":"サノバウィッチ","olang":"ja",
         "latin":"Sanoba Witch", "localized":{"en":{"value":"Sabbat of the Witch"},
         "zh-Hans":{"value":"魔女的夜宴"},"zh-Hant":{"value":"机器翻译","is_machine":true}}}""")
+
+    @Test fun defaultLibraryScrapeCollectsNamesEvenWithExistingCoversOrLocalDisplay() = runBlocking {
+        val ctx = InMemoryPreferencesContext(filesDirProvider = { folder.root })
+        enableOnly(ctx, nm, bgm)
+        assertNull(AppSettingsStore.gameTitleLanguage(ctx))
+        val calls = mutableListOf<String>()
+        testHttpRoundTrip = { _, _, _, _ -> calls += bgm; bangumi("先选名称") }
+        NextMoeCoverService.testHttpRoundTrip = { _, _ ->
+            calls += nm
+            val hit = work().put("cover", JSONObject().put("url", "https://example.org/53.jpg"))
+            HttpJsonResult(200, JSONObject().put("items", JSONArray().put(hit)))
+        }
+        var downloads = 0
+        CoverImageCache.testDownloadResult = { downloads++; "file:///cover.jpg" }
+        for (original in listOf(game, game.copy(coverUri = "file:///local.jpg", titles = GameTitles(language = ORIGINAL)))) {
+            calls.clear()
+            val batch = CoverScraperService.scrapeLibraryCovers(ctx, listOf(original))
+            assertEquals(listOf(nm), calls)
+            assertEquals(1, batch.titleCount)
+            val titles = batch.games.single().titles
+            assertEquals("魔女的夜宴", titles.localized[SIMPLIFIED]?.value)
+            assertEquals("Sanoba Witch", titles.localized[LATIN]?.value)
+            assertEquals(game.title, titles.primary(game.title, null))
+        }
+        assertEquals(1, downloads)
+        calls.clear()
+        AppSettingsStore.setScrapeTitles(ctx, false)
+        CoverScraperService.scrapeLibraryCovers(ctx, listOf(game.copy(coverUri = "file:///local.jpg")))
+        assertTrue(calls.isEmpty())
+    }
 
     @Test fun nameOnlyHonorsDisabledSourcesAndDoesNotBindOrDownload() = runBlocking {
         val ctx = context(nm)
@@ -233,6 +267,11 @@ class LocalizedTitleResolverTest {
         assertTrue(urls[2].contains("appids=111&l=japanese"))
         assertTrue(urls.last().contains("appids=111&l=schinese"))
         assertNull(updated.coverUri)
+        // 再次补封面时译名已齐，仍应找到原来的日文作品，不能用简中搜索首条异作。
+        val downloaded = mutableListOf<String>()
+        CoverImageCache.testDownloadResult = { downloaded += it; "file:///winner.jpg" }
+        CoverScraperService.scrapeLibraryCovers(ctx, listOf(updated))
+        assertTrue(downloaded.single().contains("/apps/111/"))
     }
 
     @Test fun steamMatchesChineseLocalNamesWithAndWithoutCoverDownload() = runBlocking {
@@ -275,6 +314,40 @@ class LocalizedTitleResolverTest {
         }
         val result = CoverScraperService.scrapeLibraryCovers(ctx, listOf(game), ScrapeMode.MISSING_TITLES)
         assertEquals("魔女的夜宴", result.games.single().titles.localized[SIMPLIFIED]?.value)
+    }
+
+    @Test fun steamKeepsCoverOnlyFallbackButNeverPairsVerifiedNamesWithAnotherApp() = runBlocking {
+        val ctx = InMemoryPreferencesContext(filesDirProvider = { folder.root })
+        enableOnly(ctx, AppSettingsStore.COVER_SOURCE_STEAM)
+        val local = game.copy(title = "魔女的夜宴")
+        val downloads = mutableListOf<String>()
+        testHttpRoundTrip = { url, _, _, _ -> HttpJsonResult(200, JSONObject(when {
+            "storesearch" in url -> """{"items":[{"id":1,"name":"魔女的夜宴"},{"id":2,"name":"另一款游戏"}]}"""
+            "appids=1&l=japanese" in url -> """{"1":{"data":{"name":"サノバウィッチ"}}}"""
+            "appids=1" in url -> """{"1":{"data":{"header_image":"https://example.org/first.jpg"}}}"""
+            else -> """{"2":{"data":{"name":"另一作品","header_image":"https://example.org/other.jpg"}}}"""
+        })) }
+        CoverImageCache.testDownloadResult = { url -> downloads += url; if (url.endsWith("other.jpg")) "file:///other.jpg" else null }
+        for (includeNames in listOf(true, false)) {
+            downloads.clear()
+            AppSettingsStore.setScrapeTitles(ctx, includeNames)
+            val updated = CoverScraperService.scrapeLibraryCovers(ctx, listOf(local)).games.single()
+            assertEquals("https://example.org/first.jpg", downloads[1])
+            if (includeNames) {
+                assertNull(updated.coverUri)
+                assertEquals(2, downloads.size)
+                assertEquals(game.title, updated.titles.localized[JAPANESE]?.value)
+                assertFalse("另一作品" in updated.titles.aliases)
+                downloads.clear()
+                val retried = CoverScraperService.scrapeLibraryCovers(ctx, listOf(updated)).games.single()
+                assertNull(retried.coverUri)
+                assertEquals(2, downloads.size)
+            } else {
+                assertEquals("file:///other.jpg", updated.coverUri)
+                assertEquals(4, downloads.size)
+                assertTrue(updated.titles.localized.isEmpty())
+            }
+        }
     }
 
     @Test fun hikariTranslationNeedsMoreThanHanCharacters() {

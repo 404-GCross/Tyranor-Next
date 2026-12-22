@@ -104,11 +104,12 @@ object CoverScraperService {
                 val requestCover = includeCovers && !keepsLocalCover(onlyMissing, local.coverUri)
                 val names = TitleCollection(game, refresh)
                 val target = (game.titles.language ?: preference)?.takeIf { it in GameTitleLanguage.translations }
-                // Explicit name-only jobs with no preferred translation collect all available languages.
+                // 本地显示不禁用译名。常规批量读完整个命中响应，但不为凑齐五种语言遍历所有来源。
                 fun needNames() = includeNames && when {
                     target != null -> names.needs(target)
-                    includeCovers -> false
-                    else -> GameTitleLanguage.translations.any(names::needs)
+                    !includeCovers -> GameTitleLanguage.translations.any(names::needs)
+                    else -> !names.hasResult && (refresh || game.titles.localized.values.none { it.scraped != null }) &&
+                        GameTitleLanguage.translations.any(names::needs)
                 }
                 val requested = requestCover || needNames()
                 var cover: ScanGame? = null
@@ -129,7 +130,7 @@ object CoverScraperService {
                     applyXs4IconCover(context, local).takeIf { !it.coverUri.isNullOrBlank() } ?: game
                 } else local
                 val updated = resolved.copy(titles = names.result())
-                val changedCover = cover != null || resolved.coverUri != game.coverUri
+                val changedCover = resolved.coverUri != game.coverUri || resolved.coverSource != game.coverSource
                 val changedNames = updated.titles != game.titles
                 if (changedCover) updatedCount++
                 if (changedNames) titleCount++
@@ -468,6 +469,7 @@ private object HikarinagiCoverSource {
             }
         }
         if (!download) return null
+        // 已确认作品时，另一作品的高分封面不能成为该绑定的封面。
         val candidate = hits.filter { it.coverUrl.isNotBlank() && (id == null || it.id == id) }.maxByOrNull { it.score } ?: return null
 
         val cover = CoverImageCache.downloadForBinding(
@@ -626,8 +628,9 @@ private object SteamCoverSource {
         if (query.isBlank()) return null
         val primary = runCatchingCancellable { searchCandidates(query, 3) }
         val candidates = primary.getOrDefault(emptyList())
+        val hasSteamTitle = game.titles.localized.values.any { it.source == AppSettingsStore.COVER_SOURCE_STEAM }
         val simplifiedMatch = LocalizedTitleResolver.match(game, candidates)
-        val match = simplifiedMatch ?: if (names != null) runCatchingCancellable {
+        val match = simplifiedMatch ?: if (names != null || hasSteamTitle) runCatchingCancellable {
             LocalizedTitleResolver.match(game, searchCandidates(query, 3, "japanese"))
         }.getOrNull() else null
         if (match == null) primary.exceptionOrNull()?.let { throw it }
@@ -642,10 +645,20 @@ private object SteamCoverSource {
             names.add(AppSettingsStore.COVER_SOURCE_STEAM, titles)
         }
         if (!download) return null
-        for (candidate in match?.let(::listOf) ?: candidates) {
+        // 仅取封面时按匹配优先逐项尝试备用图；已匹配译名时只使用同一 appId 的图片。
+        val covers = when {
+            hasSteamTitle -> listOfNotNull(match)
+            match == null -> candidates
+            names != null -> listOf(match)
+            else -> listOf(match) + candidates.filterNot { it.id == match.id }
+        }
+        for (candidate in covers) {
             val appId = candidate.id.toIntOrNull() ?: continue
             val cover = CoverImageCache.downloadForBinding(context, candidate.coverUrl, game.uri, AppSettingsStore.COVER_SOURCE_STEAM)
-                ?: if (match != null) downloadHeader(context, game, simplifiedDetails) else downloadSteamHeader(context, game, appId)
+                ?: runCatchingCancellable {
+                    if (candidate.id == match?.id) downloadHeader(context, game, simplifiedDetails)
+                    else downloadSteamHeader(context, game, appId)
+                }.getOrNull()
             if (cover != null) {
                 return game.copy(
                     coverUri = cover,
@@ -688,7 +701,8 @@ private object SteamCoverSource {
     }
 }
 
-/** 库无法重新读取时宁可保留文件，也不误删可能已在用的封面。 */
+/** 在线下载通过 downloadForBinding 逐次独占文件，其他写入不会在检查与删除间复用此路径。
+ *  对本地封面和图标兜底仍核对引用；读库失败时保留文件。 */
 internal fun discardUncommittedCover(context: Context, cover: String?, previous: String?) {
     if (cover.isNullOrBlank() || cover == previous) return
     runCatchingCancellable {

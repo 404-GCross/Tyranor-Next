@@ -76,14 +76,19 @@ object CoverScrapeTaskManager {
                     var titlesAccepted = 0
                     var coversAccepted = 0
                     var rejected = 0
+                    var saveFailures = 0
                     val result = CoverScraperService.scrapeLibraryCovers(appContext, input, mode) { original, scraped ->
-                        val (persisted, revisions) = withContext(NonCancellable + Dispatchers.IO) {
+                        val (persisted, revisions, failed) = withContext(NonCancellable + Dispatchers.IO) {
                             val expectedRev = initialRevisions[original.uri]
                                 ?: GameLibraryFacade.BindingRevisionSnapshot()
                             persistScrapedCover(appContext, original, scraped, expectedRev)
                         }
-                        if (persisted != null && isCurrentGeneration(generation)) {
-                            if (scraped.coverUri != original.coverUri && persisted.coverUri == scraped.coverUri) coversAccepted++
+                        if (failed) {
+                            saveFailures++
+                        } else if (persisted != null && isCurrentGeneration(generation)) {
+                            if ((scraped.coverUri != original.coverUri || scraped.coverSource != original.coverSource) &&
+                                persisted.coverUri == scraped.coverUri && persisted.coverSource == scraped.coverSource
+                            ) coversAccepted++
                             if (scraped.titles != original.titles && persisted.titles == scraped.titles) titlesAccepted++
                             _gameUpdates.emit(
                                 ScrapedCoverUpdate(
@@ -99,14 +104,14 @@ object CoverScrapeTaskManager {
                             rejected++
                         }
                     }
-                    // 每张封面已通过 commitCoverUpdate 单行落库（迁移方案阶段 2），
-                    // 这里只读最新库作为结果快照，不再触发整库重写。
+                    // 各行已分别提交，失败只计入对应游戏，其余游戏继续处理。
                     val mergedGames = withContext(NonCancellable + Dispatchers.IO) {
                         GameLibraryFacade.loadGames(appContext)
                     }
                     postFinished(generation, result.copy(
                         games = mergedGames, updatedCount = coversAccepted, titleCount = titlesAccepted,
                         skippedCount = result.skippedCount + rejected,
+                        failedCount = result.failedCount + saveFailures,
                     ), error = null)
                 } catch (e: CancellationException) {
                     postFinished(generation = generation, result = null, error = CoverErrorCode.CANCELLED)
@@ -148,8 +153,8 @@ object CoverScrapeTaskManager {
         original: ScanGame,
         scraped: ScanGame,
         expectedRevision: GameLibraryFacade.BindingRevisionSnapshot = GameLibraryFacade.BindingRevisionSnapshot(),
-    ): Pair<ScanGame?, GameLibraryFacade.BindingRevisionSnapshot> {
-        val (persisted, revisionsAfter, failed) = GameLibraryFacade.commitCoverUpdate(
+    ): GameLibraryFacade.CoverCommit {
+        val commit = GameLibraryFacade.commitCoverUpdate(
             context, original.uri, expectedGeneration = expectedRevision.entryGeneration,
         ) { current ->
             val currentRevision = GameLibraryFacade.bindingRevision(current.uri)
@@ -163,20 +168,17 @@ object CoverScrapeTaskManager {
                 nextmoeRevisionUnchanged = currentRevision.nextmoe == expectedRevision.nextmoe,
             )
         }
-        if (failed) {
-            discardUncommittedCover(context, scraped.coverUri, original.coverUri)
-            throw CoverSearchException(CoverErrorCode.SAVE_FAILED)
-        }
-        if (scraped.coverUri == original.coverUri) return persisted to revisionsAfter
+        if (scraped.coverUri == original.coverUri) return commit
+        val persisted = commit.game
         if (persisted != null && persisted.coverUri == scraped.coverUri) {
             // 换封面成功后清理被替换的旧图。mergeScrapedCover 仅在 current 与任务快照一致时生效，
             // 因此此时 original.coverUri 就是落库前的旧封面；deleteCachedCover 只在 covers_remote
             // 目录内删除，并自动跳过与新封面相同的文件。
             CoverImageCache.deleteCachedCover(context, original.coverUri, exceptUri = persisted.coverUri)
-            return persisted to revisionsAfter
+            return commit
         }
         discardUncommittedCover(context, scraped.coverUri, original.coverUri)
-        return persisted to revisionsAfter
+        return commit
     }
 
     private fun isCurrentGeneration(generation: Long): Boolean = synchronized(lock) {
