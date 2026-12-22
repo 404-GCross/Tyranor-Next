@@ -117,9 +117,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tyranor.next.R
-import com.tyranor.next.ui.common.LocalTitleLanguage
 import com.tyranor.next.ui.common.libraryTitle
-import com.tyranor.next.core.game.model.displayTitle
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.model.ScanGameIntents
 import com.tyranor.next.core.game.notes.CoverFrame
@@ -243,13 +241,11 @@ class NotesShareActivity : AppScreenActivity() {
 internal fun rememberNotesShareLauncher(reader: ShelfBookReader, motion: ShelfBookMotion): () -> Unit {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    val preference = LocalTitleLanguage.current
-    return remember(reader, motion, context, owner, preference) {
+    return remember(reader, motion, context, owner) {
         {
             val game = reader.game
-            val title = game.displayTitle(preference, hideTags = true)
-            val original = game.originalSubtitle(title, hideTags = true)
-                ?: (reader.work as? ReaderLoad.Ready)?.value?.title?.original?.value?.takeIf { it.isNotBlank() && it != title }
+            // 只传条目原名；副标题须在分享页按当时的显示语言计算。
+            val original = (reader.work as? ReaderLoad.Ready)?.value?.title?.original?.value
             motion.stayDuringNavigation(owner)
             startActivityWithPageTransition(context, NotesShareActivity.createIntent(context, game, original))
         }
@@ -285,8 +281,12 @@ internal fun copyNotesText(context: Context, text: String) {
     }
 }
 
+internal fun ScanGame.shareSubtitle(displayTitle: String, workOriginal: String?): String? =
+    originalSubtitle(displayTitle, hideTags = true)
+        ?: workOriginal?.trim()?.takeIf { it.isNotEmpty() && it != displayTitle.trim() }
+
 @Composable
-private fun NotesShareScreen(game: ScanGame, original: String?, openTime: Long) {
+private fun NotesShareScreen(game: ScanGame, workOriginal: String?, openTime: Long) {
     RefreshRuntimeModulePlaytime(game)
     val context = LocalContext.current
     val focus = LocalFocusManager.current
@@ -331,6 +331,7 @@ private fun NotesShareScreen(game: ScanGame, original: String?, openTime: Long) 
     val notesIsSample = notes?.text?.isBlank()
     val sampleNotesBody = stringResource(R.string.game_book_share_sample_notes_body)
     val displayTitle = game.libraryTitle(hideTags = true)
+    val original = game.shareSubtitle(displayTitle, workOriginal)
     val content by remember(game, original, openTime, displayTitle) {
         derivedStateOf(structuralEqualityPolicy()) {
             val entry = notes
