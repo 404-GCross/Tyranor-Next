@@ -104,6 +104,7 @@ object CoverScraperService {
                 val requestCover = includeCovers && !keepsLocalCover(onlyMissing, local.coverUri)
                 val names = TitleCollection(game, refresh)
                 val target = (game.titles.language ?: preference)?.takeIf { it in GameTitleLanguage.translations }
+                val requestedLanguages = if (!includeCovers && target == null) GameTitleLanguage.translations else listOfNotNull(target)
                 // 本地显示不禁用译名。常规批量读完整个命中响应，但不为凑齐五种语言遍历所有来源。
                 fun needNames() = includeNames && when {
                     target != null -> names.needs(target)
@@ -119,7 +120,7 @@ object CoverScraperService {
                     coroutineContext.ensureActive()
                     val result = runCatchingCancellable {
                         scrapeWithSource(context, local.copy(coverUri = null), source, download,
-                            if (includeNames) names else null, target, needNames())
+                            if (includeNames) names else null, requestedLanguages, needNames())
                     }.onFailure { failure ->
                         val code = failure.toCoverErrorCode()
                         sourceErrors[code] = (sourceErrors[code] ?: 0) + 1
@@ -341,7 +342,7 @@ object CoverScraperService {
                     HikarinagiCoverSource.workDetail(token, candidate.id)?.let(LocalizedTitleResolver::hikari).orEmpty()
                 }
                 AppSettingsStore.COVER_SOURCE_STEAM -> SteamCoverSource.selectedTitles(
-                    candidate, game.titles.language ?: AppSettingsStore.effectiveTitleLanguage(context), needed,
+                    candidate, listOfNotNull(game.titles.language ?: AppSettingsStore.effectiveTitleLanguage(context)), needed,
                 )
                 else -> emptyMap()
             }
@@ -366,7 +367,7 @@ object CoverScraperService {
         source: String,
         download: Boolean,
         names: TitleCollection?,
-        target: GameTitleLanguage?,
+        requestedLanguages: List<GameTitleLanguage>,
         lookupTitles: Boolean,
     ): ScanGame? {
         fun collect(hits: List<CoverSearchCandidate>): CoverSearchCandidate? {
@@ -390,7 +391,7 @@ object CoverScraperService {
                 game.copy(coverUri = uri, coverSource = source, vndbId = hit.id, metadataTitle = hit.metadataTitle)
             }
             AppSettingsStore.COVER_SOURCE_HIKARINAGI -> HikarinagiCoverSource.fetchBestCover(context, game, download, names.takeIf { lookupTitles })
-            AppSettingsStore.COVER_SOURCE_STEAM -> SteamCoverSource.fetchBestCover(context, game, download, names.takeIf { lookupTitles }, target)
+            AppSettingsStore.COVER_SOURCE_STEAM -> SteamCoverSource.fetchBestCover(context, game, download, names.takeIf { lookupTitles }, requestedLanguages)
             else -> null
         }
     }
@@ -597,21 +598,27 @@ private object SteamCoverSource {
     /** 手选和自动匹配均按同一 appId 查日文原文，商店搜索结果可能已本地化。 */
     fun selectedTitles(
         candidate: CoverSearchCandidate,
-        target: GameTitleLanguage?,
+        requestedLanguages: List<GameTitleLanguage>,
         needed: List<GameTitleLanguage>,
         simplifiedSearch: Boolean = true,
         simplifiedDetails: () -> JSONObject? = { details(candidate.id.toInt(), "schinese") },
     ): TitleNames {
         val appId = candidate.id.toIntOrNull()?.takeIf { it > 0 } ?: return emptyMap()
-        if (needed.none { it == GameTitleLanguage.JAPANESE || it == GameTitleLanguage.SIMPLIFIED || it == target && storeLanguage(it) != null }) {
+        val targets = requestedLanguages.filter { it in needed }.mapNotNull { lang ->
+            storeLanguage(lang)?.let { lang to it }
+        }
+        if (targets.isEmpty() && GameTitleLanguage.JAPANESE !in needed && GameTitleLanguage.SIMPLIFIED !in needed) {
             return emptyMap()
         }
         val original = details(appId, "japanese")?.optNonBlankString("name") ?: return emptyMap()
+        val verified = LocalizedTitleResolver.steam(original, GameTitleLanguage.JAPANESE, null)
+        // 无法确认日文原名时，其他语言也无法通过对照校验，无需继续请求商店详情。
+        if (verified.isEmpty()) return emptyMap()
         return buildMap {
-            putAll(LocalizedTitleResolver.steam(original, GameTitleLanguage.JAPANESE, null))
+            putAll(verified)
             if (simplifiedSearch) putAll(LocalizedTitleResolver.steam(candidate.title, GameTitleLanguage.SIMPLIFIED, original))
-            val language = storeLanguage(target)
-            if (target != null && target in needed && language != null && target !in this) {
+            for ((target, language) in targets) {
+                if (target in this) continue
                 val name = runCatchingCancellable {
                     val data = if (language == "schinese") simplifiedDetails() else details(appId, language)
                     data?.optNonBlankString("name")
@@ -622,7 +629,7 @@ private object SteamCoverSource {
     }
 
     fun fetchBestCover(
-        context: Context, game: ScanGame, download: Boolean, names: TitleCollection?, target: GameTitleLanguage?,
+        context: Context, game: ScanGame, download: Boolean, names: TitleCollection?, requestedLanguages: List<GameTitleLanguage>,
     ): ScanGame? {
         val query = cleanTitle(game.title)
         if (query.isBlank()) return null
@@ -639,7 +646,7 @@ private object SteamCoverSource {
         }
         if (names != null && match != null) {
             val titles = runCatchingCancellable {
-                selectedTitles(match, target, GameTitleLanguage.translations.filter(names::needs),
+                selectedTitles(match, requestedLanguages, GameTitleLanguage.translations.filter(names::needs),
                     simplifiedSearch = simplifiedMatch != null) { simplifiedDetails }
             }.getOrDefault(emptyMap())
             names.add(AppSettingsStore.COVER_SOURCE_STEAM, titles)

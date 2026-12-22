@@ -302,6 +302,54 @@ class LocalizedTitleResolverTest {
         assertEquals(wrong, CoverScraperService.scrapeLibraryCovers(ctx, listOf(wrong), ScrapeMode.MISSING_TITLES).games.single())
     }
 
+    @Test fun explicitSteamCompletionWithoutAPreferredLanguageRequestsOnlyMissingStoreLanguages() = runBlocking {
+        val ctx = InMemoryPreferencesContext(filesDirProvider = { folder.root })
+        enableOnly(ctx, AppSettingsStore.COVER_SOURCE_STEAM)
+        val local = game.copy(title = "魔女的夜宴", coverUri = "file:///keep.jpg", titles = GameTitles(localized = mapOf(
+            SIMPLIFIED to GameLocalizedTitle(manual = "我的译名"),
+            TRADITIONAL to GameLocalizedTitle(scraped = "已有繁體名", source = nm),
+            JAPANESE to GameLocalizedTitle(scraped = game.title, source = nm),
+        )))
+        val details = mutableListOf<String>()
+        var original = game.title
+        testHttpRoundTrip = { url, _, _, _ ->
+            val data = if ("storesearch" in url) {
+                JSONObject("""{"items":[{"id":11,"name":"魔女的夜宴"}]}""")
+            } else {
+                val language = url.substringAfter("&l=").substringBefore('&')
+                details += language
+                val name = when (language) {
+                    "japanese" -> original
+                    "english" -> "Sabbat of the Witch"
+                    "tchinese" -> "魔女的夜宴繁體"
+                    else -> "魔女的夜宴"
+                }
+                JSONObject("""{"11":{"data":{"name":"$name"}}}""")
+            }
+            HttpJsonResult(200, data)
+        }
+        val completed = CoverScraperService.scrapeLibraryCovers(ctx, listOf(local), ScrapeMode.MISSING_TITLES).games.single()
+        assertEquals(listOf("japanese", "english"), details)
+        assertEquals("Sabbat of the Witch", completed.titles.localized[ENGLISH]?.value)
+        assertEquals("已有繁體名", completed.titles.localized[TRADITIONAL]?.value)
+        assertEquals("我的译名", completed.titles.localized[SIMPLIFIED]?.value)
+        assertEquals(local.coverUri, completed.coverUri)
+        details.clear()
+        val refreshed = CoverScraperService.scrapeLibraryCovers(ctx, listOf(completed), ScrapeMode.REFRESH_TITLES).games.single()
+        assertEquals(listOf("japanese", "tchinese", "english"), details)
+        assertEquals("魔女的夜宴繁體", refreshed.titles.localized[TRADITIONAL]?.value)
+        assertEquals("我的译名", refreshed.titles.localized[SIMPLIFIED]?.value)
+        details.clear()
+        CoverImageCache.testDownloadResult = { "file:///steam.jpg" }
+        CoverScraperService.scrapeLibraryCovers(ctx, listOf(game.copy(title = local.title)))
+        assertEquals(listOf("japanese"), details)
+        details.clear()
+        original = "Fallback English"
+        val unavailable = CoverScraperService.scrapeLibraryCovers(ctx, listOf(local), ScrapeMode.REFRESH_TITLES)
+        assertEquals(local, unavailable.games.single())
+        assertEquals(listOf("japanese"), details)
+    }
+
     @Test fun steamCanStillMatchJapaneseWhenTheChineseStoreSearchFails() = runBlocking {
         val ctx = context(AppSettingsStore.COVER_SOURCE_STEAM)
         testHttpRoundTrip = { url, _, _, _ ->

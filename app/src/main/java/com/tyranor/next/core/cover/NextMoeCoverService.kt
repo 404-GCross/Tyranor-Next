@@ -43,11 +43,12 @@ internal object NextMoeCoverService {
     @Volatile
     internal var testHttpRoundTrip: ((url: String, headers: Map<String, String>) -> HttpJsonResult)? = null
 
-    fun batchCandidates(context: Context, game: ScanGame): List<CoverSearchCandidate> = buildList {
-        game.nextmoeId?.trim()?.takeIf { it.isNotBlank() }?.let { workId ->
-            addAll(requestWorks(ids = workId, query = null, refs = null, limit = 1, context = context))
-        }
-        if (isEmpty()) addAll(searchCandidates(game.title, game.vndbId, 3, context, automatic = true))
+    fun batchCandidates(context: Context, game: ScanGame): List<CoverSearchCandidate> {
+        val workId = game.nextmoeId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return searchCandidates(game.title, game.vndbId, 3, context, automatic = true)
+        // 已绑定 ID 失效时目录返回 200 + 空 items，交给下一个来源，不用其他同名作品替代。
+        return requestWorks(ids = workId, query = null, refs = null, limit = 1, context = context)
+            .filter { it.id == workId }
     }
 
     fun fetchBestCover(context: Context, game: ScanGame, candidates: List<CoverSearchCandidate> = batchCandidates(context, game)): ScanGame? {
