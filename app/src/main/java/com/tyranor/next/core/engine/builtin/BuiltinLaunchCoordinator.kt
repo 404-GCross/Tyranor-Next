@@ -15,6 +15,7 @@ import com.tyranor.next.core.game.launch.LaunchResult
 import com.tyranor.next.core.game.launch.readCmvsDiagnosticFailure
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.playtime.GamePlaytimeRepository
+import com.tyranor.next.core.game.storage.GameDataKeys
 import com.tyranor.next.core.settings.ResolvedEngineSettings
 import java.io.File
 import java.util.UUID
@@ -32,6 +33,8 @@ internal data class BuiltinPlaytimeSession(
     val sessionId: String,
     val sessionOrder: Long,
     val wallStartedAt: Long,
+    /** 时长记入哪份档案的键；多数游戏就是它的路径。 */
+    val dataKey: String,
 )
 
 /** 仅支持计时且游戏 URI 非空时依次生成墙钟时间、排序键与会话 ID；否则不调用任何注入函数。 */
@@ -41,12 +44,13 @@ internal fun builtinPlaytimeSession(
     now: () -> Long,
     nextOrder: (Long) -> Long,
     newSessionId: () -> String,
+    dataKey: String = gameUri,
 ): BuiltinPlaytimeSession? {
     if (!GamePlaytimeRepository.supports(engine) || gameUri.isBlank()) return null
     val wallStartedAt = now()
     val sessionOrder = nextOrder(wallStartedAt)
     val sessionId = newSessionId()
-    return BuiltinPlaytimeSession(sessionId = sessionId, sessionOrder = sessionOrder, wallStartedAt = wallStartedAt)
+    return BuiltinPlaytimeSession(sessionId = sessionId, sessionOrder = sessionOrder, wallStartedAt = wallStartedAt, dataKey = dataKey)
 }
 
 /**
@@ -122,7 +126,7 @@ internal suspend fun <I> runBuiltinLaunchAttempt(
 
 /**
  * 在内置 Intent 上追加共享 extras，保持同名键覆盖顺序：
- * ROOT_URI → 诊断身份 → CMVS 令牌 → 本次计时会话；路径别名与显式布尔等既有 extras 原样保留。
+ * ROOT_URI 与设置键 → 诊断身份 → CMVS 令牌 → 本次计时会话；路径别名与显式布尔等既有 extras 原样保留。
  */
 internal fun attachBuiltinSharedExtras(
     intent: Intent,
@@ -130,14 +134,17 @@ internal fun attachBuiltinSharedExtras(
     diagnostics: LaunchDiagnostics?,
     cmvsToken: String?,
     playtime: BuiltinPlaytimeSession?,
+    settingsKey: String = game.uri,
 ) {
     intent.putExtra(LaunchContract.ROOT_URI, game.uri)
+    intent.putExtra(LaunchContract.SETTINGS_DATA_KEY, settingsKey)
     diagnostics?.attach(intent)
     cmvsToken?.let { intent.putExtra(LaunchContract.CMVS_LAUNCH_TOKEN, it) }
     if (playtime != null) {
         intent.putExtra(LaunchContract.PLAYTIME_SESSION_ID, playtime.sessionId)
         intent.putExtra(LaunchContract.PLAYTIME_SESSION_STARTED_AT, playtime.sessionOrder)
         intent.putExtra(LaunchContract.PLAYTIME_SESSION_WALL_STARTED_AT, playtime.wallStartedAt)
+        intent.putExtra(LaunchContract.PLAYTIME_DATA_KEY, playtime.dataKey)
     }
 }
 
@@ -185,6 +192,7 @@ internal suspend fun dispatchBuiltinLaunch(
     buildFailure = { it.failure },
     attach = { dispatched ->
         val intent = requireNotNull(dispatched.intent) { "dispatch intent missing" }
+        val keys = GameDataKeys.of(context, game.uri)
         attachBuiltinSharedExtras(
             intent = intent,
             game = game,
@@ -196,7 +204,9 @@ internal suspend fun dispatchBuiltinLaunch(
                 now = now,
                 nextOrder = { wallStartedAt -> nextSessionOrder(context, wallStartedAt) },
                 newSessionId = newSessionId,
+                dataKey = keys.playtime,
             ),
+            settingsKey = keys.settings,
         )
     },
     prepareStart = { dispatched ->

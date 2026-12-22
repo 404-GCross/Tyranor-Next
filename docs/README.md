@@ -103,6 +103,7 @@
 
 - [0001 SDL2 运行库由 System35 与 System4 共用（libSDL2x + app32）](adr/0001-sdl2-shared-libsdl2x-app32.md)
 - [0002 内置原生引擎库以预构建 .so 入库，源码与修改声明放 fork](adr/0002-prebuilt-engine-libs-source-in-fork.md)
+- [0004 游戏档案的数据跟着档案自己的键走](adr/0004-game-dossier-owns-data-keys.md)
 
 ## 审核模板
 
