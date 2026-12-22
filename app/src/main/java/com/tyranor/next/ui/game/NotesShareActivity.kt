@@ -117,7 +117,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.tyranor.next.R
-import com.tyranor.next.core.game.model.GameTitleTags
+import com.tyranor.next.ui.common.LocalTitleLanguage
+import com.tyranor.next.ui.common.libraryTitle
+import com.tyranor.next.core.game.model.displayTitle
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.model.ScanGameIntents
 import com.tyranor.next.core.game.notes.CoverFrame
@@ -241,11 +243,12 @@ class NotesShareActivity : AppScreenActivity() {
 internal fun rememberNotesShareLauncher(reader: ShelfBookReader, motion: ShelfBookMotion): () -> Unit {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
-    return remember(reader, motion, context, owner) {
+    val preference = LocalTitleLanguage.current
+    return remember(reader, motion, context, owner, preference) {
         {
             val game = reader.game
-            val title = GameTitleTags.stripAll(game.title).trim().ifEmpty { game.title }
-            val original = game.metadataTitle?.trim()?.takeIf { it.isNotEmpty() && it != title && it != game.title }
+            val title = game.displayTitle(preference, hideTags = true)
+            val original = game.originalSubtitle(title, hideTags = true)
                 ?: (reader.work as? ReaderLoad.Ready)?.value?.title?.original?.value?.takeIf { it.isNotBlank() && it != title }
             motion.stayDuringNavigation(owner)
             startActivityWithPageTransition(context, NotesShareActivity.createIntent(context, game, original))
@@ -327,11 +330,12 @@ private fun NotesShareScreen(game: ScanGame, original: String?, openTime: Long) 
     val text = notes?.text.orEmpty()
     val notesIsSample = notes?.text?.isBlank()
     val sampleNotesBody = stringResource(R.string.game_book_share_sample_notes_body)
-    val content by remember(game, original, openTime) {
+    val displayTitle = game.libraryTitle(hideTags = true)
+    val content by remember(game, original, openTime, displayTitle) {
         derivedStateOf(structuralEqualityPolicy()) {
             val entry = notes
             NotesCardContent(
-                title = GameTitleTags.stripAll(game.title).trim().ifEmpty { game.title },
+                title = displayTitle,
                 original = original,
                 engine = game.engine.displayName,
                 text = entry?.text.orEmpty(),
@@ -344,7 +348,7 @@ private fun NotesShareScreen(game: ScanGame, original: String?, openTime: Long) 
             )
         }
     }
-    val notesContentState = remember(game, original, openTime, sampleNotesBody) {
+    val notesContentState = remember(game, original, openTime, sampleNotesBody, displayTitle) {
         derivedStateOf(structuralEqualityPolicy()) {
             when {
                 notes == null -> null

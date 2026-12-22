@@ -155,7 +155,9 @@ import com.tyranor.next.core.game.save.RpgSaveFormat
 import com.tyranor.next.core.game.save.sync.SaveSyncService
 import com.tyranor.next.core.game.save.sync.SaveSyncRuntime
 import com.tyranor.next.core.patch.GamePatchService
-import com.tyranor.next.core.game.model.GameTitleTags
+import com.tyranor.next.core.game.model.GameTitleEdit
+import com.tyranor.next.ui.common.LocalTitleLanguage
+import com.tyranor.next.ui.common.libraryTitle
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.model.filterGames
 import com.tyranor.next.core.game.model.GameSortKeys
@@ -254,7 +256,7 @@ fun GameScreen(
     libraryState: MainLibraryUiState,
     onGameUpdated: (ScanGame) -> Unit,
     onGameCoverUpdated: (String?, ScanGame) -> Unit = { _, updated -> onGameUpdated(updated) },
-    onGameRenamed: ((String, String) -> Unit)? = null,
+    onGameRenamed: ((String, GameTitleEdit) -> Unit)? = null,
     onGameLaunchFileUpdated: ((String, String?) -> Unit)? = null,
     onGameBindingUpdated: (String, ScanGame) -> Unit = { _, updated -> onGameUpdated(updated) },
     onGameDeleted: (ScanGame) -> Unit,
@@ -476,8 +478,9 @@ private fun GameLibraryContent(
     val gridState = key(conditions) { rememberLazyStaggeredGridState() }
     val uniformGridState = key(conditions) { rememberLazyGridState() }
     // 封面 / 绑定等与排序键无关的字段逐条更新时沿用上一次的排序次序，避免每张封面都整表重排。
-    val sortedGamesCache = remember { SortedGamesCache() }
-    val sortedGames = remember(games, conditions.sortMode) {
+    val titleLanguage = LocalTitleLanguage.current
+    val sortedGamesCache = remember(titleLanguage) { SortedGamesCache { rows, mode -> sortGames(rows, mode, titleLanguage) } }
+    val sortedGames = remember(games, conditions.sortMode, sortedGamesCache) {
         sortedGamesCache.sortedGames(games, conditions.sortMode)
     }
     val titleSearchCache = remember { GameTitleSearchCache() }
@@ -2675,9 +2678,9 @@ internal class GameTitleSearchCache(
             val termKey = titleKey(term)
             matchIndices = games.indices.filter { index ->
                 val title = games[index].title
-                matchesTitleSearch(title, term, termKey) {
-                    normalizedTitles[index] ?: titleKey(title).also { normalizedTitles[index] = it }
-                }
+                val keys = normalizedTitles[index] ?: (titleKey(title) + "\u0001" + games[index].titles.searchKey())
+                    .also { normalizedTitles[index] = it }
+                matchesTitleSearch(title, term, termKey) { keys } || keys.contains(term)
             }
             memoryTerm = term
         } else if (sameList) {
@@ -2691,7 +2694,7 @@ internal class GameTitleSearchCache(
         titleSnapshot.size == games.size && games.indices.all { index ->
             val old = titleSnapshot[index]
             val new = games[index]
-            old === new || (old.uri == new.uri && old.title == new.title)
+            old === new || (old.uri == new.uri && old.title == new.title && old.titles == new.titles)
         }
 }
 
@@ -2703,7 +2706,7 @@ internal class GameTitleSearchCache(
  * 的次序；增删、改名、引擎或最近游玩时间变化都会退回 [sortGames]。排序函数可注入以便单测。
  */
 internal class SortedGamesCache(
-    private val sort: (List<ScanGame>, String) -> List<ScanGame> = ::sortGames,
+    private val sort: (List<ScanGame>, String) -> List<ScanGame> = { rows, mode -> sortGames(rows, mode) },
 ) {
     private var cachedMode: String? = null
     private var cachedInput: List<ScanGame> = emptyList()
@@ -2731,7 +2734,7 @@ internal class SortedGamesCache(
             val new = after[index]
             if (old === new) continue
             if (old.uri != new.uri) return false
-            if (old.title != new.title || old.engine != new.engine || old.openTime != new.openTime) return false
+            if (old.title != new.title || old.titles != new.titles || old.engine != new.engine || old.openTime != new.openTime) return false
         }
         return true
     }
@@ -2809,7 +2812,7 @@ internal fun GameCard(
             if (bmp != null) {
                 Image(
                     bitmap = bmp,
-                    contentDescription = game.title,
+                    contentDescription = game.libraryTitle(hideTitleTag),
                     contentScale = ContentScale.Crop,
                     // 封面加载完成：淡入 + 由糊变清（已缓存的封面一开始就是 1，不会闪）
                     modifier = reveal.image(Modifier.fillMaxSize()),
@@ -2822,7 +2825,7 @@ internal fun GameCard(
         }
         // 封面下方延伸的白色信息区（不覆盖封面）：最多两行标题，小号字体、水平居中；
         // 字号缩小后同步收紧行高与纵向内边距，避免白色区域显得过高
-        val displayTitle = if (hideTitleTag) GameTitleTags.stripAll(game.title) else game.title
+        val displayTitle = game.libraryTitle(hideTitleTag)
         Text(
             displayTitle,
             style = MaterialTheme.typography.bodyMedium.copy(
@@ -2923,7 +2926,7 @@ internal fun UniformGameCard(
     }
     val bmp = coverBitmap
     val reveal = rememberCoverReveal(bmp != null, CoverSurface.Grid)
-    val displayTitle = if (hideTitleTag) GameTitleTags.stripAll(game.title) else game.title
+    val displayTitle = game.libraryTitle(hideTitleTag)
     // 整列参与点击：封面与下方标题都可打开操作抽屉 / 长按弹窗；整列一起 Q 弹按压
     Column(
         modifier
@@ -2946,7 +2949,7 @@ internal fun UniformGameCard(
             if (bmp != null) {
                 Image(
                     bitmap = bmp,
-                    contentDescription = game.title,
+                    contentDescription = displayTitle,
                     contentScale = ContentScale.Crop,
                     // 封面加载完成：淡入 + 由糊变清（已缓存的封面一开始就是 1，不会闪）
                     modifier = reveal.image(Modifier.fillMaxSize()),
