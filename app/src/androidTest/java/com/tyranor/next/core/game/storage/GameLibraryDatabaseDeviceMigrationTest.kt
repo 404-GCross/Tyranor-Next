@@ -29,6 +29,35 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class GameLibraryDatabaseDeviceMigrationTest {
 
+    @Test
+    fun v6TitleRemainsRecoverableWithoutForcingCustomNameOrLanguage() {
+        val dbName = registerDb("test_title_migration_v6_to_v7.db")
+        val ctx = targetContext()
+        seedRawDatabase(
+            ctx, dbName, 6, "897c37ef83c1cf83c989f4c0dd5f70d5",
+            ", runtime_module_package TEXT, bangumi_id TEXT, hikarinagi_id TEXT, nextmoe_id TEXT",
+            "CREATE INDEX index_games_runtime_module_package ON games(runtime_module_package)",
+            "INSERT INTO games(uri,title,engine,launch_target,last_opened_at,discovered_at,updated_at,sort_title,sort_tag) " +
+                "VALUES ('/games/Original','旧版标题','ONS','0.txt',100,1,1,'旧版标题','')",
+            "/games/Original",
+        )
+        openMigratedDb(ctx, dbName) { db ->
+            runBlocking {
+                val dao = db.gameLibraryDao()
+                val game = dao.libraryWithTitles().single().toModel()
+                assertEquals("旧版标题", game.titles.legacy)
+                assertNull(game.titles.custom)
+                assertNull(game.titles.language)
+                assertTrue(game.titles.localized.isEmpty())
+                dao.insertTitles(listOf(GameLocalizedTitleEntity(game.uri, "en", "Title", "My title", "vndb", false)))
+                assertEquals("My title", dao.quickWithTitles().single().names.single().manual)
+                assertEquals("Title", dao.recentWithTitles(1).single().names.single().scraped)
+                dao.deleteGamesByUris(listOf(game.uri))
+                db.openHelper.readableDatabase.query("SELECT * FROM game_localized_titles").use { assertEquals(0, it.count) }
+            }
+        }
+    }
+
     private val createdDbs = mutableListOf<String>()
 
     private fun targetContext(): Context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -406,6 +435,7 @@ class GameLibraryDatabaseDeviceMigrationTest {
                 GameLibraryDatabase.MIGRATION_3_4,
                 GameLibraryDatabase.MIGRATION_4_5,
                 GameLibraryDatabase.MIGRATION_5_6,
+                GameLibraryDatabase.MIGRATION_6_7,
             )
             .build()
         try {

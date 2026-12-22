@@ -16,6 +16,27 @@ internal interface GameLibraryDao {
     @Query("SELECT * FROM games")
     suspend fun getAllGames(): List<GameEntity>
 
+    @Transaction
+    @Query("SELECT * FROM games")
+    suspend fun libraryWithTitles(): List<GameWithTitles>
+
+    @Transaction
+    @Query("SELECT * FROM games WHERE last_opened_at > 0 ORDER BY last_opened_at DESC LIMIT :limit")
+    suspend fun recentWithTitles(limit: Int): List<GameWithTitles>
+
+    @Transaction
+    @Query("SELECT games.* FROM quick_launch JOIN games ON games.uri = quick_launch.game_uri ORDER BY quick_launch.slot_index")
+    suspend fun quickWithTitles(): List<GameWithTitles>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTitles(rows: List<GameLocalizedTitleEntity>)
+
+    @Query("DELETE FROM game_localized_titles WHERE game_uri IN (:uris)")
+    suspend fun clearTitles(uris: List<String>)
+
+    @Query("UPDATE games SET title_alias_keys = :keys WHERE uri = :uri")
+    suspend fun updateTitleKeys(uri: String, keys: String?)
+
     @Query("SELECT * FROM games WHERE uri IN (:uris)")
     suspend fun getGamesByUris(uris: List<String>): List<GameEntity>
 
@@ -63,7 +84,8 @@ internal interface GameLibraryDao {
     suspend fun clearLastOpenedIfMatches(uri: String, expectedOpenedAt: Long, updatedAt: Long)
 
     /** 原文精确匹配与预计算标题键匹配；两者均按字面查找子串。 */
-    @Query("SELECT uri FROM games WHERE instr(title, :term) > 0 OR instr(sort_title, :titleKey) > 0")
+    @Query("SELECT uri FROM games WHERE instr(title, :term) > 0 OR instr(sort_title, :titleKey) > 0 " +
+        "OR instr(title_alias_keys, :term) > 0 OR instr(title_alias_keys, :titleKey) > 0")
     suspend fun searchGameUris(term: String, titleKey: String): List<String>
 
     /** 最近打开列表：last_opened_at 的派生视图，替代旧 recent_games 快照（迁移方案 4.1）。 */

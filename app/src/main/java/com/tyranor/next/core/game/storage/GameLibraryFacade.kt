@@ -275,7 +275,7 @@ object GameLibraryFacade {
         if (after.coverUri == before.coverUri && after.coverSource == before.coverSource &&
             after.vndbId == before.vndbId && after.bangumiId == before.bangumiId &&
             after.hikarinagiId == before.hikarinagiId && after.nextmoeId == before.nextmoeId &&
-            after.metadataTitle == before.metadataTitle
+            after.metadataTitle == before.metadataTitle && after.titles.localized == before.titles.localized
         ) {
             return@synchronized null to bindingRevision(uri)
         }
@@ -302,6 +302,7 @@ object GameLibraryFacade {
                     after.hikarinagiId,
                     after.nextmoeId,
                     after.metadataTitle,
+                    after.titles.takeIf { it.localized != before.titles.localized },
                 )
             }
         }

@@ -29,7 +29,8 @@ object Xs4RescanMigration {
         if (detection == null || detection.engine != EngineType.XSYS4) return game
         val hint = detection.titleHint
         val title = if (hint != null && game.title == dirName) hint else game.title
-        return game.copy(engine = EngineType.XSYS4, launchTarget = detection.launchTarget, title = title)
+        return game.copy(engine = EngineType.XSYS4, launchTarget = detection.launchTarget, title = title,
+            titles = game.titles.afterScan(dirName))
     }
 
     /**

@@ -5,8 +5,10 @@ import com.tyranor.next.core.diagnostics.AppDiagnostics
 import android.content.Context
 import android.util.Log
 import androidx.room.withTransaction
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.game.model.GameSortKeys
+import com.tyranor.next.core.game.model.GameTitles
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.scan.GameRecordCodec
 import com.tyranor.next.core.game.scan.GameRootMatcher
@@ -48,6 +50,7 @@ object GameLibraryRepository {
     private const val LEGACY_KEY_GAMES = "scan_games"
     private const val LEGACY_KEY_RECENT = "recent_games"
     private const val LEGACY_KEY_QUICK = "quick_launch"
+    private const val TITLE_BACKUP = "game_titles_v7"
     private const val KEY_MIGRATION_FLAG = "storage_migration_v1_done"
 
     /** prefs 镜像防抖窗口：批量刮削期间多次单行更新合并为一次整库镜像写。 */
@@ -149,13 +152,16 @@ object GameLibraryRepository {
             val plan = LegacyGameLibraryImportPlan.build(
                 rootsText = prefs.getString(LEGACY_KEY_ROOTS, null),
                 gamesText = prefs.getString(LEGACY_KEY_GAMES, null),
+                titleBackupText = prefs.getString(TITLE_BACKUP, null),
                 recentText = prefs.getString(LEGACY_KEY_RECENT, null),
                 quickText = prefs.getString(LEGACY_KEY_QUICK, null),
                 now = System.currentTimeMillis(),
                 isGameUnderRoot = GameRootMatcher::isGameUnderRoot,
             )
             dao.insertRootsIfAbsent(plan.roots)
+            val existing = dao.getGamesChunked(plan.games.map { it.uri }).mapTo(hashSetOf()) { it.uri }
             dao.insertGamesIfAbsent(plan.games)
+            dao.insertTitles(plan.titles.filterNot { it.gameUri in existing })
             dao.clearQuickLaunch()
             if (plan.quickLaunch.isNotEmpty()) dao.insertQuickLaunchIfAbsent(plan.quickLaunch)
         }
@@ -165,7 +171,7 @@ object GameLibraryRepository {
 
     suspend fun loadGames(context: Context): List<ScanGame> = withContext(Dispatchers.IO) {
         ensureMigrated(context)
-        dao(context).getAllGames().map { it.toModel() }
+        dao(context).libraryWithTitles().map { it.toModel() }
     }
 
     /** Resource reclamation must see the durable library after earlier writes have completed. */
@@ -202,6 +208,11 @@ object GameLibraryRepository {
                             )
                         },
                     )
+                    val edited = changed.filter { it.titles.localized != prevByUri[it.uri]?.titles?.localized.orEmpty() }
+                    edited.chunked(SQL_CHUNK_SIZE).forEach { chunk ->
+                        dao.clearTitles(chunk.map { it.uri })
+                        dao.insertTitles(chunk.flatMap { it.titles.rows(it.uri) })
+                    }
                 }
             }
         }
@@ -217,19 +228,22 @@ object GameLibraryRepository {
         hikarinagiId: String?,
         nextmoeId: String?,
         metadataTitle: String?,
+        changedTitles: GameTitles? = null,
     ): Boolean = withContext(Dispatchers.IO) {
         ensureMigrated(context)
-        dao(context).updateCover(
-            uri,
-            coverUri,
-            coverSource,
-            vndbId,
-            bangumiId,
-            hikarinagiId,
-            nextmoeId,
-            metadataTitle,
-            System.currentTimeMillis(),
-        ) > 0
+        val dao = dao(context)
+        GameLibraryDatabase.get(context).withTransaction {
+            val updated = dao.updateCover(
+                uri, coverUri, coverSource, vndbId, bangumiId, hikarinagiId, nextmoeId,
+                metadataTitle, System.currentTimeMillis(),
+            ) > 0
+            if (updated && changedTitles != null) {
+                dao.clearTitles(listOf(uri))
+                dao.insertTitles(changedTitles.rows(uri))
+                dao.updateTitleKeys(uri, changedTitles.searchKey().ifEmpty { null })
+            }
+            updated
+        }
     }
 
     /** 最近打开列表：games.last_opened_at 的派生视图（方案 4.1），替代旧 recent_games 快照。 */
@@ -238,7 +252,7 @@ object GameLibraryRepository {
         limit: Int = GameLibraryDao.RECENT_LIMIT,
     ): List<ScanGame> = withContext(Dispatchers.IO) {
         ensureMigrated(context)
-        dao(context).getRecentGames(limit).map { it.toModel() }
+        dao(context).recentWithTitles(limit).map { it.toModel() }
     }
 
     /** 从最近打开列表移除：派生视图写 0 即移除。 */
@@ -330,7 +344,7 @@ object GameLibraryRepository {
     /** 快捷启动为 games 的关联视图（JOIN）；槽位顺序即旧列表顺序。 */
     suspend fun loadQuickLaunch(context: Context): List<ScanGame> = withContext(Dispatchers.IO) {
         ensureMigrated(context)
-        dao(context).getQuickLaunchGames().map { it.toModel() }
+        dao(context).quickWithTitles().map { it.toModel() }
     }
 
     suspend fun replaceQuickLaunch(context: Context, orderedUris: List<String>) = withContext(Dispatchers.IO) {
@@ -399,27 +413,53 @@ object GameLibraryRepository {
     }
 
     private data class MirrorSnapshot(
-        val games: List<GameEntity>,
+        val games: List<GameWithTitles>,
         val roots: List<String>,
-        val recent: List<GameEntity>,
-        val quick: List<GameEntity>,
+        val recent: List<GameWithTitles>,
+        val quick: List<GameWithTitles>,
     )
+
+    /** The v6 mirror can be regenerated by a downgraded app. Never replay edits onto a different game. */
+    internal fun restoreTitleBackup(context: Context, db: SupportSQLiteDatabase) {
+        val text = context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE).getString(TITLE_BACKUP, null) ?: return
+        val saved = GameRecordCodec.parse(text).associateBy { it.uri }
+        if (saved.isEmpty()) return
+        db.query("SELECT uri, title, engine, launch_target FROM games").use { rows ->
+            while (rows.moveToNext()) {
+                val game = saved[rows.getString(0)] ?: continue
+                if (game.title != rows.getString(1) || game.engine.name != rows.getString(2) || game.launchTarget != rows.getString(3)) continue
+                val titles = game.titles
+                db.execSQL(
+                    "UPDATE games SET custom_title=?, title_language=?, legacy_title=?, title_alias_keys=? WHERE uri=?",
+                    arrayOf(titles.custom, titles.language?.code, titles.legacy, titles.searchKey(), game.uri),
+                )
+                for (row in titles.rows(game.uri)) {
+                    db.execSQL(
+                        "INSERT INTO game_localized_titles(game_uri, language, scraped_title, manual_title, source, migrated) VALUES(?,?,?,?,?,?)",
+                        arrayOf<Any?>(row.gameUri, row.language, row.scraped, row.manual, row.source, if (row.migrated) 1 else 0),
+                    )
+                }
+            }
+        }
+    }
 
     private suspend fun writePrefsMirror(context: Context) {
         val db = GameLibraryDatabase.get(context)
         val dao = db.gameLibraryDao()
         val snapshot = db.withTransaction {
             MirrorSnapshot(
-                games = dao.getAllGames(),
+                games = dao.libraryWithTitles(),
                 roots = dao.getRoots().map { it.uri },
-                recent = dao.getRecentGames(GameLibraryDao.RECENT_LIMIT),
-                quick = dao.getQuickLaunchGames(),
+                recent = dao.recentWithTitles(GameLibraryDao.RECENT_LIMIT),
+                quick = dao.quickWithTitles(),
             )
         }
+        val games = snapshot.games.map { it.toModel() }
         val prefs = context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
         prefs.edit()
+            .putString(TITLE_BACKUP, GameRecordCodec.serialize(games.filter { it.titles != GameTitles.Empty }))
             .putString(LEGACY_KEY_ROOTS, snapshot.roots.joinToString("\n"))
-            .putString(LEGACY_KEY_GAMES, GameRecordCodec.serialize(snapshot.games.map { it.toModel() }))
+            .putString(LEGACY_KEY_GAMES, GameRecordCodec.serialize(games))
             .putString(LEGACY_KEY_RECENT, GameRecordCodec.serialize(snapshot.recent.map { it.toModel() }))
             .putString(LEGACY_KEY_QUICK, GameRecordCodec.serialize(snapshot.quick.map { it.toModel() }))
             .apply()

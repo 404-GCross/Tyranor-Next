@@ -44,6 +44,7 @@ class GameLibraryDatabaseMigrationTest {
             Triple(GameLibraryDatabase.MIGRATION_3_4, readSchemaJson("3.json"), readSchemaJson("4.json")),
             Triple(GameLibraryDatabase.MIGRATION_4_5, readSchemaJson("4.json"), readSchemaJson("5.json")),
             Triple(GameLibraryDatabase.MIGRATION_5_6, readSchemaJson("5.json"), readSchemaJson("6.json")),
+            Triple(GameLibraryDatabase.MIGRATION_6_7, readSchemaJson("6.json"), readSchemaJson("7.json")),
         )
         steps.forEach { (migration, fromSchema, toSchema) ->
             assertEquals(fromSchema.getJSONObject("database").getInt("version"), migration.startVersion)

@@ -56,7 +56,7 @@ object Xs35TitleFeedback {
         GameLibraryFacade.updateGames(app) { current ->
             current.map { game ->
                 val title = updates[game.uri] ?: return@map game
-                game.copy(title = title)
+                game.copy(title = title, titles = game.titles.afterScan(game.title))
             }
         }
         Log.i(TAG, "imported system35 titles: ${updates.size}")

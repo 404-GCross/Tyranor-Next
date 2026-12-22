@@ -16,6 +16,7 @@ import com.tyranor.next.core.settings.AppStorageNames
  * - v4 新增 `games.bangumi_id`（Bangumi 条目绑定）。
  * - v5 新增 `games.hikarinagi_id`（Hikarinagi 条目绑定）。
  * - v6 新增 `games.nextmoe_id`（未萌 NextMoe 条目绑定）。
+ * - v7 游戏显示语言、旧名保护及按语言独立的手动和在线名称。
  * 降级（用户回滚旧版本后再次升级）无迁移路径可走时破坏性重建是安全的：games/scan_roots/
  * quick_launch 由 prefs 镜像 + 启动修复导入恢复，game_overrides 由 syncFromPrefs 恢复；
  * engine_detection_cache 为可重建缓存，Artemis 记忆丢失后经一次特征识别 + 一次成功启动
@@ -29,12 +30,13 @@ import com.tyranor.next.core.settings.AppStorageNames
 @Database(
     entities = [
         GameEntity::class,
+        GameLocalizedTitleEntity::class,
         ScanRootEntity::class,
         QuickLaunchEntity::class,
         GameOverrideEntity::class,
         EngineDetectionEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true,
 )
 internal abstract class GameLibraryDatabase : RoomDatabase() {
@@ -76,6 +78,26 @@ internal abstract class GameLibraryDatabase : RoomDatabase() {
             }
         }
 
+        // Old titles had no provenance. Keep them visible until a scan verifies the original.
+        internal val MIGRATION_6_7 = titleMigration()
+
+        private fun titleMigration(context: Context? = null) = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE games ADD COLUMN custom_title TEXT")
+                db.execSQL("ALTER TABLE games ADD COLUMN title_language TEXT")
+                db.execSQL("ALTER TABLE games ADD COLUMN legacy_title TEXT")
+                db.execSQL("ALTER TABLE games ADD COLUMN title_alias_keys TEXT")
+                db.execSQL("UPDATE games SET legacy_title = title, title_alias_keys = sort_title")
+                db.execSQL(
+                    "CREATE TABLE game_localized_titles (game_uri TEXT NOT NULL, language TEXT NOT NULL, " +
+                        "scraped_title TEXT, manual_title TEXT, source TEXT, migrated INTEGER NOT NULL, " +
+                        "PRIMARY KEY(game_uri, language), FOREIGN KEY(game_uri) REFERENCES games(uri) ON DELETE CASCADE)",
+                )
+                // Only relevant after a rollback: old builds rewrite their mirror without the v7 columns.
+                if (context != null) GameLibraryRepository.restoreTitleBackup(context, db)
+            }
+        }
+
         @Volatile
         private var instance: GameLibraryDatabase? = null
 
@@ -93,7 +115,7 @@ internal abstract class GameLibraryDatabase : RoomDatabase() {
                 .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)
                 // 仅 v1→v2 历史过渡允许破坏性重建；未来版本缺 Migration 必须显式暴露（m7）。
                 .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1)
-                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, titleMigration(context.applicationContext))
                 .build()
 
         @VisibleForTesting
