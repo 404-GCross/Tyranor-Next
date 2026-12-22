@@ -31,6 +31,7 @@ data class VndbCandidate(
     val coverUrl: String,
     /** 始终为缩略图（image.thumbnail），供搜索预览省流量使用。 */
     val thumbnailUrl: String,
+    val names: TitleNames = emptyMap(),
 )
 
 object VndbCoverService {
@@ -39,25 +40,6 @@ object VndbCoverService {
     private const val FIELDS =
         "title,alttitle,titles.lang,titles.title,titles.latin,titles.official,titles.main,released,image.url,image.thumbnail,developers.name,developers.original"
     private val customCoverFileLock = Any()
-
-    fun fetchBestCover(context: Context, game: ScanGame): ScanGame? {
-        if (!game.coverUri.isNullOrBlank()) return game
-        val candidate = searchCandidates(context, game.title, 1).firstOrNull() ?: return null
-        val cover = CoverImageCache.download(
-            context,
-            candidate.coverUrl,
-            "vndb_${stableKey(game.uri)}",
-            source = AppSettingsStore.COVER_SOURCE_VNDB,
-        ) ?: return null
-        return game.copy(
-            coverUri = cover,
-            coverSource = AppSettingsStore.COVER_SOURCE_VNDB,
-            // 已有绑定优先：搜索首条命中可能与手工绑定不是同一条目，覆盖会让状态写入打到错误条目
-            vndbId = game.vndbId?.takeIf { it.isNotBlank() } ?: candidate.id.takeIf { it.isNotBlank() },
-            metadataTitle = game.metadataTitle?.takeIf { it.isNotBlank() }
-                ?: candidate.displayTitle().takeIf { it.isNotBlank() },
-        )
-    }
 
     internal fun parseSearchResults(text: String, preferLarge: Boolean): List<VndbCandidate> {
         val results = JSONObject(text).optJSONArray("results") ?: return emptyList()
@@ -205,15 +187,16 @@ object VndbCoverService {
         return current
     }
 
-    fun searchCandidates(context: Context, keyword: String, limit: Int): List<VndbCandidate> {
+    fun searchCandidates(context: Context, keyword: String, limit: Int, boundId: String? = null): List<VndbCandidate> {
         val query = cleanTitle(keyword)
-        if (query.isBlank()) return emptyList()
+        if (query.isBlank() && boundId.isNullOrBlank()) return emptyList()
 
         val body = JSONObject()
-            .put("filters", JSONArray().put("search").put("=").put(query))
+            .put("filters", if (boundId.isNullOrBlank()) JSONArray().put("search").put("=").put(query)
+                else JSONArray().put("id").put("=").put(boundId))
             .put("fields", FIELDS)
-            .put("sort", "searchrank")
             .put("results", limit.coerceIn(1, 10))
+        if (boundId.isNullOrBlank()) body.put("sort", "searchrank")
 
         vndbThrottle.await()
 
@@ -286,9 +269,8 @@ object VndbCoverService {
             released = o.optNonBlankString("released").orEmpty(),
             coverUrl = if (preferLarge) firstNonEmpty(largeUrl, thumbnailUrl) else thumbnailUrl,
             thumbnailUrl = thumbnailUrl,
+            names = LocalizedTitleResolver.vndb(o.optJSONArray("titles")),
         )
     }
 
-    private fun VndbCandidate.displayTitle(): String =
-        firstNonEmpty(title, originalTitle).trim()
 }

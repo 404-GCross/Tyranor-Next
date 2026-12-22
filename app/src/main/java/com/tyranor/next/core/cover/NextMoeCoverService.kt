@@ -22,7 +22,7 @@ import org.json.JSONObject
  * 自动标记失效并回退匿名请求，确保封面搜索与刮削不因授权失效而阻断。
  *
  * 接口（实测）：
- * - 作品检索 `GET /v2/catalog/works?q=<kw>&nsfw=true&limit=N&include=refs`
+ * - 作品检索 `GET /v2/catalog/works?q=<kw>&nsfw=true&limit=N&include=refs,titles`
  * - 外部 / 目录 ID 反查 `GET /v2/catalog/works?refs=vndb:v<id>&nsfw=true` / `?ids=<id>&nsfw=true`
  * - 作品封面 `GET /v2/catalog/works/{id}/covers?nsfw=true&limit=N`
  */
@@ -41,15 +41,14 @@ internal object NextMoeCoverService {
     @Volatile
     internal var testHttpRoundTrip: ((url: String, headers: Map<String, String>) -> HttpJsonResult)? = null
 
-    fun fetchBestCover(context: Context, game: ScanGame): ScanGame? {
-        val candidates = buildList {
-            game.nextmoeId?.trim()?.takeIf { it.isNotBlank() }?.let { workId ->
-                addAll(requestWorks(ids = workId, query = null, refs = null, limit = 1, context = context))
-            }
-            if (isEmpty()) {
-                addAll(searchCandidates(game.title, game.vndbId, 3, context))
-            }
+    fun batchCandidates(context: Context, game: ScanGame): List<CoverSearchCandidate> = buildList {
+        game.nextmoeId?.trim()?.takeIf { it.isNotBlank() }?.let { workId ->
+            addAll(requestWorks(ids = workId, query = null, refs = null, limit = 1, context = context))
         }
+        if (isEmpty()) addAll(searchCandidates(game.title, game.vndbId, 3, context))
+    }
+
+    fun fetchBestCover(context: Context, game: ScanGame, candidates: List<CoverSearchCandidate> = batchCandidates(context, game)): ScanGame? {
         // 逐条尝试直到有一张能下载成功：首条候选缺封面或下载失败时不至于直接放弃
         for (candidate in candidates) {
             val url = candidate.downloadUrl ?: candidate.coverUrl
@@ -90,7 +89,10 @@ internal object NextMoeCoverService {
         // 关键词模糊匹配命中哪部作品并未被验证，故不回填 VNDB 元数据（避免把异作的 vndbId 落库）；
         // 候选自身的 nextmoeId 与标题仍保留，供用户手工绑定或缺失时补全。
         return requestWorks(ids = null, query = query, refs = null, limit = limit, context = context)
-            .map { it.copy(vndbId = null) }
+            .map { item ->
+                val conflict = !vndbId.isNullOrBlank() && item.vndbId != null && item.vndbId != vndbId
+                item.copy(vndbId = null, names = if (conflict) emptyMap() else item.names)
+            }
     }
 
     /**
@@ -131,6 +133,7 @@ internal object NextMoeCoverService {
             vndbId = parent.vndbId,
             nextmoeId = workId.takeIf { it.isNotBlank() },
             metadataTitle = parent.metadataTitle,
+            names = parent.names,
         )
     }
 
@@ -147,7 +150,7 @@ internal object NextMoeCoverService {
             refs?.takeIf { it.isNotBlank() }?.let { add("refs=${it.urlEncode()}") }
             add("nsfw=true")
             add("limit=${limit.coerceIn(1, 100)}")
-            add("include=refs")
+            add("include=refs,titles")
         }
         val json = requestJson("$WORKS_URL?${params.joinToString("&")}", context = context)
         val items = json.optJSONArray("items") ?: return emptyList()
@@ -186,6 +189,7 @@ internal object NextMoeCoverService {
             vndbId = vndbId,
             nextmoeId = resolvedNextMoeId,
             metadataTitle = title.takeIf { it.isNotBlank() && (resolvedNextMoeId != null || vndbId != null) },
+            names = LocalizedTitleResolver.nextMoe(o),
         )
     }
 

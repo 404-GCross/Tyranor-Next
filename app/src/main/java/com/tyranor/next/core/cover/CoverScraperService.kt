@@ -10,6 +10,7 @@ import com.tyranor.next.core.auth.HikarinagiAuthError
 import com.tyranor.next.core.auth.HikarinagiAuthService
 import com.tyranor.next.core.auth.HikarinagiAuthStore
 import com.tyranor.next.core.game.model.ScanGame
+import com.tyranor.next.core.game.model.GameTitleLanguage
 import com.tyranor.next.core.game.scan.EngineScanner
 import com.tyranor.next.core.game.storage.GameLibraryFacade
 import com.tyranor.next.core.net.httpJson
@@ -19,6 +20,7 @@ import com.tyranor.next.core.net.urlEncode
 import com.tyranor.next.core.settings.AppSettingsStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
+import org.json.JSONObject
 import kotlin.coroutines.coroutineContext
 
 data class CoverScrapeResult(
@@ -26,7 +28,10 @@ data class CoverScrapeResult(
     val updatedCount: Int,
     val skippedCount: Int,
     val failedCount: Int,
+    val titleCount: Int = 0,
 )
+
+enum class ScrapeMode { LIBRARY, MISSING_TITLES, REFRESH_TITLES }
 
 data class CoverSearchCandidate(
     val source: String,
@@ -48,6 +53,7 @@ data class CoverSearchCandidate(
     /** 未萌 NextMoe 候选携带的作品 id（catalog work id，绑定后可写入游戏库）。 */
     val nextmoeId: String? = null,
     val metadataTitle: String? = null,
+    val names: TitleNames = emptyMap(),
 )
 
 sealed interface CoverSearchResult {
@@ -61,8 +67,9 @@ object CoverScraperService {
     suspend fun scrapeLibraryCovers(
         context: Context,
         games: List<ScanGame>,
+        mode: ScrapeMode = ScrapeMode.LIBRARY,
         onCoverUpdated: suspend (original: ScanGame, updated: ScanGame) -> Unit = { _, _ -> },
-    ): CoverScrapeResult = scrapeGames(context, games, onCoverUpdated) { code, count ->
+    ): CoverScrapeResult = scrapeGames(context, games, onCoverUpdated, mode) { code, count ->
         AppDiagnostics.record(AppDiagnosticOperation.COVER, "BATCH_SOURCE", code.name, count = count)
     }
 
@@ -70,13 +77,19 @@ object CoverScraperService {
         context: Context,
         games: List<ScanGame>,
         onCoverUpdated: suspend (original: ScanGame, updated: ScanGame) -> Unit,
+        mode: ScrapeMode = ScrapeMode.LIBRARY,
         recordSourceError: (CoverErrorCode, Int) -> Unit,
     ): CoverScrapeResult {
         val onlyMissing = AppSettingsStore.isCoverScraperOnlyMissing(context)
+        val includeCovers = mode == ScrapeMode.LIBRARY
+        val includeNames = !includeCovers || AppSettingsStore.scrapeTitles(context)
+        val refresh = mode == ScrapeMode.REFRESH_TITLES || (includeCovers && !AppSettingsStore.onlyMissingTitles(context))
+        val preference = AppSettingsStore.effectiveTitleLanguage(context)
         val sources = AppSettingsStore.getCoverScraperSourceOrder(context)
             .filter { AppSettingsStore.isCoverScraperSourceEnabled(context, it) }
 
         var updatedCount = 0
+        var titleCount = 0
         var skippedCount = 0
         var failedCount = 0
         val sourceErrors = mutableMapOf<CoverErrorCode, Int>()
@@ -84,49 +97,49 @@ object CoverScraperService {
         try {
             val updatedGames = games.map { game ->
                 coroutineContext.ensureActive()
-                // 图标兜底的产物不算「已有封面」：先剥离再探测本地封面，之后在线来源仍可替换它
-                val base = if (Xs4IconCover.isIconCoverUri(game.coverUri)) game.copy(coverUri = null) else game
-                val local = runCatchingCancellable { EngineScanner.applyLocalCover(context, base) }.getOrDefault(base)
-                val updated = if (keepsLocalCover(onlyMissing, local.coverUri)) {
-                    if (local.coverUri != game.coverUri) updatedCount++ else skippedCount++
-                    local
-                } else {
-                    val scraped = sources.firstNotNullOfOrNull { source ->
-                        coroutineContext.ensureActive()
-                        runCatchingCancellable { scrapeWithSource(context, local.copy(coverUri = null), source) }
-                            .onFailure { failure ->
-                                val code = failure.toCoverErrorCode()
-                                sourceErrors[code] = (sourceErrors[code] ?: 0) + 1
-                            }
-                            .getOrNull()?.asCoverOnlyUpdateFrom(local)
-                    }
-                    if (scraped != null && !scraped.coverUri.isNullOrBlank()) {
-                        updatedCount++
-                        scraped
-                    } else {
-                        // 本地与在线来源都没有封面，才由 XSYS4 图标兜底；仍无封面时保留原游戏（含原图标）
-                        val resolved = applyXs4IconCover(context, local).takeIf { !it.coverUri.isNullOrBlank() } ?: game
-                        if (resolved.coverUri != game.coverUri) {
-                            updatedCount++
-                        } else if (sources.isEmpty()) {
-                            skippedCount++
-                        } else {
-                            failedCount++
-                        }
-                        resolved
-                    }
+                val local = if (includeCovers) {
+                    val base = if (Xs4IconCover.isIconCoverUri(game.coverUri)) game.copy(coverUri = null) else game
+                    runCatchingCancellable { EngineScanner.applyLocalCover(context, base) }.getOrDefault(base)
+                } else game
+                val requestCover = includeCovers && !keepsLocalCover(onlyMissing, local.coverUri)
+                val names = TitleCollection(game, refresh)
+                val target = (game.titles.language ?: preference)?.takeIf { it in GameTitleLanguage.translations }
+                // Explicit name-only jobs with no preferred translation collect all available languages.
+                fun needNames() = includeNames && when {
+                    target != null -> names.needs(target)
+                    includeCovers -> false
+                    else -> GameTitleLanguage.translations.any(names::needs)
                 }
-                // 封面或 VNDB/Bangumi/Hikarinagi/NextMoe 元数据任一变化都要回调持久化（仅元数据变化时封面 URI 可能不变）
-                if (updated.coverUri != game.coverUri || updated.coverSource != game.coverSource ||
-                    updated.vndbId != game.vndbId || updated.bangumiId != game.bangumiId ||
-                    updated.hikarinagiId != game.hikarinagiId || updated.nextmoeId != game.nextmoeId ||
-                    updated.metadataTitle != game.metadataTitle
-                ) {
-                    onCoverUpdated(game, updated)
+                val requested = requestCover || needNames()
+                var cover: ScanGame? = null
+                for (source in sources) {
+                    val download = requestCover && cover == null
+                    if (!download && !needNames()) break
+                    coroutineContext.ensureActive()
+                    val result = runCatchingCancellable {
+                        scrapeWithSource(context, local.copy(coverUri = null), source, download,
+                            if (includeNames) names else null, target, needNames())
+                    }.onFailure { failure ->
+                        val code = failure.toCoverErrorCode()
+                        sourceErrors[code] = (sourceErrors[code] ?: 0) + 1
+                    }.getOrNull()
+                    if (download && !result?.coverUri.isNullOrBlank()) cover = result?.asCoverOnlyUpdateFrom(local)
                 }
+                val resolved = cover ?: if (requestCover) {
+                    applyXs4IconCover(context, local).takeIf { !it.coverUri.isNullOrBlank() } ?: game
+                } else local
+                val updated = resolved.copy(titles = names.result())
+                val changedCover = cover != null || resolved.coverUri != game.coverUri
+                val changedNames = updated.titles != game.titles
+                if (changedCover) updatedCount++
+                if (changedNames) titleCount++
+                if (!changedCover && !changedNames) {
+                    if (requested && sources.isNotEmpty() && !names.hasResult) failedCount++ else skippedCount++
+                }
+                if (updated != game) onCoverUpdated(game, updated)
                 updated
             }
-            return CoverScrapeResult(updatedGames, updatedCount, skippedCount, failedCount)
+            return CoverScrapeResult(updatedGames, updatedCount, skippedCount, failedCount, titleCount)
         } finally {
             // 取消或持久化回调中断时，仍汇总此前已捕获的来源故障；不把中断自身算作来源失败。
             sourceErrors.forEach { (code, count) ->
@@ -163,7 +176,8 @@ object CoverScraperService {
             return CoverSearchResult.Failure(CoverErrorCode.SOURCE_DISABLED)
         }
         return runCatchingCancellable {
-            searchWithSource(context, source, query, limit.coerceIn(1, 10), vndbId?.takeIf { it.isNotBlank() })
+            searchWithSource(context, source, query, limit.coerceIn(1, 10),
+                vndbId?.takeIf { source == AppSettingsStore.COVER_SOURCE_NEXTMOE && it.isNotBlank() })
         }
             .fold(
                 onSuccess = { CoverSearchResult.Success(it) },
@@ -262,9 +276,13 @@ object CoverScraperService {
             )
         } ?: return null
         var replacedCoverUri: String? = game.coverUri
+        val includeNames = AppSettingsStore.scrapeTitles(context) && AppSettingsStore.isCoverScraperSourceEnabled(context, candidate.source)
         val persisted = GameLibraryFacade.updateGameCoverMetadata(context, game.uri) { current ->
             replacedCoverUri = current.coverUri
-            current.mergeCoverBind(candidate).copy(coverUri = cover, coverSource = candidate.source)
+            val titles = if (includeNames) TitleCollection(current, refresh = !AppSettingsStore.onlyMissingTitles(context)).apply {
+                add(candidate.source, candidate.names)
+            }.result() else current.titles
+            current.mergeCoverBind(candidate).copy(coverUri = cover, coverSource = candidate.source, titles = titles)
         }
         if (persisted != null) {
             // 通知游戏库变更：即使用户旋转屏幕取消了 UI 协程，MainLibraryViewModel 也会从 Room 同步最新封面字段
@@ -303,15 +321,40 @@ object CoverScraperService {
         metadataTitle = candidate.metadataTitle?.takeIf { title -> title.isNotBlank() } ?: metadataTitle,
     )
 
-    private fun scrapeWithSource(context: Context, game: ScanGame, source: String): ScanGame? =
-        when (source) {
-            AppSettingsStore.COVER_SOURCE_HIKARINAGI -> HikarinagiCoverSource.fetchBestCover(context, game)
-            AppSettingsStore.COVER_SOURCE_BANGUMI -> BangumiCoverService.fetchBestCover(context, game)
-            AppSettingsStore.COVER_SOURCE_STEAM -> SteamCoverSource.fetchBestCover(context, game)
-            AppSettingsStore.COVER_SOURCE_VNDB -> VndbCoverService.fetchBestCover(context, game)
-            AppSettingsStore.COVER_SOURCE_NEXTMOE -> NextMoeCoverService.fetchBestCover(context, game)
+    private fun scrapeWithSource(
+        context: Context,
+        game: ScanGame,
+        source: String,
+        download: Boolean,
+        names: TitleCollection?,
+        target: GameTitleLanguage?,
+        lookupTitles: Boolean,
+    ): ScanGame? {
+        fun collect(hits: List<CoverSearchCandidate>): CoverSearchCandidate? {
+            val match = LocalizedTitleResolver.match(game, hits) ?: return null
+            names?.add(source, match.names)
+            return match
+        }
+        return when (source) {
+            AppSettingsStore.COVER_SOURCE_BANGUMI -> BangumiCoverService.fetchBestCover(context, game, download) { collect(it) }
+            AppSettingsStore.COVER_SOURCE_NEXTMOE -> {
+                val candidates = NextMoeCoverService.batchCandidates(context, game)
+                val exact = collect(candidates)
+                if (download) NextMoeCoverService.fetchBestCover(context, game, exact?.let(::listOf) ?: candidates) else null
+            }
+            AppSettingsStore.COVER_SOURCE_VNDB -> {
+                val hits = searchWithSource(context, source, game.title, 5, game.vndbId)
+                val hit = collect(hits) ?: hits.firstOrNull() ?: return null
+                if (!download || hit.coverUrl.isBlank()) return null
+                val uri = CoverImageCache.download(context, hit.downloadUrl ?: hit.coverUrl,
+                    "vndb_${stableKey(game.uri)}", source = source) ?: return null
+                game.copy(coverUri = uri, coverSource = source, vndbId = hit.id, metadataTitle = hit.metadataTitle)
+            }
+            AppSettingsStore.COVER_SOURCE_HIKARINAGI -> HikarinagiCoverSource.fetchBestCover(context, game, download, names.takeIf { lookupTitles })
+            AppSettingsStore.COVER_SOURCE_STEAM -> SteamCoverSource.fetchBestCover(context, game, download, names.takeIf { lookupTitles }, target)
             else -> null
         }
+    }
 
     private fun searchWithSource(
         context: Context,
@@ -327,7 +370,7 @@ object CoverScraperService {
             // 条目 id 与标题（与 Hikarinagi 分支的 requireCover 透传一致）
             AppSettingsStore.COVER_SOURCE_BANGUMI -> BangumiCoverService.searchCandidates(keyword, limit, requireCover, context)
             AppSettingsStore.COVER_SOURCE_STEAM -> SteamCoverSource.searchCandidates(keyword, limit)
-            AppSettingsStore.COVER_SOURCE_VNDB -> VndbCoverService.searchCandidates(context, keyword, limit).map {
+            AppSettingsStore.COVER_SOURCE_VNDB -> VndbCoverService.searchCandidates(context, keyword, limit, vndbId).map {
                 CoverSearchCandidate(
                     source = AppSettingsStore.COVER_SOURCE_VNDB,
                     id = it.id,
@@ -339,6 +382,7 @@ object CoverScraperService {
                     downloadUrl = it.coverUrl.takeIf { url -> url.isNotBlank() },
                     vndbId = it.id.takeIf { id -> id.isNotBlank() },
                     metadataTitle = it.title.ifBlank { it.originalTitle }.trim().ifBlank { null },
+                    names = it.names,
                 )
             }
             AppSettingsStore.COVER_SOURCE_NEXTMOE -> NextMoeCoverService.searchCandidates(keyword, vndbId, limit, context)
@@ -361,14 +405,31 @@ private object HikarinagiCoverSource {
     private const val SEARCH_URL = "https://api.hikarinagi.org/v3/search"
     private const val IMAGE_BASE_URL = "https://imagesp.yurari.moe/"
 
-    fun fetchBestCover(context: Context, game: ScanGame): ScanGame? {
+    fun fetchBestCover(context: Context, game: ScanGame, download: Boolean, names: TitleCollection?): ScanGame? {
         val token = HikarinagiAuthService.getValidAccessToken(context) ?: return null
         val query = cleanTitle(game.title)
-        if (query.isBlank()) return null
-
-        val candidate = searchRawCandidates(context, token, query, 5, requireCover = true)
-            .maxByOrNull { it.score }
-            ?: return null
+        val bound = game.hikarinagiId?.takeIf { it.isNotBlank() }
+        val hits = if ((download || bound == null) && query.isNotBlank()) {
+            searchRawCandidates(context, token, query, 5, requireCover = false)
+        } else emptyList()
+        val id = bound ?: hits.singleOrNull { it.title.equals(query, ignoreCase = true) }?.id
+            ?: hits.singleOrNull()?.id
+        if (names != null) {
+            if (id != null && id.all(Char::isDigit)) {
+                val detail = runCatchingCancellable {
+                    httpJson("https://api.hikarinagi.org/v3/galgames/$id", headers = mapOf("Authorization" to "Bearer $token"))
+                        ?.optJSONObject("data")
+                }.getOrNull()
+                if (detail != null && detail.optNonBlankString("id") == id) {
+                    val values = LocalizedTitleResolver.hikari(detail)
+                    if (id == bound || values.values.any { it.equals(query, true) } ||
+                        detail.optNonBlankString("origin_title").equals(query, true)
+                    ) names.add(AppSettingsStore.COVER_SOURCE_HIKARINAGI, values)
+                }
+            }
+        }
+        if (!download) return null
+        val candidate = hits.filter { it.coverUrl.isNotBlank() && (id == null || it.id == id) }.maxByOrNull { it.score } ?: return null
 
         val cover = CoverImageCache.download(
             context,
@@ -482,13 +543,40 @@ private object SteamCoverSource {
     private const val SEARCH_URL = "https://store.steampowered.com/api/storesearch/"
     private const val DETAILS_URL = "https://store.steampowered.com/api/appdetails"
 
-    fun fetchBestCover(context: Context, game: ScanGame): ScanGame? {
+    fun fetchBestCover(
+        context: Context, game: ScanGame, download: Boolean, names: TitleCollection?, target: GameTitleLanguage?,
+    ): ScanGame? {
         val query = cleanTitle(game.title)
         if (query.isBlank()) return null
-        for (candidate in searchCandidates(query, 3)) {
+        val candidates = searchCandidates(query, 3, if (names != null && !download) "japanese" else "schinese")
+        val match = LocalizedTitleResolver.match(game, candidates)
+        var details: JSONObject? = null
+        var requestedDetails = false
+        if (names != null && match != null) {
+            val source = AppSettingsStore.COVER_SOURCE_STEAM
+            names.add(source, LocalizedTitleResolver.steam(match.title, GameTitleLanguage.JAPANESE, null))
+            val language = when (target) {
+                GameTitleLanguage.ENGLISH -> "english"
+                GameTitleLanguage.SIMPLIFIED -> "schinese"
+                GameTitleLanguage.TRADITIONAL -> "tchinese"
+                else -> null
+            }
+            if (target != null && language != null && names.needs(target)) {
+                requestedDetails = language == "schinese"
+                val data = runCatchingCancellable {
+                    httpJson("$DETAILS_URL?appids=${match.id}&l=$language&cc=CN")?.optJSONObject(match.id)
+                        ?.optJSONObject("data")
+                }.getOrNull()
+                if (requestedDetails) details = data
+                val text = data?.optNonBlankString("name")
+                if (text != null) names.add(source, LocalizedTitleResolver.steam(text, target, match.title))
+            }
+        }
+        if (!download) return null
+        for (candidate in match?.let(::listOf) ?: candidates) {
             val appId = candidate.id.toIntOrNull() ?: continue
             val cover = CoverImageCache.download(context, candidate.coverUrl, "steam_${stableKey(game.uri)}", source = AppSettingsStore.COVER_SOURCE_STEAM)
-                ?: downloadSteamHeader(context, game, appId)
+                ?: if (requestedDetails) downloadHeader(context, game, details) else downloadSteamHeader(context, game, appId)
             if (cover != null) {
                 return game.copy(
                     coverUri = cover,
@@ -499,10 +587,10 @@ private object SteamCoverSource {
         return null
     }
 
-    fun searchCandidates(keyword: String, limit: Int): List<CoverSearchCandidate> {
+    fun searchCandidates(keyword: String, limit: Int, language: String = "schinese"): List<CoverSearchCandidate> {
         val query = cleanTitle(keyword)
         if (query.isBlank()) return emptyList()
-        val search = httpJson("$SEARCH_URL?term=${query.urlEncode()}&l=schinese&cc=CN")
+        val search = httpJson("$SEARCH_URL?term=${query.urlEncode()}&l=$language&cc=CN")
             ?: throw CoverSearchException(CoverErrorCode.STEAM_NETWORK)
         val items = search.optJSONArray("items") ?: return emptyList()
         return (0 until minOf(items.length(), limit.coerceIn(1, 10))).mapNotNull { index ->
@@ -522,10 +610,11 @@ private object SteamCoverSource {
 
     fun downloadSteamHeader(context: Context, game: ScanGame, appId: Int): String? {
         val details = httpJson("$DETAILS_URL?appids=$appId&l=schinese&cc=CN") ?: return null
-        val header = details.optJSONObject(appId.toString())
-            ?.optJSONObject("data")
-            ?.optNonBlankString("header_image")
-            .orEmpty()
+        return downloadHeader(context, game, details.optJSONObject(appId.toString())?.optJSONObject("data"))
+    }
+
+    private fun downloadHeader(context: Context, game: ScanGame, data: JSONObject?): String? {
+        val header = data?.optNonBlankString("header_image").orEmpty()
         if (header.isBlank()) return null
         return CoverImageCache.download(context, header, "steam_${stableKey(game.uri)}", source = AppSettingsStore.COVER_SOURCE_STEAM)
     }

@@ -61,7 +61,7 @@ object CoverScrapeTaskManager {
     private var activeGeneration = 0L
     private var nextEventId = 0L
 
-    fun start(context: Context, games: List<ScanGame>? = null): Boolean {
+    fun start(context: Context, games: List<ScanGame>? = null, mode: ScrapeMode = ScrapeMode.LIBRARY): Boolean {
         val appContext = context.applicationContext
         synchronized(lock) {
             if (job?.isActive == true) return false
@@ -72,13 +72,15 @@ object CoverScrapeTaskManager {
                     val (input, initialRevisions) = withContext(Dispatchers.IO) {
                         GameLibraryFacade.loadGamesWithBindingRevisions(appContext, games)
                     }
-                    val result = CoverScraperService.scrapeLibraryCovers(appContext, input) { original, scraped ->
+                    var titlesAccepted = 0
+                    val result = CoverScraperService.scrapeLibraryCovers(appContext, input, mode) { original, scraped ->
                         val (persisted, revisions) = withContext(NonCancellable + Dispatchers.IO) {
                             val expectedRev = initialRevisions[original.uri]
                                 ?: GameLibraryFacade.BindingRevisionSnapshot()
                             persistScrapedCover(appContext, original, scraped, expectedRev)
                         }
                         if (persisted != null && isCurrentGeneration(generation)) {
+                            if (scraped.titles != original.titles && persisted.titles == scraped.titles) titlesAccepted++
                             _gameUpdates.emit(
                                 ScrapedCoverUpdate(
                                     game = persisted,
@@ -95,7 +97,7 @@ object CoverScrapeTaskManager {
                     val mergedGames = withContext(NonCancellable + Dispatchers.IO) {
                         GameLibraryFacade.loadGames(appContext)
                     }
-                    postFinished(generation = generation, result = result.copy(games = mergedGames), error = null)
+                    postFinished(generation = generation, result = result.copy(games = mergedGames, titleCount = titlesAccepted), error = null)
                 } catch (e: CancellationException) {
                     postFinished(generation = generation, result = null, error = CoverErrorCode.CANCELLED)
                     throw e
@@ -147,7 +149,8 @@ object CoverScrapeTaskManager {
                 nextmoeRevisionUnchanged = currentRevision.nextmoe == expectedRevision.nextmoe,
             )
         }
-        if (persisted != null) {
+        if (scraped.coverUri == original.coverUri) return persisted to revisionsAfter
+        if (persisted != null && persisted.coverUri == scraped.coverUri) {
             // 换封面成功后清理被替换的旧图。mergeScrapedCover 仅在 current 与任务快照一致时生效，
             // 因此此时 original.coverUri 就是落库前的旧封面；deleteCachedCover 只在 covers_remote
             // 目录内删除，并自动跳过与新封面相同的文件（重复刮削同一 URL 时新旧为同一文件）。
@@ -161,7 +164,7 @@ object CoverScrapeTaskManager {
                 CoverImageCache.deleteCachedCover(context, scraped.coverUri, exceptUri = currentCover)
             }
         }
-        return null to revisionsAfter
+        return persisted to revisionsAfter
     }
 
     private fun isCurrentGeneration(generation: Long): Boolean = synchronized(lock) {
@@ -213,35 +216,28 @@ internal fun mergeScrapedCover(
     bangumiRevisionUnchanged: Boolean = true,
     hikarinagiRevisionUnchanged: Boolean = true,
     nextmoeRevisionUnchanged: Boolean = true,
-): ScanGame =
-    if (current.coverUri == original.coverUri && current.coverSource == original.coverSource) {
-        current.copy(
-            coverUri = scraped.coverUri,
-            coverSource = scraped.coverSource,
-            // 已有绑定优先（仅在为空时以刮削命中填充）：游玩状态绑定不写封面列、必过本护栏，
-            // 「刮削值优先」会让标题首条候选静默改写手工绑定，后续状态写入打到错误的远端条目。
-            // 回填另须与任务快照及逐源绑定修订号一致（BK-40）：解绑进行中、或任务期间曾绑定后
-            // 又解绑使 current 回到 null 时均不回填，否则批量刮削会把刚解绑的绑定静默接回去；
-            // 正常绑定窗口（未修改过绑定且 current 与 original 一致为空）仍回填，既有行为不变
-            vndbId = current.vndbId?.takeIf { it.isNotBlank() }
-                ?: scraped.vndbId?.takeIf {
-                    it.isNotBlank() && vndbRevisionUnchanged && current.vndbId == original.vndbId
-                },
-            bangumiId = current.bangumiId?.takeIf { it.isNotBlank() }
-                ?: scraped.bangumiId?.takeIf {
-                    it.isNotBlank() && bangumiRevisionUnchanged && current.bangumiId == original.bangumiId
-                },
-            hikarinagiId = current.hikarinagiId?.takeIf { it.isNotBlank() }
-                ?: scraped.hikarinagiId?.takeIf {
-                    it.isNotBlank() && hikarinagiRevisionUnchanged && current.hikarinagiId == original.hikarinagiId
-                },
-            nextmoeId = current.nextmoeId?.takeIf { it.isNotBlank() }
-                ?: scraped.nextmoeId?.takeIf {
-                    it.isNotBlank() && nextmoeRevisionUnchanged && current.nextmoeId == original.nextmoeId
-                },
-            metadataTitle = current.metadataTitle?.takeIf { it.isNotBlank() }
-                ?: scraped.metadataTitle?.takeIf { it.isNotBlank() },
-        )
-    } else {
-        current
+): ScanGame {
+    val sameBinding = vndbRevisionUnchanged && bangumiRevisionUnchanged && hikarinagiRevisionUnchanged && nextmoeRevisionUnchanged
+    val titles = if (sameBinding && current.title == original.title && current.titles == original.titles) {
+        scraped.titles
+    } else current.titles
+    if (current.coverUri != original.coverUri || current.coverSource != original.coverSource) {
+        return if (titles == current.titles) current else current.copy(titles = titles)
     }
+    return current.copy(
+        titles = titles,
+        coverUri = scraped.coverUri,
+        coverSource = scraped.coverSource,
+        // 已有绑定优先。逐源检查修订号，防止任务期间先绑定再解绑的 ID 被回填（BK-40）。
+        vndbId = current.vndbId?.takeIf { it.isNotBlank() }
+            ?: scraped.vndbId?.takeIf { it.isNotBlank() && vndbRevisionUnchanged && current.vndbId == original.vndbId },
+        bangumiId = current.bangumiId?.takeIf { it.isNotBlank() }
+            ?: scraped.bangumiId?.takeIf { it.isNotBlank() && bangumiRevisionUnchanged && current.bangumiId == original.bangumiId },
+        hikarinagiId = current.hikarinagiId?.takeIf { it.isNotBlank() }
+            ?: scraped.hikarinagiId?.takeIf { it.isNotBlank() && hikarinagiRevisionUnchanged && current.hikarinagiId == original.hikarinagiId },
+        nextmoeId = current.nextmoeId?.takeIf { it.isNotBlank() }
+            ?: scraped.nextmoeId?.takeIf { it.isNotBlank() && nextmoeRevisionUnchanged && current.nextmoeId == original.nextmoeId },
+        metadataTitle = current.metadataTitle?.takeIf { it.isNotBlank() }
+            ?: scraped.metadataTitle?.takeIf { it.isNotBlank() },
+    )
+}

@@ -370,6 +370,7 @@ internal fun encodeCoverSearchCandidate(candidate: CoverSearchCandidate): String
         .put("hikarinagiId", candidate.hikarinagiId)
         .put("nextmoeId", candidate.nextmoeId)
         .put("metadataTitle", candidate.metadataTitle)
+        .put("names", JSONObject(candidate.names.mapKeys { it.key.code }))
         .toString()
 
 internal fun decodeCoverSearchCandidate(encoded: String): CoverSearchCandidate? = runCatching {
@@ -392,5 +393,11 @@ internal fun decodeCoverSearchCandidate(encoded: String): CoverSearchCandidate? 
         hikarinagiId = json.optNonBlankString("hikarinagiId"),
         nextmoeId = json.optNonBlankString("nextmoeId"),
         metadataTitle = json.optNonBlankString("metadataTitle"),
+        names = buildMap {
+            val names = json.optJSONObject("names") ?: return@buildMap
+            for (lang in com.tyranor.next.core.game.model.GameTitleLanguage.translations) {
+                names.optNonBlankString(lang.code)?.let { put(lang, it) }
+            }
+        },
     )
 }.getOrNull()
