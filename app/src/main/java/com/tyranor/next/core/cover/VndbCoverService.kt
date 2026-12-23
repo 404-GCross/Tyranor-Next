@@ -19,7 +19,7 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
+import java.util.UUID
 
 data class VndbCandidate(
     val id: String,
@@ -39,7 +39,6 @@ object VndbCoverService {
     private const val ENDPOINT = "https://api.vndb.org/kana/vn"
     private const val FIELDS =
         "title,alttitle,titles.lang,titles.title,titles.latin,titles.official,titles.main,released,image.url,image.thumbnail,developers.name,developers.original"
-    private val customCoverFileLock = Any()
 
     internal fun parseSearchResults(text: String, preferLarge: Boolean): List<VndbCandidate> {
         val results = JSONObject(text).optJSONArray("results") ?: return emptyList()
@@ -52,11 +51,6 @@ object VndbCoverService {
         }
     }
 
-    /**
-     * 将用户从相册选择的图片保存为该游戏的自定义封面，返回更新后的游戏（失败返回 null）。
-     * 先写入临时文件并计算内容短哈希（`custom_<gameKey>_<hash>.<ext>`），校验非空后再原子替换，
-     * 同名不同图也获得新 URI 以刷新缓存与列表；失败/取消仅清理本次新建文件，绝不破坏已有封面。
-     */
     internal fun customCoverExtension(mimeType: String?): String =
         when (mimeType?.trim()?.lowercase()?.substringAfterLast('/')) {
             "png" -> "png"
@@ -65,6 +59,7 @@ object VndbCoverService {
             else -> "jpg"
         }
 
+    /** 相册图片校验后原子移入本次保存独占的路径；旧请求清理时不能删除另一次提交的图片。 */
     fun saveCustomCover(
         context: Context,
         game: ScanGame,
@@ -96,11 +91,9 @@ object VndbCoverService {
         val wasInLibrary = expectedGeneration != null || GameLibraryFacade.loadGames(context).any { it.uri == game.uri }
         var tmpFile: File? = null
         var createdTarget: File? = null
-        var targetUriForCleanup: String? = null
         return try {
             val tempFile = File.createTempFile("custom_${gameKey}_", ".$ext.tmp", dir)
             tmpFile = tempFile
-            val digest = MessageDigest.getInstance("SHA-1")
             var total = 0L
             openStream()?.use { input ->
                 FileOutputStream(tempFile).use { output ->
@@ -111,23 +104,15 @@ object VndbCoverService {
                         if (read == 0) continue
                         total += read
                         if (total > CoverImageCache.MAX_COVER_BYTES) return null
-                        digest.update(buffer, 0, read)
                         output.write(buffer, 0, read)
                     }
                 }
             } ?: return null
             if (total <= 0L) return null
-            val contentHash = digest.digest().take(6).joinToString("") { "%02x".format(it) }
-            val target = File(dir, "custom_${gameKey}_$contentHash.$ext")
+            val target = File(dir, "custom_${gameKey}_${UUID.randomUUID()}.$ext")
             val targetUri = toUriString(target)
-            targetUriForCleanup = targetUri
-            synchronized(customCoverFileLock) {
-                val existedBefore = target.isFile && target.length() > 0L
-                if (!existedBefore) {
-                    CoverImageCache.moveTempCover(tempFile, target)
-                    createdTarget = target
-                }
-            }
+            CoverImageCache.moveTempCover(tempFile, target)
+            createdTarget = target
             if (!wasInLibrary) {
                 // 未入库条目的独立调用只生成副本，不能修改复制期间刚入库的同路径游戏。
                 CoverImageCache.deleteCachedCover(context, game.coverUri, exceptUri = targetUri)
@@ -150,14 +135,7 @@ object VndbCoverService {
             null
         } finally {
             tmpFile?.delete()
-            createdTarget?.let { file ->
-                val uri = targetUriForCleanup
-                synchronized(customCoverFileLock) {
-                    if (uri == null || GameLibraryFacade.loadGames(context).none { it.coverUri == uri }) {
-                        file.delete()
-                    }
-                }
-            }
+            createdTarget?.delete()
         }
     }
 

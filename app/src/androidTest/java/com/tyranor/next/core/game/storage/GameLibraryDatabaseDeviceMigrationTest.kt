@@ -13,6 +13,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.tyranor.next.core.cover.CoverScrapeTaskManager
 import com.tyranor.next.core.cover.NextMoeCoverService
 import com.tyranor.next.core.engine.EngineType
+import com.tyranor.next.core.game.dossier.DossierBackupCodec
 import com.tyranor.next.core.game.model.GameLocalizedTitle
 import com.tyranor.next.core.game.model.GameTitleEdit
 import com.tyranor.next.core.game.model.GameTitleLanguage
@@ -26,6 +27,7 @@ import com.tyranor.next.core.settings.AppStorageNames
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -108,6 +110,72 @@ class GameLibraryDatabaseDeviceMigrationTest {
                 assertEquals(listOf("/games/Original"), dao.searchGameUris("alternate", "alternate"))
                 assertEquals(0, db.gameDossierDao().count())
             }
+        }
+    }
+
+    @Test
+    fun offlineTitleBackupSurvivesV8RewritingTheSharedDossierMirror() {
+        val app = targetContext()
+        val prefsName = "test_dossier_title_rollback"
+        val prefs = app.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        val ctx = object : ContextWrapper(app) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int) = prefs
+        }
+        val names = GameTitles(custom = "收藏", language = GameTitleLanguage.ENGLISH, localized = mapOf(
+            GameTitleLanguage.ENGLISH to GameLocalizedTitle("One", "Mine", "nextmoe", alternatives = listOf("Two")),
+        ))
+        val game = ScanGame("Old", "/gone", EngineType.ONS, "0.txt", titles = names)
+        val row = GameDossierEntity.create("offline", game, 1L, boundUri = null, detachedAt = 2L)
+        val returned = GameDossierEntity.create(
+            "returned", game.copy(title = "旧版标题", uri = "/games/Original"), 1L, boundUri = null, detachedAt = 2L,
+        )
+        try {
+            openConfiguredDbAsSingleton(ctx, registerDb("test_before_v8_rollback.db")) { db ->
+                runBlocking {
+                    db.gameDossierDao().upsert(listOf(row, returned))
+                    GameLibraryRepository.flushPrefsMirrorForTest(ctx)
+                }
+            }
+            // 旧版保留档案 id，但重写 game 时只能输出前 16 列。
+            val mirror = JSONArray(prefs.getString("game_dossiers", null)!!)
+            for (i in 0 until mirror.length()) {
+                val item = mirror.getJSONObject(i)
+                item.put("game", item.getString("game").substringBeforeLast('\u0001'))
+            }
+            prefs.edit().putString("game_dossiers", mirror.toString()).commit()
+            assertTrue(DossierBackupCodec.decode(mirror.toString()).all { it.toModel().titles.localized.isEmpty() })
+            assertEquals(names, DossierBackupCodec.decode(
+                mirror.toString(), GameLibraryRepository.dossierTitleBackup(ctx),
+            ).single { it.dossierId == "offline" }.toModel().titles)
+
+            val name = registerDb("test_after_v8_rollback.db")
+            seedTitleV6(ctx, name)
+            upgradeRaw(ctx, name, 8) { db ->
+                GameLibraryDatabase.MIGRATION_6_7.migrate(db)
+                GameLibraryDatabase.MIGRATION_7_8.migrate(db)
+                for (id in listOf("offline", "unrelated", "returned")) {
+                    db.execSQL(
+                        "INSERT INTO game_dossiers (dossier_id, last_uri, playtime_key, settings_key, notes_key, guide_key, " +
+                            "title, engine, launch_target, last_opened_at, created_at, updated_at) " +
+                            "VALUES (?, '/gone', ?, ?, ?, ?, 'Old', 'ONS', '0.txt', 0, 1, 2)",
+                        arrayOf(id, id, id, id, id),
+                    )
+                }
+                db.execSQL("UPDATE game_dossiers SET bound_uri='/games/Original', last_uri='/games/Original', " +
+                    "title='旧版标题' WHERE dossier_id='returned'")
+            }
+            openConfiguredDbAsSingleton(ctx, name) { db ->
+                runBlocking {
+                    val rows = db.gameDossierDao().all().associateBy { it.dossierId }
+                    assertEquals(names, rows.getValue("offline").toModel().titles)
+                    assertEquals(GameTitles(legacy = "Old"), rows.getValue("unrelated").toModel().titles)
+                    assertEquals(names, db.gameLibraryDao().quickWithTitles().single().toModel().titles)
+                    assertEquals(listOf("/games/Original"), db.gameLibraryDao().searchGameUris("Two", "two"))
+                }
+            }
+        } finally {
+            app.deleteSharedPreferences(prefsName)
         }
     }
 
@@ -568,6 +636,14 @@ class GameLibraryDatabaseDeviceMigrationTest {
                 assertNull(rejected.game)
                 assertEquals(original, GameLibraryFacade.loadGames(context).single())
                 sql.execSQL("DROP TRIGGER reject_title")
+                // 已排队的改名只变更 custom，previous 仍然包含上一笔已回滚的译名。
+                val renamed = changed.copy(titles = changed.titles.copy(custom = "My title"))
+                runBlocking {
+                    GameLibraryRepository.applyDiff(context, listOf(changed), listOf(renamed))
+                    assertEquals(renamed, db.gameLibraryDao().libraryWithTitles().single().toModel())
+                    assertEquals(listOf(original.uri), db.gameLibraryDao().searchGameUris("别名", "别名"))
+                    GameLibraryRepository.applyDiff(context, listOf(renamed), listOf(original))
+                }
                 val committed = GameLibraryFacade.commitCoverUpdate(context, original.uri) { changed }
                 assertEquals(changed, committed.game)
                 assertEquals(changed, runBlocking { db.gameLibraryDao().libraryWithTitles().single().toModel() })

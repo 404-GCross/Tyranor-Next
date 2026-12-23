@@ -372,7 +372,11 @@ object GameLibraryFacade {
             notifyGamesChanged()
             return CoverCommit(null, pending.revisions, failed = true)
         }
-        val stillCurrent = bindingRevision(uri).entryGeneration == pending.revisions.entryGeneration
+        // 首次从库读取的条目与刚移除的条目都可能没有代次记录，必须同时确认仍在库内。
+        val stillCurrent = pending.game != null && synchronized(cacheLock) {
+            loadGamesLocked(context).any { it.uri == uri } &&
+                bindingRevision(uri).entryGeneration == pending.revisions.entryGeneration
+        }
         return CoverCommit(pending.game.takeIf { stillCurrent }, pending.revisions, committedCoverUri = pending.game?.coverUri)
     }
 

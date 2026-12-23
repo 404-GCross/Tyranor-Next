@@ -10,6 +10,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 import com.tyranor.next.core.game.dossier.DossierV7Row
 import com.tyranor.next.core.game.dossier.upgradeV7Dossiers
 import com.tyranor.next.core.game.model.GameTitles
+import com.tyranor.next.core.game.scan.GameRecordCodec
 import com.tyranor.next.core.settings.AppStorageNames
 
 /**
@@ -173,11 +174,24 @@ internal abstract class GameLibraryDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE game_dossiers ADD COLUMN title_snapshot TEXT")
                 // 已离库的旧名称只存在于档案。接回后即使重扫得到不同的本地名称，也要能找回旧名。
-                db.query("SELECT dossier_id, title FROM game_dossiers WHERE bound_uri IS NULL AND engine != 'UNKNOWN'").use { rows ->
+                val backup = context?.let(GameLibraryRepository::dossierTitleBackup).orEmpty()
+                db.query(
+                    "SELECT dossier_id, title, last_uri, engine, launch_target, vndb_id, bangumi_id, hikarinagi_id, nextmoe_id " +
+                        "FROM game_dossiers WHERE bound_uri IS NULL",
+                ).use { rows ->
                     while (rows.moveToNext()) {
+                        val saved = backup[rows.getString(0)]?.takeIf { old ->
+                            old.title == rows.getString(1) && old.uri == rows.getString(2) &&
+                                old.engine.name == rows.getString(3) && old.launchTarget == rows.getString(4) &&
+                                !GameRecordCodec.hasConflictingBinding(
+                                    old, rows.getString(5), rows.getString(6), rows.getString(7), rows.getString(8),
+                                )
+                        }
+                        if (saved == null && rows.getString(3) == "UNKNOWN") continue
+                        val titles = saved?.titles ?: GameTitles(legacy = rows.getString(1))
                         db.execSQL(
                             "UPDATE game_dossiers SET title_snapshot = ? WHERE dossier_id = ?",
-                            arrayOf(GameTitles(legacy = rows.getString(1)).encode(), rows.getString(0)),
+                            arrayOf(titles.encode(), rows.getString(0)),
                         )
                     }
                 }
@@ -193,7 +207,7 @@ internal abstract class GameLibraryDatabase : RoomDatabase() {
                         "scraped_title TEXT, manual_title TEXT, source TEXT, migrated INTEGER NOT NULL, " +
                         "PRIMARY KEY(game_uri, language), FOREIGN KEY(game_uri) REFERENCES games(uri) ON DELETE CASCADE)",
                 )
-                if (context != null) GameLibraryRepository.restoreTitleBackup(context, db)
+                if (context != null) GameLibraryRepository.restoreTitleBackup(context, db, backup)
             }
         }
 

@@ -171,12 +171,15 @@ internal object DossierLedger {
     ): ScanGame {
         val saved = dossier.toModel()
         val cover = saved.coverUri?.takeIf(coverUsable)
+        val placeholder = saved.engine == EngineType.UNKNOWN && (saved.titles == GameTitles.Empty ||
+            (saved.launchTarget.isBlank() && saved.runtimeModulePackage.isNullOrBlank() &&
+                saved.titles == GameTitles(legacy = saved.title)))
         // 手动解决资料冲突时只采用胜出的一组，不能从落选作品补齐缺失绑定或封面。
         val fallback = game.takeUnless { replace }
         return game.copy(
             // 补建的历史档案只有文件夹名，扫描得到的标题更准确。
             title = saved.title.takeIf { it.isNotBlank() && saved.engine != EngineType.UNKNOWN } ?: game.title,
-            titles = if (saved.engine == EngineType.UNKNOWN && saved.titles == GameTitles.Empty) game.titles else saved.titles,
+            titles = if (placeholder) game.titles else saved.titles,
             coverUri = cover ?: fallback?.coverUri,
             coverSource = if (cover != null) saved.coverSource else fallback?.coverSource,
             vndbId = saved.vndbId ?: fallback?.vndbId,

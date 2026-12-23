@@ -379,12 +379,19 @@ internal fun rememberGameQuickActionsController(
 
     // 打开相册选择自定义封面
     var pickerGeneration by rememberSaveable(game.uri) { mutableStateOf<Long?>(null) }
+    fun rejectPickedCover() {
+        AppNotice.makeText(context, coverSetFailedMessage, Toast.LENGTH_SHORT, AppNotice.Kind.Failure).show()
+        feedback.rejectCover()
+    }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-        val generation = pickerGeneration ?: return@rememberLauncherForActivityResult
+        val generation = pickerGeneration
         pickerGeneration = null
-        if (uri == null) return@rememberLauncherForActivityResult
-        if (isBatchScrapingActive()) return@rememberLauncherForActivityResult
+        if (uri == null || isBatchScrapingActive()) return@rememberLauncherForActivityResult
         val targetGame = latestGame
+        if (generation == null || GameLibraryFacade.bindingRevision(targetGame.uri).entryGeneration != generation) {
+            rejectPickedCover()
+            return@rememberLauncherForActivityResult
+        }
         scope.launch {
             val appContext = context.applicationContext
             val updated = withContext(Dispatchers.IO) {
@@ -398,8 +405,7 @@ internal fun rememberGameQuickActionsController(
                     null
                 }
             }
-            if (GameLibraryFacade.bindingRevision(targetGame.uri).entryGeneration != generation) return@launch
-            if (updated != null) {
+            if (updated != null && GameLibraryFacade.bindingRevision(targetGame.uri).entryGeneration == generation) {
                 latestOnGameCoverUpdated(updated)
                 if (closeOnQuickAction) {
                     finishQuickAction()
@@ -407,9 +413,7 @@ internal fun rememberGameQuickActionsController(
                     MotionHaptics.perform(MotionHaptics.Kind.Confirm, requireTouch = false)
                 }
             } else {
-                AppNotice.makeText(context, coverSetFailedMessage, Toast.LENGTH_SHORT, AppNotice.Kind.Failure)
-                    .show()
-                feedback.rejectCover()
+                rejectPickedCover()
             }
         }
     }

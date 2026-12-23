@@ -125,6 +125,14 @@ class DossierLedgerTest {
         val returned = register(game("/games/lost", EngineType.ONS), orphan).single()
         assertEquals(orphan.dossierId, returned.dossierId)
         assertEquals("Title", DossierLedger.restoreProfile(game("/games/lost"), orphan) { true }.title)
+        val placeholder = orphan.copy(titleSnapshot = GameTitles(legacy = "lost").encode())
+        val scanned = game("/games/lost", title = "Confirmed")
+        val restored = DossierLedger.restoreProfile(scanned, placeholder) { true }
+        assertEquals("Confirmed", restored.titles.primary(restored.title, null))
+        val edited = placeholder.copy(titleSnapshot = GameTitles(custom = "Mine", legacy = "lost").encode())
+        assertEquals("Mine", DossierLedger.restoreProfile(scanned, edited) { true }.titles.custom)
+        val disabledModule = placeholder.copy(runtimeModulePackage = "org.example.engine")
+        assertEquals("lost", DossierLedger.restoreProfile(scanned, disabledModule) { true }.titles.legacy)
     }
 
     @Test
