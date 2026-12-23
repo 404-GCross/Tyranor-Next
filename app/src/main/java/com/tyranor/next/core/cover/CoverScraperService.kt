@@ -717,12 +717,11 @@ private object SteamCoverSource {
     }
 }
 
-/** 在线下载通过 downloadForBinding 逐次独占文件，其他写入不会在检查与删除间复用此路径。
- *  对本地封面和图标兜底仍核对引用；读库失败时保留文件。 */
+/** 独占文件名只能隔离图片创建，其他已排队的资料写入仍可能持有它。读库失败时保留文件。 */
 internal fun discardUncommittedCover(context: Context, cover: String?, previous: String?) {
     if (cover.isNullOrBlank() || cover == previous) return
     runCatchingCancellable {
-        if (GameLibraryFacade.loadGames(context).none { it.coverUri == cover }) {
+        GameLibraryFacade.evictUnusedCover(context, cover) {
             CoverImageCache.deleteCachedCover(context, cover, exceptUri = previous)
         }
     }

@@ -335,6 +335,20 @@ object GameLibraryFacade {
             .also { gamesCache = it }
     }
 
+    /** 失败前乐观发布的封面可能已被改名等整行写入复制。只在刮削/选图 IO 线程上使用，
+     * 等已有写入完成时不持有 cacheLock，检查与删除之间不允许新的条目资料写入。 */
+    internal fun evictUnusedCover(context: Context, uri: String, evict: () -> Unit) {
+        gameWrites.evictIfUnused(
+            referenced = {
+                gamesCache?.any { it.coverUri == uri } == true ||
+                    (!skipPersistForTest && GameLibraryRepository.readBlocking(context) {
+                        GameLibraryRepository.referencesCoverAfterWrites(it, uri)
+                    })
+            },
+            evict = evict,
+        )
+    }
+
     /**
      * 封面/绑定元数据单行更新（迁移方案阶段 2）：DB 只 UPDATE 封面与绑定相关列，封面刮削
      * 等高频路径不再触发整库序列化。返回更新后的游戏；游戏不在库中或封面/绑定七列均无变化

@@ -272,6 +272,11 @@ object GameLibraryRepository {
         writeMutex.withLock { loadGames(context) }
     }
 
+    internal suspend fun referencesCoverAfterWrites(context: Context, uri: String): Boolean =
+        withContext(writeDispatcher) {
+            writeMutex.withLock { dao(context).referencesCover(uri) }
+        }
+
     /** 权威差量落库：变更行单行 upsert（保留首次发现时间），消失行删除（级联清理快捷启动）。 */
     suspend fun applyDiff(context: Context, previous: List<ScanGame>, updated: List<ScanGame>) =
         withContext(Dispatchers.IO) {

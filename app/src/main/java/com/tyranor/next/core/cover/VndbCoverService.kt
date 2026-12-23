@@ -90,7 +90,7 @@ object VndbCoverService {
         val generation = expectedGeneration ?: GameLibraryFacade.bindingRevision(game.uri).entryGeneration
         val wasInLibrary = expectedGeneration != null || GameLibraryFacade.loadGames(context).any { it.uri == game.uri }
         var tmpFile: File? = null
-        var createdTarget: File? = null
+        var createdTarget: String? = null
         return try {
             val tempFile = File.createTempFile("custom_${gameKey}_", ".$ext.tmp", dir)
             tmpFile = tempFile
@@ -112,7 +112,7 @@ object VndbCoverService {
             val target = File(dir, "custom_${gameKey}_${UUID.randomUUID()}.$ext")
             val targetUri = toUriString(target)
             CoverImageCache.moveTempCover(tempFile, target)
-            createdTarget = target
+            createdTarget = targetUri
             if (!wasInLibrary) {
                 // 未入库条目的独立调用只生成副本，不能修改复制期间刚入库的同路径游戏。
                 CoverImageCache.deleteCachedCover(context, game.coverUri, exceptUri = targetUri)
@@ -135,7 +135,7 @@ object VndbCoverService {
             null
         } finally {
             tmpFile?.delete()
-            createdTarget?.delete()
+            createdTarget?.let { discardUncommittedCover(context, it, game.coverUri) }
         }
     }
 

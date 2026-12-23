@@ -59,6 +59,11 @@ internal interface GameLibraryDao {
     @Query("SELECT COUNT(*) FROM games")
     suspend fun countGames(): Int
 
+    /** 在线条目以 games 为准，离线档案以自身快照为准。 */
+    @Query("SELECT EXISTS(SELECT 1 FROM games WHERE cover_uri = :uri) OR " +
+        "EXISTS(SELECT 1 FROM game_dossiers WHERE bound_uri IS NULL AND cover_uri = :uri)")
+    suspend fun referencesCover(uri: String): Boolean
+
     @Query("SELECT DISTINCT engine FROM games")
     suspend fun getEngineTypes(): List<String>
 

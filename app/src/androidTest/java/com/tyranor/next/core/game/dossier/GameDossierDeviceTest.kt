@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.core.engine.EnginePrefs
 import com.core.engine.GameDataKeyAliases
+import com.tyranor.next.core.cover.VndbCoverService
 import com.tyranor.next.core.cover.persistentCoverDir
 import com.tyranor.next.core.engine.EngineType
 import com.tyranor.next.core.game.cleanupDeletedGame
@@ -37,14 +38,18 @@ import com.tyranor.next.core.game.storage.GameLibraryRepository
 import com.tyranor.next.core.game.storage.rows
 import com.tyranor.next.core.settings.AppStorageNames
 import com.tyranor.next.core.settings.PerGameSettingsStore
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import java.util.zip.ZipFile
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -229,6 +234,56 @@ class GameDossierDeviceTest {
         GameLibraryFacade.resetCachesForTest()
         assertEquals(dossiers.map { it.id }.toSet(), GameDossiers.list(context).map { it.id }.toSet())
         assertEquals(linked.id, linkedTo(existing.uri).id)
+    }
+
+    @Test
+    fun failedCoverWriteKeepsTheFileReferencedByAQueuedRename() = runBlocking {
+        val game = game("race/Cover")
+        add(game)
+        GameDossiers.refreshRetainedCovers(context)
+        val db = GameLibraryDatabase.get(context)
+        val sql = db.openHelper.writableDatabase
+        sql.execSQL("CREATE TRIGGER reject_cover BEFORE UPDATE OF cover_uri ON games " +
+            "WHEN NEW.cover_uri IS NOT NULL AND NEW.custom_title IS NULL BEGIN SELECT RAISE(ABORT, 'reject cover'); END")
+        val release = CompletableDeferred<Unit>()
+        val blocked = CompletableDeferred<Unit>()
+        GameLibraryRepository.post(context) {
+            blocked.complete(Unit)
+            release.await()
+        }
+        val bytes = byteArrayOf(1, 2, 3, 4)
+        var file: File? = null
+        try {
+            withTimeout(10_000L) { blocked.await() }
+            val save = async(Dispatchers.IO) {
+                VndbCoverService.saveCustomCoverFromStream(context, game, "png", { ByteArrayInputStream(bytes) })
+            }
+            withTimeout(10_000L) {
+                while (GameLibraryFacade.findCachedGame(game.uri)?.coverUri == null) delay(10)
+            }
+            val uri = requireNotNull(current(game.uri).coverUri)
+            val target = File(requireNotNull(Uri.parse(uri).path))
+            file = target
+            GameLibraryFacade.editGameTitles(context, game.uri, GameTitleEdit(null, "Renamed", emptyMap()))
+            release.complete(Unit)
+            assertNull(withTimeout(10_000L) { save.await() })
+            GameLibraryRepository.awaitPendingWrites()
+            val persisted = db.gameLibraryDao().libraryWithTitles().single().toModel()
+            assertEquals("Renamed", persisted.titles.custom)
+            assertEquals(uri, persisted.coverUri)
+            assertTrue(target.readBytes().contentEquals(bytes))
+
+            // 离库后引用只在档案里，不能依赖异步刷新的封面缓存判断。
+            GameLibraryFacade.removeGame(context, game.uri)
+            GameLibraryRepository.awaitPendingWrites()
+            assertNull(db.gameLibraryDao().getGameByUri(game.uri))
+            assertEquals(uri, db.gameDossierDao().detached().single { it.lastUri == game.uri }.coverUri)
+            GameLibraryFacade.evictUnusedCover(context, uri) { error("Offline dossier still owns this cover") }
+        } finally {
+            release.complete(Unit)
+            sql.execSQL("DROP TRIGGER IF EXISTS reject_cover")
+            file?.delete()
+        }
     }
 
     @Test
