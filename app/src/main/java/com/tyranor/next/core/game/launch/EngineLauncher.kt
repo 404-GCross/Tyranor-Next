@@ -49,6 +49,7 @@ import com.tyranor.next.core.engine.runtime.RuntimeModuleLaunchResult
 import com.tyranor.next.core.engine.runtime.RuntimeModuleRegistry
 import com.tyranor.next.core.game.manual.AndroidAppGames
 import com.tyranor.next.core.game.model.GamePathUtils
+import com.tyranor.next.core.game.dossier.GameDossiers
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.storage.SystemNnnCopyStore
 import com.tyranor.next.core.game.storage.SystemNnnGameDirectory
@@ -190,6 +191,10 @@ object EngineLauncher {
                 }
                 module
             } else null
+            // 同一路径上一份档案的存档没收走之前不启动，避免新游戏读到或改写它。
+            if (!GameDossiers.settleSaves(context, entry)) {
+                return@withLaunchDiagnostics LaunchResult.Failure.SavePreparationFailed(SaveSyncError.SAVE_UNAVAILABLE)
+            }
             suspend fun launchAdmitted(): LaunchResult? = try {
                 withSaveSyncLaunchAdmission(
                     resolve = { SaveSyncRuntime.launchAdmission(context, entry) },

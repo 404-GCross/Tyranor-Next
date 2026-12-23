@@ -1720,6 +1720,9 @@ internal fun GameActions(
 
     coverSearchSource?.let { source ->
         val resources by rememberUpdatedState(LocalResources.current)
+        val entryGeneration = remember(game.uri, coverSearchSessionId) {
+            GameLibraryFacade.bindingRevision(game.uri).entryGeneration
+        }
         CoverSearchDialog(
             game = game,
             source = source,
@@ -1738,7 +1741,14 @@ internal fun GameActions(
                     // Resume on the UI thread even when the composition uses a test dispatcher.
                     scope.launch(Dispatchers.Main.immediate) {
                         val updated = coverBinds.run(game.uri, bindSessionId) {
-                            CoverScraperService.bindCoverCandidate(context, game, candidate, chosenTitles)
+                            CoverScraperService.bindCoverCandidate(context, game, candidate, chosenTitles, entryGeneration)
+                        }
+                        if (GameLibraryFacade.bindingRevision(game.uri).entryGeneration != entryGeneration) {
+                            if (coverSearchSessionId == bindSessionId) {
+                                beforeClose()
+                                coverSearchSource = null
+                            }
+                            return@launch
                         }
                         if (updated != null) {
                             onGameCoverUpdated(source, updated)

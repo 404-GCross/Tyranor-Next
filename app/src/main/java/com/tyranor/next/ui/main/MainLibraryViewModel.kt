@@ -22,6 +22,7 @@ import com.tyranor.next.core.game.save.sync.SaveSyncError
 import com.tyranor.next.core.game.save.sync.SaveSyncException
 import com.tyranor.next.core.settings.AppSettingsStore
 import com.tyranor.next.ui.cover.coverErrorMessage
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -69,6 +70,11 @@ class MainLibraryViewModel(application: Application) : AndroidViewModel(applicat
     private val appContext = application.applicationContext
     private val stateRevision = AtomicLong(0L)
     private val commands = Channel<PersistenceCommand>(Channel.UNLIMITED)
+    // 手动添加先显示、后登记。紧随其后的编辑在同一 FIFO 中使用登记时分配的代次。
+    private val pendingAdds = ConcurrentHashMap<String, AtomicLong>()
+
+    private fun editGeneration(uri: String): AtomicLong =
+        pendingAdds[uri] ?: AtomicLong(GameLibraryFacade.bindingRevision(uri).entryGeneration)
     private val _uiState = MutableStateFlow(MainLibraryUiState())
     val uiState: StateFlow<MainLibraryUiState> = _uiState.asStateFlow()
 
@@ -256,7 +262,7 @@ class MainLibraryViewModel(application: Application) : AndroidViewModel(applicat
         val before = _uiState.value.games.firstOrNull { it.uri == updated.uri } ?: updated
         val revision = stateRevision.incrementAndGet()
         _uiState.update { MainLibraryStateReducer.replaceGame(it, updated) }
-        persistSingleGameMutation(revision, updated) { current ->
+        persistSingleGameMutation(revision, updated.uri) { current ->
             mergeChangedGameFields(current, before, updated)
         }
     }
@@ -272,46 +278,29 @@ class MainLibraryViewModel(application: Application) : AndroidViewModel(applicat
     /** Apply only user-edited fields to the latest row, including any concurrent scrape. */
     fun renameGame(uri: String, edit: GameTitleEdit) {
         if (_uiState.value.games.none { it.uri == uri }) return
+        val generation = editGeneration(uri)
         val revision = stateRevision.incrementAndGet()
         _uiState.update { MainLibraryStateReducer.editGameTitles(it, uri, edit) }
-        enqueuePersistence(revision) { GameLibraryFacade.editGameTitles(appContext, uri, edit) }
+        enqueuePersistence(revision) { GameLibraryFacade.editGameTitles(appContext, uri, edit, generation.get()) }
     }
 
     /** 局部更新启动文件：仅覆写 `launchFile` 字段，避免回滚并发封面或绑定变更。 */
     fun updateLaunchFile(uri: String, launchFile: String?) {
-        val current = _uiState.value.games.firstOrNull { it.uri == uri } ?: return
+        if (_uiState.value.games.none { it.uri == uri }) return
         val revision = stateRevision.incrementAndGet()
         _uiState.update { MainLibraryStateReducer.updateLaunchFile(it, uri, launchFile) }
-        persistSingleGameMutation(revision, current.copy(launchFile = launchFile)) { live ->
+        persistSingleGameMutation(revision, uri) { live ->
             live.copy(launchFile = launchFile)
         }
     }
 
     private fun persistSingleGameMutation(
         revision: Long,
-        fallback: ScanGame,
+        uri: String,
         mutate: (ScanGame) -> ScanGame,
     ) {
-        enqueuePersistence(revision) {
-            var persisted = fallback
-            GameLibraryFacade.updateGames(appContext) { games ->
-                games.map { current ->
-                    if (current.uri == fallback.uri) {
-                        mutate(current).also { persisted = it }
-                    } else {
-                        current
-                    }
-                }
-            }
-            GameLibraryFacade.updateRecentGames(appContext) { recent ->
-                recent.map {
-                    if (it.uri == persisted.uri) persisted.copy(openTime = it.openTime) else it
-                }
-            }
-            GameLibraryFacade.updateQuickLaunch(appContext) { quick ->
-                quick.map { if (it.uri == persisted.uri) persisted else it }
-            }
-        }
+        val generation = editGeneration(uri)
+        enqueuePersistence(revision) { GameLibraryFacade.editGame(appContext, uri, generation.get(), transform = mutate) }
     }
 
     /**
@@ -330,11 +319,19 @@ class MainLibraryViewModel(application: Application) : AndroidViewModel(applicat
     fun addManualGame(game: ScanGame): Boolean {
         if (game.engine != EngineType.ANDROID_APP) return false
         if (_uiState.value.games.any { it.uri == game.uri }) return false
+        val generation = AtomicLong(-1)
+        pendingAdds[game.uri] = generation
         val revision = stateRevision.incrementAndGet()
         _uiState.update { MainLibraryStateReducer.acceptGames(it, it.games + game) }
         enqueuePersistence(revision) {
-            GameLibraryFacade.registerGames(appContext) { games ->
-                if (games.any { it.uri == game.uri }) games else games + game
+            try {
+                GameLibraryFacade.registerGames(appContext, onRegistered = {
+                    generation.set(GameLibraryFacade.bindingRevision(game.uri).entryGeneration)
+                }) { games ->
+                    if (games.any { it.uri == game.uri }) games else games + game
+                }
+            } finally {
+                pendingAdds.remove(game.uri, generation)
             }
         }
         return true

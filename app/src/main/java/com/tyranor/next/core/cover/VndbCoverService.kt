@@ -65,13 +65,19 @@ object VndbCoverService {
             else -> "jpg"
         }
 
-    fun saveCustomCover(context: Context, game: ScanGame, pickedUri: Uri): ScanGame? {
+    fun saveCustomCover(
+        context: Context,
+        game: ScanGame,
+        pickedUri: Uri,
+        expectedGeneration: Long? = null,
+    ): ScanGame? {
         val ext = customCoverExtension(context.contentResolver.getType(pickedUri))
         return saveCustomCoverFromStream(
             context = context,
             game = game,
             ext = ext,
             openStream = { context.contentResolver.openInputStream(pickedUri) },
+            expectedGeneration = expectedGeneration,
         )
     }
 
@@ -81,11 +87,13 @@ object VndbCoverService {
         ext: String,
         openStream: () -> InputStream?,
         toUriString: (File) -> String = { Uri.fromFile(it).toString() },
+        expectedGeneration: Long? = null,
     ): ScanGame? {
         val dir = persistentCoverDir(context)
         if (!dir.exists() && !dir.mkdirs()) return null
         val gameKey = stableKey(game.uri)
-        val wasInLibrary = GameLibraryFacade.loadGames(context).any { it.uri == game.uri }
+        val generation = expectedGeneration ?: GameLibraryFacade.bindingRevision(game.uri).entryGeneration
+        val wasInLibrary = expectedGeneration != null || GameLibraryFacade.loadGames(context).any { it.uri == game.uri }
         var tmpFile: File? = null
         var createdTarget: File? = null
         var targetUriForCleanup: String? = null
@@ -120,71 +128,37 @@ object VndbCoverService {
                     createdTarget = target
                 }
             }
-            fun cleanupCreatedTargetIfUnreferenced() {
-                val file = createdTarget ?: return
-                synchronized(customCoverFileLock) {
-                    if (GameLibraryFacade.loadGames(context).none { it.coverUri == targetUri }) {
-                        file.delete()
-                    }
-                }
+            if (!wasInLibrary) {
+                // 未入库条目的独立调用只生成副本，不能修改复制期间刚入库的同路径游戏。
+                CoverImageCache.deleteCachedCover(context, game.coverUri, exceptUri = targetUri)
+                createdTarget = null
+                return game.copy(coverUri = targetUri, coverSource = AppSettingsStore.COVER_SOURCE_CUSTOM)
             }
-            persistCustomCover(context, game, targetUri, wasInLibrary) ?: run {
-                cleanupCreatedTargetIfUnreferenced()
-                null
+            var replacedCoverUri: String? = null
+            val commit = GameLibraryFacade.commitCoverUpdate(context, game.uri, generation, confirmUnchanged = true) { current ->
+                replacedCoverUri = current.coverUri
+                current.copy(coverUri = targetUri, coverSource = AppSettingsStore.COVER_SOURCE_CUSTOM)
             }
+            if (commit.committedCoverUri == targetUri) createdTarget = null
+            val persisted = commit.game ?: return null
+            GameLibraryFacade.notifyGamesChanged()
+            CoverImageCache.deleteCachedCover(context, replacedCoverUri, exceptUri = targetUri)
+            persisted
         } catch (e: CancellationException) {
-            createdTarget?.let { file ->
-                val uri = targetUriForCleanup
-                synchronized(customCoverFileLock) {
-                    if (uri == null || GameLibraryFacade.loadGames(context).none { it.coverUri == uri }) {
-                        file.delete()
-                    }
-                }
-            }
             throw e
         } catch (_: Exception) {
-            createdTarget?.let { file ->
-                val uri = targetUriForCleanup
-                synchronized(customCoverFileLock) {
-                    if (uri == null || GameLibraryFacade.loadGames(context).none { it.coverUri == uri }) {
-                        file.delete()
-                    }
-                }
-            }
             null
         } finally {
             tmpFile?.delete()
+            createdTarget?.let { file ->
+                val uri = targetUriForCleanup
+                synchronized(customCoverFileLock) {
+                    if (uri == null || GameLibraryFacade.loadGames(context).none { it.coverUri == uri }) {
+                        file.delete()
+                    }
+                }
+            }
         }
-    }
-
-    private fun persistCustomCover(
-        context: Context,
-        game: ScanGame,
-        targetUri: String,
-        wasInLibrary: Boolean,
-    ): ScanGame? {
-        var replacedCoverUri: String? = game.coverUri
-        val persisted = GameLibraryFacade.updateGameCoverMetadata(context, game.uri) { current ->
-            replacedCoverUri = current.coverUri
-            current.copy(coverUri = targetUri, coverSource = AppSettingsStore.COVER_SOURCE_CUSTOM)
-        }
-        if (persisted != null) {
-            // 通知游戏库变更：即使用户旋转屏幕取消了 UI 协程，MainLibraryViewModel 也会从 Room 同步最新封面字段
-            GameLibraryFacade.notifyGamesChanged()
-            CoverImageCache.deleteCachedCover(context, replacedCoverUri, exceptUri = persisted.coverUri)
-            return persisted
-        }
-        val current = GameLibraryFacade.loadGames(context).firstOrNull { it.uri == game.uri }
-        if (current == null) {
-            // 拷贝期间游戏已被并发删除：不再返回伪成功副本，交由调用方回收新建封面
-            if (wasInLibrary) return null
-            // 独立调用（未入库/测试桩）：退回纯内存结果（既有返回语义），照常回收被替换的旧图
-            CoverImageCache.deleteCachedCover(context, game.coverUri, exceptUri = targetUri)
-            return game.copy(coverUri = targetUri, coverSource = AppSettingsStore.COVER_SOURCE_CUSTOM)
-        }
-        // 幂等：并发写已把行更新为同一目标态（重复保存同一文件）；照常回收被替换的旧图
-        CoverImageCache.deleteCachedCover(context, replacedCoverUri, exceptUri = current.coverUri)
-        return current
     }
 
     fun searchCandidates(context: Context, keyword: String, limit: Int, boundId: String? = null): List<VndbCandidate> {

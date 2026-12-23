@@ -33,13 +33,13 @@ data class GameLocalizedTitle(
 ) {
     val value: String? get() = manual ?: scraped
 
-    // NextMoe's individual variants never contain line breaks. In v7 store one per line,
+    // NextMoe's individual variants never contain line breaks. Store one per line,
     // selected first, so an explicit choice survives reload even when it isn't the default.
     internal val storedScraped: String? get() = if (alternatives.isEmpty()) scraped
         else (listOfNotNull(scraped) + alternatives).joinToString("\n")
 }
 
-/** Read v7 NextMoe values from both Room and the preferences mirror, including older installations. */
+/** Read NextMoe values from both Room and the preferences mirror, including older installations. */
 internal fun Map<GameTitleLanguage, GameLocalizedTitle>.resolveTitleVariants(): Map<GameTitleLanguage, GameLocalizedTitle> {
     if (values.none { it.source == AppSettingsStore.COVER_SOURCE_NEXTMOE }) return this
     val siblings = values.filter { it.source == AppSettingsStore.COVER_SOURCE_NEXTMOE }.mapNotNull { it.scraped }

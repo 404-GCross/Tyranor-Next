@@ -1,6 +1,6 @@
 # Ethornell 本地兼容补丁
 
-补丁必须按下列顺序应用到 provenance 中固定的 `source_revision`，当前基线为 `957c0ee3598bfb794cceabb6de46e218224e7f08`。库、ABI header、来源 inventory 与补丁哈希以 `engine/src/main/jniLibs/arm64-v8a/libethornell.provenance.json` 为准。
+补丁必须按下列顺序应用到 provenance 中固定的 `source_revision`，当前基线为 `28c5294b80d554e6c7e6d49f6d16d9994b6bc66d`。库、ABI header、来源 inventory 与补丁哈希以 `engine/src/main/jniLibs/arm64-v8a/libethornell.provenance.json` 为准。
 
 ## 补丁顺序与边界
 
@@ -19,7 +19,7 @@
 
 ```bash
 cd /path/to/ethornell-rs
-git checkout --detach 957c0ee3598bfb794cceabb6de46e218224e7f08
+git checkout --detach 28c5294b80d554e6c7e6d49f6d16d9994b6bc66d
 git apply /path/to/TyranorNext/tools/ethornell/patches/0001-user-data-double-bgi-resource.patch
 git apply /path/to/TyranorNext/tools/ethornell/patches/0002-game-local-savedata.patch
 git apply /path/to/TyranorNext/tools/ethornell/patches/0003-public-storage-ofd-writer-lock.patch

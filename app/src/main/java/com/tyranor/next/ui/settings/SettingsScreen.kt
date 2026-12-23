@@ -1295,6 +1295,8 @@ internal fun EngineSettingsDetailScreen(kind: EngineSettingsKind) {
 @Composable
 private fun SoftpalSettingsScreen() {
     val ctx = LocalContext.current
+    val family = GraphicsFamily.SOFTPAL
+    var graphics by remember { mutableStateOf(EngineSettingsStore.getGraphicsSettings(ctx, family)) }
     var senaNls by remember { mutableStateOf(EngineSettingsStore.getSenaNls(ctx)) }
     var senaLang by remember { mutableStateOf(EngineSettingsStore.getSenaLang(ctx)) }
     var senaIntegerScale by remember { mutableStateOf(EngineSettingsStore.isSenaIntegerScale(ctx)) }
@@ -1314,6 +1316,7 @@ private fun SoftpalSettingsScreen() {
                             stringResource(R.string.engine_settings_save_content_description),
                             MiuixTheme.colorScheme.primary,
                         ) {
+                            EngineSettingsStore.setGraphicsSettings(ctx, family, graphics)
                             EngineSettingsStore.setSenaNls(ctx, senaNls)
                             EngineSettingsStore.setSenaLang(ctx, senaLang)
                             EngineSettingsStore.setSenaIntegerScale(ctx, senaIntegerScale)
@@ -1360,6 +1363,9 @@ private fun SoftpalSettingsScreen() {
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
+                }
+                item {
+                    GlobalGraphicsSettings(graphics, GraphicsCapabilities.forSettings(family)) { graphics = it }
                 }
             }
         }

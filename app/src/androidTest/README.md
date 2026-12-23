@@ -104,6 +104,20 @@ adb -s '<serial>' shell am instrument -w -r \
 
 PowerShell 构建时先设 `$env:TYRANOR_APPLICATION_ID = 'com.tyranor.next.perftest'`，运行 `./gradlew.bat :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon` 后恢复原环境变量。该测试仅用于大游戏库排序性能与 UI 压测夹具准备，不证明任何游戏引擎的兼容性。
 
+## 游戏档案回归
+
+`GameLibraryDatabaseDeviceMigrationTest` 用独立数据库验证 v6、档案版 v7、多语言版 v7 和 v8 升级至 v9，覆盖旧名保护、译名子表、快捷启动和档案数据键。`GameDossierDeviceTest` 还验证离库接回、回退后重新改名、换绑时旧刮削与排队改名失效，以及解除关联后搜索键清理。
+
+`GameDossierDeviceTest` 用真实 Room、SharedPreferences 与文件系统覆盖升级建档、旧版本数据原样读取、同路径换引擎与删除隔离、备份恢复、移除后重新关联、同路径自动接回、冲突选择、解除关联、失效路径、导出与删除，以及内部私有目录存档（Kirikiri、CMVS）经符号链接路径的收取与放回。测试会清空应用数据，只在隔离包 `com.tyranor.next.dossiertest` 中运行，并需要「所有文件访问」；条件不足时跳过，不计入通过数量。游戏文件是占位夹具，不证明引擎兼容性。需要检查界面时，单独运行 `#seedUiFixture` 并加 `-e dossier_ui_fixture true`，数据会保留在隔离包里。
+
+```bash
+TYRANOR_APPLICATION_ID=com.tyranor.next.dossiertest ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon
+# 核对并分别安装上述两个 APK 后执行
+adb -s '<serial>' shell appops set com.tyranor.next.dossiertest MANAGE_EXTERNAL_STORAGE allow
+adb -s '<serial>' shell am instrument -w -r -e class com.tyranor.next.core.game.storage.GameLibraryDatabaseDeviceMigrationTest com.tyranor.next.dossiertest.test/androidx.test.runner.AndroidJUnitRunner
+adb -s '<serial>' shell am instrument -w -r -e class com.tyranor.next.core.game.dossier.GameDossierDeviceTest com.tyranor.next.dossiertest.test/androidx.test.runner.AndroidJUnitRunner
+```
+
 ## 内置引擎时长记录
 
 `GamePlaytimeDeviceTest` 使用独立包与原创 HTML 夹具，启动真实的 `:tyrano` 私有宿主，验证前台片段落盘、后台不累计、重复导入幂等，以及同一运行游戏收到新启动 UUID 后仍沿用原会话与排序起点。它不证明原生游戏兼容性，也不覆盖全部引擎的真实游戏验收。
@@ -465,3 +479,16 @@ adb shell am instrument -w -e class com.tyranor.next.core.engine.builtin.KrMirro
 ```
 
 首组覆盖两个内核的启动参数、合成镜像、独立存档迁移和失败分支。第二组检查随包运行库的文件接口绑定。实际 SD 卡的 SAF 授权、资源读取、游戏内跨内核存读档及 WebDAV 远端往返需要另行验收。
+
+## SoftPAL、BGI、FVP 画质滤镜启动探针
+
+使用独立包名 `TYRANOR_APPLICATION_ID=com.tyranor.next.filterreview` 构建并安装 Debug 与 androidTest APK，确认测试包可访问指定的可写样本副本。测试会实际启动游戏，运行库可能写入存档。禁止传入唯一原件。一次只运行一个用例，先退出上一次的测试会话。按上文关闭 Android CLI 辅助连接。
+
+```sh
+adb shell am instrument -w -e filter_test true -e host sena \
+  -e sample_copy '<设备上的样本副本绝对路径>' -e filter_id vnsr_c08_x2 \
+  -e class com.core.gl.FilterHostDeviceTest \
+  com.tyranor.next.filterreview.test/androidx.test.runner.AndroidJUnitRunner
+```
+
+`host` 可选 `sena`、`bgi`、`fvp`。使用 `filter_id direct` 测直出，也可以指定一个已注册预设。用例临时写入单游戏覆盖，经设置解析和宿主适配器构建 Intent，检查五个图形参数后恢复原覆盖。验证远程任务以及 BGI 令牌认领。添加 `-e rebuild true` 可将观察期由 15 秒延长到 30 秒，在此期间切到后台再返回。测试自身不操作其他应用，不自动判定画质。须另行确认实际游戏帧、分析器尺寸、节点执行及恢复后的窗口状态，参见[验收表](../../../docs/SoftPAL-BGI-FVP画质滤镜接入计划.md)。

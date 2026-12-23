@@ -6,6 +6,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import com.tyranor.next.core.game.model.ScanGame
 
 /** 游戏库 DAO：games / scan_roots / quick_launch 三表的查询（迁移方案第四、六节）。 */
 @Dao
@@ -19,6 +20,18 @@ internal interface GameLibraryDao {
     @Transaction
     @Query("SELECT * FROM games")
     suspend fun libraryWithTitles(): List<GameWithTitles>
+
+    @Transaction
+    @Query("SELECT * FROM games WHERE uri IN (:uris)")
+    suspend fun gamesWithTitles(uris: List<String>): List<GameWithTitles>
+
+    /** 由档案事务调用：保留原发现时间和目录，整组替换资料及其可搜索译名。 */
+    @Transaction
+    suspend fun replaceProfile(existing: GameEntity, game: ScanGame, now: Long) {
+        upsertGames(listOf(GameEntity.from(game, existing.discoveredAt, now, existing.rootUri)))
+        clearTitles(listOf(game.uri))
+        insertTitles(game.titles.rows(game.uri))
+    }
 
     @Transaction
     @Query("SELECT * FROM games WHERE last_opened_at > 0 ORDER BY last_opened_at DESC LIMIT :limit")

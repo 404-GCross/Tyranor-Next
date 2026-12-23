@@ -5,6 +5,9 @@ import android.content.ContextWrapper
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.tyranor.next.core.cover.CoverScrapeTaskManager
@@ -33,17 +36,13 @@ import org.junit.runner.RunWith
 
 /**
  * 真机/模拟器 SQLite 实库迁移验证：
- * 覆盖从真实 v2、v3（含存量 `runtime_module_package`）、v4（含存量 `bangumi_id`）、
- * v5（含存量 `hikarinagi_id`）四条起点迁移至 v6，验证 Room schema 校验通过、索引建立、
+ * 覆盖 v2 至 v8（含两种并行的 v7 测试库）迁移至 v9，验证 Room schema 校验通过、索引建立、
  * `getRecentGames` / `getQuickLaunchGames` / `updateCover` 读写正常。
  */
 @RunWith(AndroidJUnit4::class)
 class GameLibraryDatabaseDeviceMigrationTest {
 
-    @Test
-    fun v6TitleRemainsRecoverableWithoutForcingCustomNameOrLanguage() {
-        val dbName = registerDb("test_title_migration_v6_to_v7.db")
-        val ctx = targetContext()
+    private fun seedTitleV6(ctx: Context, dbName: String) {
         seedRawDatabase(
             ctx, dbName, 6, "897c37ef83c1cf83c989f4c0dd5f70d5",
             ", runtime_module_package TEXT, bangumi_id TEXT, hikarinagi_id TEXT, nextmoe_id TEXT",
@@ -52,6 +51,13 @@ class GameLibraryDatabaseDeviceMigrationTest {
                 "VALUES ('/games/Original','旧版标题','ONS','0.txt',100,1,1,'旧版标题','')",
             "/games/Original",
         )
+    }
+
+    @Test
+    fun v6TitleRemainsRecoverableWithoutForcingCustomNameOrLanguage() {
+        val dbName = registerDb("test_title_migration_v6_to_v9.db")
+        val ctx = targetContext()
+        seedTitleV6(ctx, dbName)
         openMigratedDb(ctx, dbName) { db ->
             runBlocking {
                 val dao = db.gameLibraryDao()
@@ -65,6 +71,69 @@ class GameLibraryDatabaseDeviceMigrationTest {
                 assertEquals("Title", dao.recentWithTitles(1).single().names.single().scraped)
                 dao.deleteGamesByUris(listOf(game.uri))
                 db.openHelper.readableDatabase.query("SELECT * FROM game_localized_titles").use { assertEquals(0, it.count) }
+            }
+        }
+    }
+
+    @Test
+    fun titleOnlyV7RetainsEditedAndScrapedValuesAndQuickLaunch() {
+        val ctx = targetContext()
+        val name = registerDb("test_title_only_v7_to_v9.db")
+        seedTitleV6(ctx, name)
+        upgradeRaw(ctx, name, 7) { db ->
+            // R10 的 v7 没有档案表。使用当时的 DDL，不借用待测的迁移实现。
+            db.execSQL("UPDATE room_master_table SET identity_hash = '0ebfc4b7d98a6e04a691b4553b58b6aa'")
+            for (column in listOf("custom_title", "title_language", "legacy_title", "title_alias_keys")) {
+                db.execSQL("ALTER TABLE games ADD COLUMN $column TEXT")
+            }
+            db.execSQL("UPDATE games SET custom_title='自定', title_language='en', title_alias_keys='alternate'")
+            db.execSQL(
+                "CREATE TABLE game_localized_titles (game_uri TEXT NOT NULL, language TEXT NOT NULL, " +
+                    "scraped_title TEXT, manual_title TEXT, source TEXT, migrated INTEGER NOT NULL, " +
+                    "PRIMARY KEY(game_uri, language), FOREIGN KEY(game_uri) REFERENCES games(uri) ON DELETE CASCADE)",
+            )
+            db.execSQL("INSERT INTO game_localized_titles VALUES('/games/Original','en','First\nAlternate','Mine','nextmoe',0)")
+        }
+        openConfiguredDbAsSingleton(ctx, name) { db ->
+            runBlocking {
+                val dao = db.gameLibraryDao()
+                val titles = dao.quickWithTitles().single().toModel().titles
+                assertEquals("自定", titles.custom)
+                assertEquals(GameTitleLanguage.ENGLISH, titles.language)
+                assertNull(titles.legacy)
+                assertEquals(
+                    GameLocalizedTitle("First", "Mine", "nextmoe", alternatives = listOf("Alternate")),
+                    titles.localized[GameTitleLanguage.ENGLISH],
+                )
+                assertEquals(listOf("/games/Original"), dao.searchGameUris("alternate", "alternate"))
+                assertEquals(0, db.gameDossierDao().count())
+            }
+        }
+    }
+
+    @Test
+    fun v8KeepsDetachedDossierAndItsIndependentDataKeys() {
+        val ctx = targetContext()
+        val name = registerDb("test_dossier_v8_to_v9.db")
+        seedTitleV6(ctx, name)
+        upgradeRaw(ctx, name, 8) { db ->
+            GameLibraryDatabase.MIGRATION_6_7.migrate(db)
+            GameLibraryDatabase.MIGRATION_7_8.migrate(db)
+            db.execSQL(
+                "INSERT INTO game_dossiers (dossier_id, last_uri, reattach_uri, playtime_key, settings_key, notes_key, " +
+                    "guide_key, title, engine, launch_target, last_opened_at, created_at, updated_at) " +
+                    "VALUES ('old','/gone','/gone','time','settings','notes','guide','旧档案','ONS','0.txt',0,1,2)",
+            )
+        }
+        openConfiguredDbAsSingleton(ctx, name) { db ->
+            runBlocking {
+                val row = db.gameDossierDao().all().single()
+                assertEquals("old", row.dossierId)
+                assertEquals("/gone", row.reattachUri)
+                assertEquals(GameKeys("time", "settings", "notes", "guide"), row.keys)
+                assertEquals("旧档案", row.toModel().title)
+                assertEquals(GameTitles(legacy = "旧档案"), row.toModel().titles)
+                assertEquals("旧版标题", db.gameLibraryDao().libraryWithTitles().single().toModel().titles.legacy)
             }
         }
     }
@@ -587,6 +656,75 @@ class GameLibraryDatabaseDeviceMigrationTest {
         }
     }
 
+    /** v7 只随测试包发布过：单一数据键要拆成四个键，没搬完的设置、书笺步骤按数据实际位置回指。 */
+    @Test
+    fun migrateV7SplitsTheSingleDataKeyWithoutLosingDossiers() {
+        val dbName = registerDb("test_game_library_migration_v7_to_v9.db")
+        val context = targetContext()
+        seedRawDatabase(
+            context = context,
+            dbName = dbName,
+            version = 5,
+            identityHash = "27886b6e1425d8734b192b361b75780a",
+            extraGameColumnsSql = ", `bangumi_id` TEXT, `hikarinagi_id` TEXT, `runtime_module_package` TEXT",
+            extraGameIndexSql = "CREATE INDEX IF NOT EXISTS `index_games_runtime_module_package` ON `games` (`runtime_module_package`)",
+            gameInsertSql = "INSERT INTO `games` (`uri`, `title`, `engine`, `launch_target`, `last_opened_at`, " +
+                "`discovered_at`, `updated_at`, `sort_title`, `sort_tag`) VALUES (" +
+                "'/games/live', 'Live', 'ONS', 'arc.nsa', 0, 100, 200, 'live', '')",
+            quickLaunchUri = "/games/live",
+        )
+        upgradeRaw(context, dbName, 7) { db ->
+            GameLibraryDatabase.MIGRATION_5_6.migrate(db)
+            GameLibraryDatabase.MIGRATION_6_7.migrate(db)
+            fun insert(id: String, bound: String?, key: String, moves: String?) = db.execSQL(
+                "INSERT INTO `game_dossiers` (`dossier_id`, `bound_uri`, `data_key`, `last_uri`, `title`, `engine`, " +
+                    "`launch_target`, `last_opened_at`, `created_at`, `pending_moves`, `updated_at`) " +
+                    "VALUES (?, ?, ?, ?, 'T', 'ONS', 'arc.nsa', 0, 1, ?, 2)",
+                arrayOf(id, bound, key, bound ?: key, moves),
+            )
+            insert("live", "/games/live", "/games/live", null)
+            insert("gone", null, "/games/gone", null)
+            insert(
+                "parked", null, "dossier:parked",
+                "[{\"store\":\"NOTES\",\"from\":\"/games/parked\",\"to\":\"dossier:parked\"}]",
+            )
+        }
+
+        val db = Room.databaseBuilder(context, GameLibraryDatabase::class.java, dbName)
+            .addMigrations(GameLibraryDatabase.MIGRATION_7_8, GameLibraryDatabase.MIGRATION_8_9)
+            .build()
+        try {
+            runBlocking {
+                val rows = db.gameDossierDao().all().associateBy { it.dossierId }
+                assertEquals(3, rows.size)
+                val live = rows.getValue("live")
+                assertEquals(GameKeys.of("/games/live"), live.keys)
+                assertEquals("/games/live", live.boundUri)
+                assertNull(live.reattachUri)
+                assertEquals("/games/gone", rows.getValue("gone").reattachUri)
+                val parked = rows.getValue("parked")
+                assertNull(parked.reattachUri)
+                assertEquals("/games/parked", parked.notesKey)
+                assertEquals("dossier:parked", parked.settingsKey)
+                assertNull(parked.pendingMoves)
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    private fun upgradeRaw(context: Context, dbName: String, version: Int, block: (SupportSQLiteDatabase) -> Unit) {
+        val callback = object : SupportSQLiteOpenHelper.Callback(version) {
+            override fun onCreate(db: SupportSQLiteDatabase) = Unit
+            override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = block(db)
+        }
+        val helper = FrameworkSQLiteOpenHelperFactory().create(
+            SupportSQLiteOpenHelper.Configuration.builder(context).name(dbName).callback(callback).build(),
+        )
+        helper.writableDatabase
+        helper.close()
+    }
+
     private fun registerDb(name: String): String {
         createdDbs += name
         targetContext().deleteDatabase(name)
@@ -615,10 +753,17 @@ class GameLibraryDatabaseDeviceMigrationTest {
                 GameLibraryDatabase.MIGRATION_4_5,
                 GameLibraryDatabase.MIGRATION_5_6,
                 GameLibraryDatabase.MIGRATION_6_7,
+                GameLibraryDatabase.MIGRATION_7_8,
+                GameLibraryDatabase.MIGRATION_8_9,
             )
             .build()
         try {
             block(db)
+            // v7 只新增档案表；旧条目由启动流程补建档案，迁移本身不写入数据。
+            db.openHelper.readableDatabase.query("SELECT COUNT(*) FROM game_dossiers").use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(0, cursor.getInt(0))
+            }
         } finally {
             db.close()
         }

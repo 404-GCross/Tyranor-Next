@@ -11,13 +11,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * 游戏库 Room Migration（v2→v6）与实体映射的 JVM 校验：
+ * 游戏库 Room Migration（v2→v9）与实体映射的 JVM 校验：
  * 1. 验证 MIGRATION_2_3 / 3_4 / 4_5 / 5_6 精确执行新增绑定列与索引的 DDL（真机真实 SQLite 迁移见
  *    `androidTest/.../GameLibraryDatabaseDeviceMigrationTest.kt`）；
  * 2. 校验导出 schema (2/3/4/5/6.json) 列定义、索引、setupQueries identityHash 与版次；
  * 3. 验证 GameEntity.from() ↔ toModel() 双向无损保留全部远端绑定字段与元数据。
  */
 class GameLibraryDatabaseMigrationTest {
+
+    private fun emptyCursor() = Proxy.newProxyInstance(
+        android.database.Cursor::class.java.classLoader, arrayOf(android.database.Cursor::class.java),
+    ) { _, method, _ -> if (method.name in setOf("moveToFirst", "moveToNext")) false else null } as android.database.Cursor
 
     @Test
     fun explicitMigrationsCoverExportedSchemaDeltas() {
@@ -33,7 +37,7 @@ class GameLibraryDatabaseMigrationTest {
                 if (method.name == "execSQL" && args != null && args.isNotEmpty()) {
                     sqls.add(args[0] as String)
                 }
-                null
+                if (method.name == "query") emptyCursor() else null
             } as SupportSQLiteDatabase
             migration.migrate(db)
             return sqls
@@ -44,7 +48,7 @@ class GameLibraryDatabaseMigrationTest {
             Triple(GameLibraryDatabase.MIGRATION_3_4, readSchemaJson("3.json"), readSchemaJson("4.json")),
             Triple(GameLibraryDatabase.MIGRATION_4_5, readSchemaJson("4.json"), readSchemaJson("5.json")),
             Triple(GameLibraryDatabase.MIGRATION_5_6, readSchemaJson("5.json"), readSchemaJson("6.json")),
-            Triple(GameLibraryDatabase.MIGRATION_6_7, readSchemaJson("6.json"), readSchemaJson("7.json")),
+            Triple(GameLibraryDatabase.MIGRATION_8_9, readSchemaJson("8.json"), readSchemaJson("9.json")),
         )
         steps.forEach { (migration, fromSchema, toSchema) ->
             assertEquals(fromSchema.getJSONObject("database").getInt("version"), migration.startVersion)
@@ -55,6 +59,61 @@ class GameLibraryDatabaseMigrationTest {
             assertEquals(gamesColumnNames(toSchema) - gamesColumnNames(fromSchema), addedColumns)
             assertEquals(gamesIndexNames(toSchema) - gamesIndexNames(fromSchema), addedIndices)
         }
+    }
+
+    @Test
+    fun dossierMigrationCreatesExactlyTheExportedTable() {
+        val sqls = mutableListOf<String>()
+        val db = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader, arrayOf(SupportSQLiteDatabase::class.java),
+        ) { _, method, args ->
+            if (method.name == "execSQL") sqls.add(args[0] as String)
+            null
+        } as SupportSQLiteDatabase
+        val migration = GameLibraryDatabase.MIGRATION_6_7
+        assertEquals(6 to 7, migration.startVersion to migration.endVersion)
+        migration.migrate(db)
+
+        val entities = readSchemaJson("7.json").getJSONObject("database").getJSONArray("entities")
+        val table = (0 until entities.length()).map { entities.getJSONObject(it) }
+            .single { it.getString("tableName") == "game_dossiers" }
+        val indices = table.getJSONArray("indices")
+        fun expand(sql: String) = sql.replace("\${TABLE_NAME}", "game_dossiers")
+        val expected = listOf(expand(table.getString("createSql"))) +
+            (0 until indices.length()).map { expand(indices.getJSONObject(it).getString("createSql")) }
+        assertEquals(expected, sqls)
+        // 其余表不变：旧库条目与设置原样保留。
+        assertEquals(gamesColumnNames(readSchemaJson("6.json")), gamesColumnNames(readSchemaJson("7.json")))
+    }
+
+    @Test
+    fun dossierKeySplitRebuildsTheExportedTable() {
+        val sqls = mutableListOf<String>()
+        val empty = emptyCursor()
+        val db = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader, arrayOf(SupportSQLiteDatabase::class.java),
+        ) { _, method, args ->
+            if (method.name == "execSQL") sqls.add(args[0] as String)
+            if (method.name == "query") empty else null
+        } as SupportSQLiteDatabase
+        val migration = GameLibraryDatabase.MIGRATION_7_8
+        assertEquals(7 to 8, migration.startVersion to migration.endVersion)
+        migration.migrate(db)
+
+        val schema = readSchemaJson("8.json")
+        val entities = schema.getJSONObject("database").getJSONArray("entities")
+        val table = (0 until entities.length()).map { entities.getJSONObject(it) }
+            .single { it.getString("tableName") == "game_dossiers" }
+        val indices = table.getJSONArray("indices")
+        val create = table.getString("createSql").replace("IF NOT EXISTS ", "")
+        assertEquals(create.replace("\${TABLE_NAME}", "game_dossiers_v8"), sqls.first())
+        val expected = (0 until indices.length()).map {
+            indices.getJSONObject(it).getString("createSql")
+                .replace("IF NOT EXISTS ", "").replace("\${TABLE_NAME}", "game_dossiers")
+        }
+        assertEquals(expected, sqls.takeLast(expected.size))
+        assertEquals(8, schema.getJSONObject("database").getInt("version"))
+        assertEquals(gamesColumnNames(readSchemaJson("6.json")), gamesColumnNames(schema))
     }
 
     @Test

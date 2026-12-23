@@ -7,6 +7,9 @@ import com.core.engine.LaunchContract
 import com.core.ethornell.EthornellActivity
 import com.core.nativeplugin.NativeRuntimePack
 import com.tyranor.next.core.engine.EngineType
+import com.tyranor.next.core.engine.graphics.putGraphicsPolicyExtras
+import com.tyranor.next.core.settings.GraphicsCapabilities
+import com.tyranor.next.core.settings.GraphicsFamily
 import com.tyranor.next.core.game.launch.EthornellPrepareError
 import com.tyranor.next.core.game.launch.LaunchResult
 import com.tyranor.next.core.game.model.EthornellPaths
@@ -42,6 +45,7 @@ internal val ethornellAdapter = FixedHostAdapter(
         LaunchContract.UI_LANGUAGE_TAG,
         AppLocaleController.wrap(context).resources.configuration.locales[0].toLanguageTag(),
     )
+    intent.putGraphicsPolicyExtras(settings.ethornellGraphics, GraphicsCapabilities.forRuntime(GraphicsFamily.ETHORNELL))
     intent
 }
 

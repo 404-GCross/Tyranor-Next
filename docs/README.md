@@ -68,6 +68,7 @@
 - [高级玻璃外观风格计划方案（含「玻璃 → 复古玻璃」更名）](高级玻璃外观风格计划方案.md)
 - [滤镜纹理方向接口](graphics-filter-coordinates.md)
 - [共用画质滤镜链](graphics-filters.md)
+- [SoftPAL、BGI、FVP 画质滤镜链接入计划](SoftPAL-BGI-FVP画质滤镜接入计划.md)
 - [画质滤镜 hook 维护与接入评估](画质滤镜hook维护与接入评估.md)
 - [Kirikiroid2（含已移除 1.2.6 历史记录）与 krkrwgpu3 的画质滤镜接入](krkr-local-raw-filters.md)
 - [VN-SR 滤镜集](vnsr-filters.md)
@@ -103,6 +104,7 @@
 
 - [0001 SDL2 运行库由 System35 与 System4 共用（libSDL2x + app32）](adr/0001-sdl2-shared-libsdl2x-app32.md)
 - [0002 内置原生引擎库以预构建 .so 入库，源码与修改声明放 fork](adr/0002-prebuilt-engine-libs-source-in-fork.md)
+- [0004 游戏档案的数据跟着档案自己的键走](adr/0004-game-dossier-owns-data-keys.md)
 
 ## 审核模板
 

@@ -59,6 +59,7 @@ import com.tyranor.next.core.cover.VndbCoverService
 import com.tyranor.next.core.game.model.ScanGame
 import com.tyranor.next.core.game.model.GameTitleEdit
 import com.tyranor.next.core.game.model.GameTitleLanguage
+import com.tyranor.next.core.game.storage.GameLibraryFacade
 import com.tyranor.next.theme.MiuixSettingsTheme
 import com.tyranor.next.theme.SecondaryTextColor
 import com.tyranor.next.ui.common.LocalTitleLanguage
@@ -95,6 +96,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.tyranor.next.ui.common.notice.AppNotice
+import com.tyranor.next.ui.dossier.GameDossierLinkFlow
 
 private const val TAG = "GameQuickActions"
 
@@ -202,7 +204,7 @@ internal fun rememberQuickActionsDialogHostState(): QuickActionsDialogHostState 
     rememberSaveable(saver = QuickActionsDialogHostState.Saver) { QuickActionsDialogHostState() }
 
 /**
- * 卡片管理动作（修改封面 / 首页快捷启动 / 桌面快捷方式 / 名称修改 / 删除游戏）的共享控制器：
+ * 卡片管理动作（修改封面 / 首页快捷启动 / 桌面快捷方式 / 名称修改 / 关联档案 / 删除游戏）的共享控制器：
  * 长按弹窗（[GameQuickActionsDialog]）与游戏盒翻开的书内「管理」分栏共用同一份状态机与业务流程。
  */
 @Stable
@@ -215,6 +217,7 @@ internal class GameQuickActionsController(
     private val toggleQuickLaunchAction: () -> Unit,
     private val addDesktopShortcutAction: () -> Unit,
     private val openRenameAction: () -> Unit,
+    private val openDossierAction: () -> Unit,
     private val openDeleteAction: () -> Unit,
     private val hostDialogs: @Composable () -> Unit,
 ) {
@@ -226,6 +229,7 @@ internal class GameQuickActionsController(
     fun toggleQuickLaunch() = toggleQuickLaunchAction()
     fun addDesktopShortcut() = addDesktopShortcutAction()
     fun openRename() = openRenameAction()
+    fun openDossier() = openDossierAction()
     fun openDelete() = openDeleteAction()
 
     @Composable
@@ -255,6 +259,7 @@ internal fun rememberGameQuickActionsController(
     val scope = rememberCoroutineScope()
     var showRenameDialog by rememberSaveable(game.uri) { mutableStateOf(false) }
     var showDeleteConfirm by rememberSaveable(game.uri) { mutableStateOf(false) }
+    var showDossierLink by rememberSaveable(game.uri) { mutableStateOf(false) }
     var shortcutRequestInFlight by remember(game.uri) { mutableStateOf(false) }
     var shortcutCropUriText by rememberSaveable(game.uri) { mutableStateOf<String?>(null) }
     var shortcutPickerForNoCover by rememberSaveable(game.uri) { mutableStateOf(false) }
@@ -373,7 +378,10 @@ internal fun rememberGameQuickActionsController(
     }
 
     // 打开相册选择自定义封面
+    var pickerGeneration by rememberSaveable(game.uri) { mutableStateOf<Long?>(null) }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val generation = pickerGeneration ?: return@rememberLauncherForActivityResult
+        pickerGeneration = null
         if (uri == null) return@rememberLauncherForActivityResult
         if (isBatchScrapingActive()) return@rememberLauncherForActivityResult
         val targetGame = latestGame
@@ -381,7 +389,7 @@ internal fun rememberGameQuickActionsController(
             val appContext = context.applicationContext
             val updated = withContext(Dispatchers.IO) {
                 try {
-                    VndbCoverService.saveCustomCover(appContext, targetGame, uri)
+                    VndbCoverService.saveCustomCover(appContext, targetGame, uri, generation)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (e: Throwable) {
@@ -390,6 +398,7 @@ internal fun rememberGameQuickActionsController(
                     null
                 }
             }
+            if (GameLibraryFacade.bindingRevision(targetGame.uri).entryGeneration != generation) return@launch
             if (updated != null) {
                 latestOnGameCoverUpdated(updated)
                 if (closeOnQuickAction) {
@@ -406,7 +415,10 @@ internal fun rememberGameQuickActionsController(
     }
 
     fun pickCover() {
-        if (latestCanInteract() && !isBatchScrapingActive()) imagePicker.launch("image/*")
+        if (latestCanInteract() && !isBatchScrapingActive()) {
+            pickerGeneration = GameLibraryFacade.bindingRevision(latestGame.uri).entryGeneration
+            imagePicker.launch("image/*")
+        }
     }
     fun toggleQuickLaunch() {
         if (latestCanInteract()) {
@@ -434,6 +446,9 @@ internal fun rememberGameQuickActionsController(
     }
     fun openRename() {
         if (latestCanInteract()) showRenameDialog = true
+    }
+    fun openDossier() {
+        if (latestCanInteract()) showDossierLink = true
     }
     fun openDelete() {
         if (latestCanInteract()) showDeleteConfirm = true
@@ -465,6 +480,18 @@ internal fun rememberGameQuickActionsController(
                     showRenameDialog = false
                     val renamer = latestOnGameRenamed
                     if (renamer != null) renamer(targetGame.uri, edit) else latestOnGameUpdated(edit.applyTo(targetGame))
+                },
+            )
+        }
+
+        if (showDossierLink) {
+            // 关联会更新库条目并广播修订号，封面与名称由主库刷新，不在这里回填旧快照。
+            GameDossierLinkFlow(
+                game = latestGame,
+                onDismiss = { showDossierLink = false },
+                onLinked = {
+                    showDossierLink = false
+                    PlayStatusSummaryCache.invalidate(latestGame.uri)
                 },
             )
         }
@@ -527,6 +554,7 @@ internal fun rememberGameQuickActionsController(
             toggleQuickLaunchAction = ::toggleQuickLaunch,
             addDesktopShortcutAction = ::addDesktopShortcut,
             openRenameAction = ::openRename,
+            openDossierAction = ::openDossier,
             openDeleteAction = ::openDelete,
             hostDialogs = dialogs,
         )
@@ -537,10 +565,10 @@ internal fun rememberGameQuickActionsController(
  * 游戏卡片长按操作弹窗：游戏页瀑布流 / 封面流与首页快捷启动卡共用。
  *
  * 布局：顶部为超出面板上沿的游戏封面 + 游戏标题，封面右下角为更换封面入口（点击封面触发）；
- * 中部为动作项（首页快捷启动、桌面快捷方式、名称修改），每项独占一行，底部为整行删除长按钮。
+ * 中部为动作项（首页快捷启动、桌面快捷方式、名称修改、关联档案），每项独占一行，底部为整行删除长按钮。
  * 条目为「直接执行的动作」，点击后关闭弹窗或让位给二级确认弹窗：
  * 快捷启动（满 3 个时提示）、添加桌面（裁切图标后请求固定快捷方式）、
- * 名称修改、修改封面（点击封面）、删除游戏（二次确认）。
+ * 名称修改、关联档案（选择离线档案并逐项确认）、修改封面（点击封面）、删除游戏（二次确认，档案保留）。
  *
  * 与「游戏操作抽屉」的分工：抽屉（点按卡片打开）只保留启动相关动作与设置/存档/补丁入口；
  * 卡片管理动作统一收口到本弹窗（SPEC.md「游戏库」）。
@@ -627,7 +655,13 @@ internal fun GameQuickActionsDialog(
                         leadingIcon = R.drawable.ic_sheet_rename,
                         onClick = controller::openRename,
                     )
-                    QuickActionDeleteButton(modifier = Modifier.staggeredEntrance(3), onClick = controller::openDelete)
+                    QuickActionItem(
+                        modifier = Modifier.staggeredEntrance(3),
+                        title = stringResource(R.string.dossier_link_title),
+                        leadingIcon = R.drawable.ic_font_bookmark,
+                        onClick = controller::openDossier,
+                    )
+                    QuickActionDeleteButton(modifier = Modifier.staggeredEntrance(4), onClick = controller::openDelete)
                 }
             }
         },

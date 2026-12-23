@@ -26,12 +26,10 @@ class EngineSettingsKindGraphicsTest {
     }
 
     @Test
-    fun softpalHasASettingsEntryButNoFilterFamily() {
-        // SoftPAL 需要全局/单游戏设置入口，但目前没有接入滤镜链：两侧都必须是 null，
-        // 不能给全局页凭空多出滤镜卡片。
+    fun softpalHasIndependentFilterSettings() {
         assertEquals(EngineSettingsKind.SOFTPAL, engineSettingsKindOf(EngineType.SOFTPAL))
-        assertNull(EngineSettingsKind.SOFTPAL.graphicsFamily())
-        assertNull(EngineType.SOFTPAL.graphicsFamily())
+        assertEquals(GraphicsFamily.SOFTPAL, EngineSettingsKind.SOFTPAL.graphicsFamily())
+        assertEquals(GraphicsFamily.SOFTPAL, EngineType.SOFTPAL.graphicsFamily())
     }
 
     @Test
@@ -97,13 +95,15 @@ class EngineSettingsKindGraphicsTest {
             EngineSettingsKind.ARTEMIS to GraphicsFamily.ARTEMIS,
             EngineSettingsKind.SIGLUS to GraphicsFamily.SIGLUS,
             EngineSettingsKind.FRAMEBUFFER to GraphicsFamily.SIGLUS,
+            EngineSettingsKind.SOFTPAL to GraphicsFamily.SOFTPAL,
+            EngineSettingsKind.ETHORNELL to GraphicsFamily.ETHORNELL,
+            EngineSettingsKind.FVP to GraphicsFamily.FVP,
             EngineSettingsKind.ONS to GraphicsFamily.ONS,
         )
         val noFamily = setOf(
             EngineSettingsKind.RPG_MAKER, EngineSettingsKind.TYRANO, EngineSettingsKind.RENPY,
-            EngineSettingsKind.RUFFLE, EngineSettingsKind.IMPACTO, EngineSettingsKind.EASYRPG, EngineSettingsKind.SHIINARIO, EngineSettingsKind.AGE, EngineSettingsKind.MINORI, EngineSettingsKind.MAJIRO, EngineSettingsKind.FVP,
-            EngineSettingsKind.ETHORNELL, EngineSettingsKind.CMVS, EngineSettingsKind.SYSTEMNNN,
-            EngineSettingsKind.SOFTPAL,
+            EngineSettingsKind.RUFFLE, EngineSettingsKind.IMPACTO, EngineSettingsKind.EASYRPG, EngineSettingsKind.SHIINARIO, EngineSettingsKind.AGE, EngineSettingsKind.MINORI, EngineSettingsKind.MAJIRO,
+            EngineSettingsKind.CMVS, EngineSettingsKind.SYSTEMNNN,
             EngineSettingsKind.XSYS35, EngineSettingsKind.XSYS4, EngineSettingsKind.PPSSPP,
             EngineSettingsKind.YURIS, EngineSettingsKind.WINLATOR,
             EngineSettingsKind.GODOT3, EngineSettingsKind.GODOT4,

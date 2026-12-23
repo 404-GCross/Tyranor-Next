@@ -30,7 +30,7 @@ implementation sets the forced presentation flag for the Amachoco ABI.
 Commercial-game slot save/readback and format compatibility require separate
 acceptance.
 
-The current bundled arm64-v8a runtime uses source revision `957c0ee`.
+The current bundled arm64-v8a runtime uses source revision `28c5294`.
 The provenance manifest records the exact library bytes and the applied patch chain.
 The Android C ABI remains v1 with 15 exports. The JNI bridge reuses the same
 Application global reference and checks its identity on subsequent creates.

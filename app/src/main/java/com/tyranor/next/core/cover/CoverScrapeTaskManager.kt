@@ -69,6 +69,7 @@ object CoverScrapeTaskManager {
             val generation = ++activeGeneration
             _state.value = CoverScrapeTaskState(running = true)
             job = scope.launch {
+                var changed = false
                 try {
                     val (input, initialRevisions) = withContext(Dispatchers.IO) {
                         GameLibraryFacade.loadGamesWithBindingRevisions(appContext, games)
@@ -86,6 +87,7 @@ object CoverScrapeTaskManager {
                         if (failed) {
                             saveFailures++
                         } else if (persisted != null && isCurrentGeneration(generation)) {
+                            changed = true
                             if ((scraped.coverUri != original.coverUri || scraped.coverSource != original.coverSource) &&
                                 persisted.coverUri == scraped.coverUri && persisted.coverSource == scraped.coverSource
                             ) coversAccepted++
@@ -123,6 +125,7 @@ object CoverScrapeTaskManager {
                     Log.w(TAG, "cover scrape task failed", e)
                     postFinished(generation = generation, result = null, error = CoverErrorCode.UNKNOWN)
                 } finally {
+                    if (changed) GameLibraryFacade.notifyGamesChanged()
                     synchronized(lock) {
                         if (generation == activeGeneration) {
                             job = null
@@ -177,7 +180,9 @@ object CoverScrapeTaskManager {
             CoverImageCache.deleteCachedCover(context, original.coverUri, exceptUri = persisted.coverUri)
             return commit
         }
-        discardUncommittedCover(context, scraped.coverUri, original.coverUri)
+        if (commit.committedCoverUri != scraped.coverUri) {
+            discardUncommittedCover(context, scraped.coverUri, original.coverUri)
+        }
         return commit
     }
 

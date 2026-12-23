@@ -956,12 +956,43 @@ class GameSaveManager(private val context: Context) {
     }
 
     /**
-     * 删除游戏时只清理当前生效的应用内存档目录。旧独立目录、镜像父目录及其它根继续保留，
-     * 避免在当前目录的门禁内删除另一个入口正在使用的数据；不触碰游戏目录内的文件。
+     * 应用私有的独立存档目录。只按路径映射推导，游戏目录已不存在时也能得到；
+     * 不看当前是否启用独立存档。存档在游戏目录内或由外置宿主保管的引擎返回 null。
+     */
+    internal fun appManagedSaveDirectory(game: ScanGame): File? {
+        if (game.engine == EngineType.CMVS) return CmvsPaths.userDataDir(appContext.filesDir, game.uri)
+        if (game.engine !in SCOPED_SAVE_ENGINES) return null
+        val root = GamePathUtils.resolveLocalPath(appContext, game.uri)?.takeIf { it.startsWith('/') } ?: return null
+        return appManagedSaveDirectory(game, root)
+    }
+
+    private fun appManagedSaveDirectory(game: ScanGame, root: String): File? {
+        // 镜像模式下这里也只指向镜像内的 savedata，不含资源镜像。
+        if (game.engine == EngineType.KIRIKIRI) return KrSaveDirectories.location(appContext, game, root, isolated = true)
+        val external = appContext.getExternalFilesDir(null) ?: return null
+        return when (game.engine) {
+            EngineType.ONS -> File(File(external, "save"), File(root).name)
+            EngineType.XSYS35 -> Xs35Paths.scopedSaveDir(external, root)
+            EngineType.XSYS4 -> Xs4Paths.scopedSaveDir(external, root)
+            EngineType.TYRANO,
+            EngineType.RPG_MV,
+            EngineType.RPG_MZ -> File(File(File(external, "save"), "tyrano"), GamePathUtils.safeSaveName(root))
+            else -> null
+        }
+    }
+
+    /**
+     * 处理当前生效的应用内存档目录：默认删除，传入 [retire] 时改为交给调用方保管（游戏移出库、档案仍保留）。
+     * 旧独立目录、镜像父目录及其它根继续保留，避免在当前目录的门禁内动到另一个入口正在使用的数据；
+     * 不触碰游戏目录内的文件。
      */
     fun cleanupAppData(game: ScanGame) = cleanupAppData(game, resolveSaveLocation(game).directory)
 
-    internal fun cleanupAppData(game: ScanGame, expectedDirectory: File?) {
+    internal fun cleanupAppData(
+        game: ScanGame,
+        expectedDirectory: File?,
+        retire: ((directory: File, siblings: List<File>) -> Unit)? = null,
+    ) {
         if (RuntimeModuleBindings.builtInSystemNnn(game).engine == EngineType.SYSTEMNNN) {
             // Copy reclamation is queued with library removal and runs once it is durable.
             return
@@ -974,6 +1005,12 @@ class GameSaveManager(private val context: Context) {
         if (game.engine == EngineType.RUNTIME_MODULE) return
         if (game.engine == EngineType.CMVS) {
             if (CmvsLaunchFiles.isRunning(appContext)) return
+            if (retire != null) {
+                // filesDir 在应用进程内可能经过符号链接（/data/user/0），同级备份的安全校验只接受规范路径。
+                val directory = CmvsPaths.userDataDir(appContext.filesDir.canonicalFile, game.uri)
+                retire(directory, transactionSiblings(directory))
+                return
+            }
             try {
                 deleteSaveDirectory(
                     CmvsPaths.userDataDir(appContext.filesDir, game.uri),
@@ -1013,42 +1050,20 @@ class GameSaveManager(private val context: Context) {
             cleanup { RpgSaveSyncState.forContext(appContext).clear(game.uri) }
             cleanup { RpgSavePendingStore.remove(appContext, game.uri) }
             val root = resolveGameDirectory(game) ?: return@synchronized
-            val targets = when (game.engine) {
-                EngineType.KIRIKIRI -> {
-                    // Only clean the active private save, never the resource mirror or legacy sources.
-                    listOf(KrSaveDirectories.location(appContext, game, root, isolated = true))
-                }
-                EngineType.ONS -> {
-                    val external = appContext.getExternalFilesDir(null) ?: return@synchronized
-                    listOf(File(File(external, "save"), File(root).name))
-                }
-                // System35（xsystem35）：独立存档目录在应用外部存储；独立存档关闭时存档在
-                // 游戏目录内，按规范不触碰（不清理游戏目录内文件）。
-                EngineType.XSYS35 -> {
-                    val external = appContext.getExternalFilesDir(null) ?: return@synchronized
-                    listOf(Xs35Paths.scopedSaveDir(external, root))
-                }
-                // System4：仅清理独立存档目录（游戏根 SaveFolder 位于游戏目录内，按规范不触碰）
-                EngineType.XSYS4 -> {
-                    val external = appContext.getExternalFilesDir(null) ?: return@synchronized
-                    listOf(Xs4Paths.scopedSaveDir(external, root))
-                }
-                EngineType.TYRANO,
-                EngineType.RPG_MV,
-                EngineType.RPG_MZ -> {
-                    val external = appContext.getExternalFilesDir(null) ?: return@synchronized
-                    listOf(File(File(File(external, "save"), "tyrano"), GamePathUtils.safeSaveName(root)))
-                }
-                else -> return@synchronized
-            }
+            // 独立存档关闭时存档在游戏目录内，与候选目录不符，按规范不触碰。
+            val candidate = appManagedSaveDirectory(game, root) ?: return@synchronized
             val appRoots = listOfNotNull(appContext.filesDir.parentFile, appContext.getExternalFilesDir(null))
-            targets.distinctBy { it.canonicalPath }.forEach { candidate -> cleanup {
+            cleanup {
                 // The resolved save directory can be inside a KRKR mirror root. Only that
                 // directory is fenced; deleting its parent would also remove unfenced data.
                 val target = appDataCleanupTarget(guardedDirectory, candidate, appRoots) ?: return@cleanup
-                SavePathSafety.deleteTreeNoFollow(target)
-                transactionSiblings(target).forEach(SavePathSafety::deleteTreeNoFollow)
-            } }
+                if (retire != null) {
+                    retire(target, transactionSiblings(target))
+                } else {
+                    SavePathSafety.deleteTreeNoFollow(target)
+                    transactionSiblings(target).forEach(SavePathSafety::deleteTreeNoFollow)
+                }
+            }
         }
         if (failures.isNotEmpty()) {
             throw GameSaveException(SaveErrorCode.SAVE_DIR_UNAVAILABLE, cause = failures.first()).also { result ->
@@ -1383,6 +1398,16 @@ class GameSaveManager(private val context: Context) {
     }
 
     companion object {
+        /** 独立存档按游戏目录名或 URI 放在应用私有目录的引擎；CMVS 不依赖游戏目录，单独处理。 */
+        private val SCOPED_SAVE_ENGINES = setOf(
+            EngineType.KIRIKIRI, EngineType.ONS, EngineType.XSYS35, EngineType.XSYS4,
+            EngineType.TYRANO, EngineType.RPG_MV, EngineType.RPG_MZ,
+        )
+
+        /** 独立存档放在外部应用目录的引擎；外部存储不可用时暂时定位不到，不等于没有存档。 */
+        internal fun keepsSavesInExternalFiles(engine: EngineType): Boolean =
+            engine in SCOPED_SAVE_ENGINES && engine != EngineType.KIRIKIRI
+
         internal fun isMajiroTemporary(engine: EngineType, lower: String): Boolean =
             engine == EngineType.MAJIRO && lower.startsWith('.') && lower.endsWith(".tmp")
 
@@ -1600,7 +1625,7 @@ class GameSaveManager(private val context: Context) {
         }
 
         /** Import transaction siblings of a save directory (staging/backup/retained copies). */
-        private fun transactionSiblings(directory: File): List<File> {
+        internal fun transactionSiblings(directory: File): List<File> {
             val parent = directory.parentFile ?: return emptyList()
             return listOf(
                 directory.name + ".import_staging",

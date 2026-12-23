@@ -24,6 +24,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tyranor.next.R
 import com.tyranor.next.core.settings.EngineSettingsStore
+import com.tyranor.next.core.settings.GraphicsCapabilities
+import com.tyranor.next.core.settings.GraphicsFamily
 import com.tyranor.next.theme.TopBarContentColor
 import com.tyranor.next.theme.MiuixSettingsTheme
 import com.tyranor.next.ui.common.AppSecondaryTopBar
@@ -50,6 +52,8 @@ internal fun ethornellNlsOptions(): List<Pair<String, String>> = listOf(
 @Composable
 internal fun EthornellSettingsScreen() {
     val context = LocalContext.current
+    val family = GraphicsFamily.ETHORNELL
+    var graphics by remember { mutableStateOf(EngineSettingsStore.getGraphicsSettings(context, family)) }
     var nls by remember { mutableStateOf(EngineSettingsStore.getEthornellNls(context)) }
     var textHidpi by remember { mutableStateOf(EngineSettingsStore.isEthornellTextHidpi(context)) }
     var font by remember { mutableStateOf(EngineSettingsStore.getEthornellFont(context)) }
@@ -78,6 +82,7 @@ internal fun EthornellSettingsScreen() {
                     contentColor = TopBarContentColor,
                     trailing = {
                         TopBarIcon(painterResource(R.drawable.ic_save), stringResource(R.string.engine_settings_save_content_description), MiuixTheme.colorScheme.primary) {
+                            EngineSettingsStore.setGraphicsSettings(context, family, graphics)
                             EngineSettingsStore.setEthornellNls(context, nls)
                             EngineSettingsStore.setEthornellTextHidpi(context, textHidpi)
                             EngineSettingsStore.setEthornellFont(context, font)
@@ -112,6 +117,11 @@ internal fun EthornellSettingsScreen() {
                         )
                         Text(stringResource(R.string.ethornell_settings_note), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
                     }
+                    }
+                }
+                item {
+                    Box(Modifier.staggeredEntrance(1)) {
+                        GlobalGraphicsSettings(graphics, GraphicsCapabilities.forSettings(family)) { graphics = it }
                     }
                 }
             }

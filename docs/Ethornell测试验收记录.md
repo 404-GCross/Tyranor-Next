@@ -1,5 +1,12 @@
 # Ethornell 测试验收记录
 
+## 2026-12-23 · 28c5294 运行库更新（本地化启动支持）
+
+- 基线更新为 `28c5294b80d554e6c7e6d49f6d16d9994b6bc66d`（Weiss-UltimateSavior/ethornell-rs `main`，对应上游 "Fix localized startup in LOVEPICAL-POPPY!"，新增按发行版语言选择标注归档、暴露本地化归档名，并在图文字与默认 BCS 编码中引入发行版码页 CP936 / CP950，`nls` 新增 `big5`）。在干净 `28c5294` 检出上按顺序重放 0001–0003、0006–0012 共 10 份本地补丁，全部直接应用通过，补丁文件无需修改；干净检出与主工作树的 14 个补丁后文件逐字节一致。上游改动集中在 `text_encoding.rs`、`native_profile.rs`、`user_files.rs`、`localized.rs` 及 `lib.rs` / `host_runtime.rs` 的启动本地化区域，与本地补丁所在区域不重叠，重放后文件策略作用域内的 `select_native_bootstrap` 与 `apply_native_locale` 保持正常接线。
+- 使用 Rust 1.96.0、cargo-ndk 4.1.2、NDK 28.0.13004108、API 26 和 `--release --locked` 构建 arm64-v8a 库（链接保留 16KB 对齐、RELRO、NOW 与 `--no-undefined`）。最终剥离库为 27,488,504 字节，SHA-256 `be87912d8e9510eb224e1bd456588236102387234a9986f07d18182d84ed52a8`，内嵌 revision 核对为 `28c5294b80d554e6c7e6d49f6d16d9994b6bc66d`。
+- provenance 已成套更新：`source_revision` 与新基线一致，`dirty=true`，10 项 `local_patches` 记录补丁自身 SHA-256 与按序应用后的目标文件哈希；来源清单 424 项（`f84fa92543486511653d7fb4b6616ec61a6a4697bd62c9703bd08cb7d95faa7e`，`Cargo.lock` `599df373…`），上游 ABI 头文件与随仓 vendored 副本一致（`7d9358f8…`，ABI v1、15 导出）。`cargo test -p ethornell-vm --locked` 374 passed / 2 ignored；`ethornell-app` 611 passed / 12 ignored（含上游新增本地化归档与码页用例）；`ethornell-mobile` 8 passed；`ethornell-script` 33 passed / 1 failed（既有 `names_every_opcode_registered_by_the_native_interpreter` 计数不一致，161 对 136）；`tools/ethornell/tests` 80 项通过；`verify_provenance.py --local-static --ndk 28.0.13004108 --host-tag darwin-x86_64` 退出 0（`inventory_policy=cargo-workspace-build-inputs-v1`、`dirty=true`、`release_ready=false`）。
+- 本轮未组装 APK，未做真机或真实游戏验收；静态门禁与主机单测不替代这些验收。
+
 ## 2026-12-21 · 957c0ee 运行库更新、Sys81:21 UTF-8 兼容修复与真机剧情验收
 
 - 基线更新为 `957c0ee3598bfb794cceabb6de46e218224e7f08`（Weiss-UltimateSavior/ethornell-rs，已同步 `upstream/main` 引用）。在 `ethornell-rs` 上按顺序重放 0001–0003、0006–0012 共 10 份本地补丁：0001–0008、0010 无需修改直接应用；0009 适配上游 `script_api_profile.rs` 新增的 `DispatchEvidence` 测试（既有缓存文件计入后目录项断言为 2）；0011 的 `compact_bp.rs` 段与 0012 的 `native_graph.rs`（Graph90:58）段已被上游 `1cb8996` 等价吸收（BP 帧增长保留复用区、Modern 不等尺寸过渡按原生语义忽略），从补丁中移除；0012 仅保留 mode-1 精灵过渡最小公共范围淡化的 `lib.rs` 段。

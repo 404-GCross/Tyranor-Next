@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 7,
-    "identityHash": "0ebfc4b7d98a6e04a691b4553b58b6aa",
+    "identityHash": "9b4a894f9051d4800615d035b7cb9777",
     "entities": [
       {
         "tableName": "games",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uri` TEXT NOT NULL, `root_uri` TEXT, `title` TEXT NOT NULL, `engine` TEXT NOT NULL, `launch_target` TEXT NOT NULL, `launch_file` TEXT, `cover_uri` TEXT, `cover_source` TEXT, `vndb_id` TEXT, `bangumi_id` TEXT, `hikarinagi_id` TEXT, `nextmoe_id` TEXT, `metadata_title` TEXT, `external_module_alias` TEXT, `detected_renpy_version` TEXT, `runtime_module_package` TEXT, `last_opened_at` INTEGER NOT NULL, `discovered_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `sort_title` TEXT NOT NULL, `sort_tag` TEXT NOT NULL, `custom_title` TEXT, `title_language` TEXT, `legacy_title` TEXT, `title_alias_keys` TEXT, PRIMARY KEY(`uri`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uri` TEXT NOT NULL, `root_uri` TEXT, `title` TEXT NOT NULL, `engine` TEXT NOT NULL, `launch_target` TEXT NOT NULL, `launch_file` TEXT, `cover_uri` TEXT, `cover_source` TEXT, `vndb_id` TEXT, `bangumi_id` TEXT, `hikarinagi_id` TEXT, `nextmoe_id` TEXT, `metadata_title` TEXT, `external_module_alias` TEXT, `detected_renpy_version` TEXT, `runtime_module_package` TEXT, `last_opened_at` INTEGER NOT NULL, `discovered_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `sort_title` TEXT NOT NULL, `sort_tag` TEXT NOT NULL, PRIMARY KEY(`uri`))",
         "fields": [
           {
             "fieldPath": "uri",
@@ -121,26 +121,6 @@
             "columnName": "sort_tag",
             "affinity": "TEXT",
             "notNull": true
-          },
-          {
-            "fieldPath": "customTitle",
-            "columnName": "custom_title",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "titleLanguage",
-            "columnName": "title_language",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "legacyTitle",
-            "columnName": "legacy_title",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "titleAliasKeys",
-            "columnName": "title_alias_keys",
-            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -194,65 +174,6 @@
             ],
             "orders": [],
             "createSql": "CREATE INDEX IF NOT EXISTS `index_games_runtime_module_package` ON `${TABLE_NAME}` (`runtime_module_package`)"
-          }
-        ]
-      },
-      {
-        "tableName": "game_localized_titles",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`game_uri` TEXT NOT NULL, `language` TEXT NOT NULL, `scraped_title` TEXT, `manual_title` TEXT, `source` TEXT, `migrated` INTEGER NOT NULL, PRIMARY KEY(`game_uri`, `language`), FOREIGN KEY(`game_uri`) REFERENCES `games`(`uri`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        "fields": [
-          {
-            "fieldPath": "gameUri",
-            "columnName": "game_uri",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "language",
-            "columnName": "language",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "scraped",
-            "columnName": "scraped_title",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "manual",
-            "columnName": "manual_title",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "source",
-            "columnName": "source",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "migrated",
-            "columnName": "migrated",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "game_uri",
-            "language"
-          ]
-        },
-        "foreignKeys": [
-          {
-            "table": "games",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "game_uri"
-            ],
-            "referencedColumns": [
-              "uri"
-            ]
           }
         ]
       },
@@ -485,11 +406,172 @@
             "createSql": "CREATE INDEX IF NOT EXISTS `index_engine_detection_cache_engine` ON `${TABLE_NAME}` (`engine`)"
           }
         ]
+      },
+      {
+        "tableName": "game_dossiers",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`dossier_id` TEXT NOT NULL, `bound_uri` TEXT, `data_key` TEXT NOT NULL, `last_uri` TEXT NOT NULL, `title` TEXT NOT NULL, `engine` TEXT NOT NULL, `launch_target` TEXT NOT NULL, `launch_file` TEXT, `cover_uri` TEXT, `cover_source` TEXT, `vndb_id` TEXT, `bangumi_id` TEXT, `hikarinagi_id` TEXT, `nextmoe_id` TEXT, `metadata_title` TEXT, `external_module_alias` TEXT, `detected_renpy_version` TEXT, `runtime_module_package` TEXT, `last_opened_at` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, `detached_at` INTEGER, `replaced_by` TEXT, `pending_moves` TEXT, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`dossier_id`))",
+        "fields": [
+          {
+            "fieldPath": "dossierId",
+            "columnName": "dossier_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "boundUri",
+            "columnName": "bound_uri",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "dataKey",
+            "columnName": "data_key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastUri",
+            "columnName": "last_uri",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "engine",
+            "columnName": "engine",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "launchTarget",
+            "columnName": "launch_target",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "launchFile",
+            "columnName": "launch_file",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "coverUri",
+            "columnName": "cover_uri",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "coverSource",
+            "columnName": "cover_source",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "vndbId",
+            "columnName": "vndb_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "bangumiId",
+            "columnName": "bangumi_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "hikarinagiId",
+            "columnName": "hikarinagi_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "nextmoeId",
+            "columnName": "nextmoe_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "metadataTitle",
+            "columnName": "metadata_title",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "externalModuleAlias",
+            "columnName": "external_module_alias",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "detectedRenpyVersion",
+            "columnName": "detected_renpy_version",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "runtimeModulePackage",
+            "columnName": "runtime_module_package",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastOpenedAt",
+            "columnName": "last_opened_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAt",
+            "columnName": "created_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "detachedAt",
+            "columnName": "detached_at",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "replacedBy",
+            "columnName": "replaced_by",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "pendingMoves",
+            "columnName": "pending_moves",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updated_at",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "dossier_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_game_dossiers_bound_uri",
+            "unique": true,
+            "columnNames": [
+              "bound_uri"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_game_dossiers_bound_uri` ON `${TABLE_NAME}` (`bound_uri`)"
+          },
+          {
+            "name": "index_game_dossiers_data_key",
+            "unique": true,
+            "columnNames": [
+              "data_key"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_game_dossiers_data_key` ON `${TABLE_NAME}` (`data_key`)"
+          }
+        ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0ebfc4b7d98a6e04a691b4553b58b6aa')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9b4a894f9051d4800615d035b7cb9777')"
     ]
   }
 }

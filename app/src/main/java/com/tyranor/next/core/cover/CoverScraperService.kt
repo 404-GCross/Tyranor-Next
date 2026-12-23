@@ -125,7 +125,7 @@ object CoverScraperService {
                         val code = failure.toCoverErrorCode()
                         sourceErrors[code] = (sourceErrors[code] ?: 0) + 1
                     }.getOrNull()
-                    if (download && !result?.coverUri.isNullOrBlank()) cover = result?.asCoverOnlyUpdateFrom(local)
+                    if (download && !result?.coverUri.isNullOrBlank()) cover = result.asCoverOnlyUpdateFrom(local)
                 }
                 val resolved = cover ?: if (requestCover) {
                     applyXs4IconCover(context, local).takeIf { !it.coverUri.isNullOrBlank() } ?: game
@@ -280,11 +280,13 @@ object CoverScraperService {
         game: ScanGame,
         candidate: CoverSearchCandidate,
         chosenTitles: TitleNames = emptyMap(),
+        expectedGeneration: Long? = null,
     ): ScanGame? {
         val downloadUrl = candidate.downloadUrl?.takeIf { it.isNotBlank() } ?: candidate.coverUrl
         val (snapshot, revisions) = GameLibraryFacade.loadGamesWithBindingRevisions(context, listOf(game))
         val existing = snapshot.singleOrNull() ?: return null
         val generation = revisions.getValue(game.uri).entryGeneration
+        if (expectedGeneration != null && generation != expectedGeneration) return null
         val cover = CoverImageCache.downloadForBinding(context, downloadUrl, game.uri, candidate.source)
             ?: if (candidate.source == AppSettingsStore.COVER_SOURCE_STEAM) {
                 candidate.id.toIntOrNull()?.let { SteamCoverSource.downloadSteamHeader(context, game, it) }
@@ -315,7 +317,7 @@ object CoverScraperService {
         }
         val persisted = commit.game
         if (persisted == null) {
-            discardUncommittedCover(context, cover, replacedCoverUri)
+            if (commit.committedCoverUri != cover) discardUncommittedCover(context, cover, replacedCoverUri)
             if (commit.failed) throw CoverSearchException(CoverErrorCode.SAVE_FAILED)
             return null
         }

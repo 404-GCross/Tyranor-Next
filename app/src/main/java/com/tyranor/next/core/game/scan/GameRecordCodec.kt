@@ -15,7 +15,7 @@ internal object GameRecordCodec {
     fun parse(text: String, titleBackup: Map<String, ScanGame> = emptyMap()): List<ScanGame> =
         text.splitToSequence("\r\n", "\n").mapNotNull { line ->
             val game = parseGame(line) ?: return@mapNotNull null
-            // Only a pre-v7 row can have lost the extra column during rollback.
+            // Only a row without the multilingual extension can have lost it during rollback.
             val saved = titleBackup[game.uri]
             if (saved != null && line.count { it == '\u0001' } < 16 && saved.title == game.title &&
                 saved.engine == game.engine && saved.launchTarget == game.launchTarget &&
